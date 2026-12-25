@@ -262,6 +262,43 @@ describe('Issue #655 (4): Properties panel text wrapping without horizontal clip
     container: 'SECOND FLOOR',
   }
 
+  it('sizes opened linked property groups to their rows after the drawer is revealed or the filter changes', () => {
+    const properties: ReferenceItemProperties = {
+      ...baseProps,
+      groups: [
+        { name: 'Asset', source: 'instance', kind: 'properties', rows: [{ name: 'Code', value: 'NMFW' }] },
+        {
+          name: 'Measured quantities', source: 'instance', kind: 'quantities',
+          rows: [{ name: 'Area', value: '96.33' }, { name: 'Volume', value: '2.40825' }],
+        },
+      ],
+    }
+    const panel = (hidden: boolean) => (
+      <aside hidden={hidden}>
+        <LinkedElementProperties referenceLabel="Proposed context" properties={properties} problem={null} />
+      </aside>
+    )
+    const { rerender } = render(panel(true))
+    rerender(panel(false))
+    const trigger = screen.getByRole('button', { name: /Measured quantities/ })
+    fireEvent.click(trigger)
+    const quantities = () => screen.getByRole('region', { name: /Measured quantities/ })
+    expect(within(quantities()).getByText('96.33')).toBeVisible()
+    // Radix measures a hidden drawer at zero. Only the outer transition can
+    // depend on that measurement, never the resting height of the row list.
+    expect(quantities().firstElementChild?.className).not.toContain('--radix-accordion-content-height')
+    const filter = screen.getByRole('textbox', { name: 'Filter properties' })
+    fireEvent.change(filter, { target: { value: 'Volume' } })
+    expect(within(quantities()).queryByText('96.33')).toBeNull()
+    expect(within(quantities()).getByText('2.40825')).toBeVisible()
+    fireEvent.change(filter, { target: { value: '' } })
+    expect(within(quantities()).getByText('96.33')).toBeVisible()
+    fireEvent.click(trigger)
+    expect(trigger).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(trigger)
+    expect(within(quantities()).getByText('2.40825')).toBeVisible()
+  })
+
   it('wraps the NO_GLOBAL_ID unavailable message cleanly inside the empty card and inline psets view', () => {
     const { rerender } = render(
       <LinkedElementProperties
