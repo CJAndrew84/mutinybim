@@ -2,14 +2,14 @@
 
 [Open the Mill Lane assembly study](https://mutinybim-highways.netlify.app/?stage=assemblies). It opens on the sheltered bus stop at Ch 1100 m on Dale Road. This is an editable design exercise based on the connected R08 junction. The placements are illustrative additions and the separate R08 example stays unchanged.
 
-In the full editor, open **Library → Civil assemblies**, search for a detail and choose **Open in Civil**. In the [Civil workspace](HIGHWAY-CORRIDORS.md), use **Library** directly. A new alignment can hold a library and placements in its first draft. Apply the road to store them in the project.
+In the [Civil workspace](HIGHWAY-CORRIDORS.md), choose **Civil assemblies**. You can also open **Library → Civil assemblies**, search for a detail and choose **Open in Civil**. A new alignment can hold a library and placements in its first draft. Apply the road to store them in the project.
 
 ## Place and reuse a detail
 
-1. Choose the road in **Project explorer**. Under **Catalogue**, search by name, part or material. The thumbnail uses a nominal 7 m road.
+1. Select the road in **Browser → Civil**, then choose **Civil assemblies**. In **Properties → Catalogue**, search by name, part or material. The thumbnail uses a nominal 7 m road.
 2. Pick a chainage on the plan or enter **Insertion Ch. (m)**, select **Road side**, then choose **Place on corridor**. A crossing has parts on both sides, so place the pair once. In the study, try a vehicular access on the right at Ch 1280 m.
-3. Check the plan and cross section. Select a placement in the explorer or under **Placed** to change its chainage, side or definition. **Place again** suggests another chainage. Review the proposed position before placing.
-4. Choose **Apply**. Use **Save JSON** for a fully editable project. Local browser changes are private to that browser profile. The public example stays unchanged.
+3. Check the plan and cross section. Select a placement under **Assemblies** in the Browser or **Placed** in Properties to change its chainage, side or definition. **Place again** suggests another chainage. Review the proposed position before placing.
+4. Choose **Apply**. In the hosted app, use **Save JSON** beside **Files** on the project bar to download the editable project. Local browser changes are private to that browser profile. The public example stays unchanged.
 5. Under **Quantities**, download **Assembly quantities CSV** for the active road. A kerb row measures the length and volume of the affected run including both transitions. It is already in the corridor kerb total. Counting it again would overstate the takeoff.
 
 ## Build a reusable arrangement

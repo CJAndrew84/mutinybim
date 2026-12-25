@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { ArrowDown, ArrowUp, Copy, Plus, Trash2 } from 'lucide-react'
 import {
   Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
-  FieldHint, Input, Label, NativeSelect, cn,
+  Alert, FieldHint, Input, Label, NativeSelect, cn,
 } from '@permitzip/bim-ui'
 import { assemblyDefinitionSchema, civilComponents, type AssemblyDefinition, type CivilComponent } from '@permitzip/bim-pack-civil/ui'
 import { newId } from '../views-sheets/types'
@@ -103,7 +103,7 @@ export function AssemblyDesigner({ source, available, close, save }: Props) {
       </DialogHeader>
       <div className="grid min-w-0 gap-4 text-xs sm:grid-cols-2">
         <div className="flex min-w-0 flex-col gap-2">
-          <div className="rounded-md border border-(--mutiny-border) bg-(--mutiny-canvas)">
+          <div className="rounded-(--mutiny-radius) border border-(--mutiny-border) bg-(--mutiny-canvas)">
             <AssemblyPreview definition={d} selected={active?.id} className="w-full" />
             <div className="px-2 pb-1.5 text-center text-[11px] text-(--mutiny-muted)">Plan · 7 m reference road · chainage increases →</div>
           </div>
@@ -111,7 +111,7 @@ export function AssemblyDesigner({ source, available, close, save }: Props) {
           <Label className={field}>Category <Input className={input} maxLength={48} value={d.category} onChange={e => edit({ category: e.target.value })} /></Label>
           <Label className={field}>Description <Input className={input} maxLength={240} value={d.description} onChange={e => edit({ description: e.target.value })} /></Label>
           <strong>Components · {parts.length}/64</strong>
-          <div className="max-h-36 min-h-12 overflow-auto rounded-md border border-(--mutiny-border)">
+          <div className="max-h-36 min-h-12 overflow-auto rounded-(--mutiny-radius) border border-(--mutiny-border)">
             {parts.map((p, i) => <Button key={p.id} size="sm" variant="ghost" aria-pressed={i === selection} onClick={() => select(i)}
               className={cn('h-7 w-full justify-start rounded-none text-xs', i === selection && 'bg-(--mutiny-accent-subtle)')}>
               <svg width="10" height="10" aria-hidden="true"><rect width="10" height="10" rx="2" fill={partColour(p.kind)} /></svg>
@@ -140,7 +140,7 @@ export function AssemblyDesigner({ source, available, close, save }: Props) {
           <PartEditor key={active.id} c={active} update={patch => edit({ components: parts.map(p => p === active ? { ...p, ...patch } : p) })} reject={reject} />
         </div>}
       </div>
-      {error && <div className="text-xs text-(--mutiny-danger)" role="alert">{error}</div>}
+      {error && <Alert variant="destructive" className="text-xs">{error}</Alert>}
       <DialogFooter>
         <Button variant="outline" onClick={close}>Cancel</Button>
         <Button onClick={commit}>Save assembly</Button>

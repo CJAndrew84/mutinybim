@@ -42,6 +42,36 @@ describe('document tab bar', () => {
     expect(screen.getByRole('button', { name: /^View.*Level 1/ })).toHaveFocus()
   })
 
+  test('the workflow shares the switcher and keeps the model tab as a return target', async () => {
+    const plan = { item: { kind: 'model' as const, mode: 'plan' as const }, kindLabel: 'Model', label: 'Top-down plan', title: 'Top-down plan' }
+    const workflow = { id: 'design', title: 'Road design', active: true, dirty: true, activate: jest.fn(), close: jest.fn() }
+    const actions = { tabs: [plan], active: plan.item, onActivate: jest.fn(), onClose: jest.fn() }
+    const { rerender } = render(<DocumentTabBar {...actions} workflow={workflow} />)
+    const tabs = screen.getByTestId('document-tabs')
+    const current = () => tabs.querySelectorAll('[aria-current="page"]')
+    expect(current()).toHaveLength(1)
+    expect(current()[0]).toHaveTextContent('Road design')
+    expect(current()[0]).toHaveTextContent('Unapplied changes')
+    expect(screen.queryByRole('button', { name: 'Close Top-down plan' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /^Model.*Top-down plan/ }))
+    expect(actions.onActivate).toHaveBeenCalledWith(plan.item)
+    rerender(<DocumentTabBar {...actions} workflow={{ ...workflow, active: false }} />)
+    expect(current()).toHaveLength(1)
+    expect(current()[0]).toHaveTextContent('Top-down plan')
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Switch document: Top-down plan, 2 open' }), { key: 'Enter' })
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Road design/ }))
+    expect(workflow.activate).toHaveBeenCalledTimes(1)
+    rerender(<DocumentTabBar {...actions} workflow={workflow} />)
+    const close = screen.getByRole('button', { name: 'Close Road design' })
+    close.focus()
+    fireEvent.click(close, { detail: 0 })
+    expect(workflow.close).toHaveBeenCalledTimes(1)
+    expect(actions.onClose).not.toHaveBeenCalled()
+    rerender(<DocumentTabBar {...actions} />)
+    expect(screen.getByRole('button', { name: /^Model.*Top-down plan/ })).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Switch document: Top-down plan, 1 open' })).toBeInTheDocument()
+  })
+
   test('clicking a tab shows it, and closing it shows the one beside it', () => {
     const onActivate = jest.fn()
     const onClose = jest.fn()

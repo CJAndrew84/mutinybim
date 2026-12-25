@@ -12,7 +12,7 @@ import { download } from './CivilTools'
 import { metres, reason, type CivilSession } from './civil-session'
 import { availableAssemblies } from './assembly-catalogue'
 import { AssemblyDesigner } from './AssemblyDesigner'
-import { AssemblyPreview, assemblyRange, partColour } from './AssemblyPreview'
+import { AssemblyPreview, assemblyRange, partBorder } from './AssemblyPreview'
 
 const control = 'h-8 min-w-0 w-full text-xs'
 type Side = AssemblyPlacement['side']
@@ -135,8 +135,8 @@ export function CivilLibrary({ s }: { s: CivilSession }) {
     s.seek(after <= end ? after : before >= start ? before : p.stationMm)
   }
   return <>
-    <div className="grid grid-cols-[1fr_1fr_auto] gap-1 rounded-md bg-(--mutiny-surface) p-1">
-      <Button size="sm" variant={selected ? 'ghost' : 'outline'} aria-pressed={!selected} onClick={() => browse(d?.id ?? '')}>Catalogue</Button>
+    <div className="grid grid-cols-[1fr_1fr_auto] gap-1 @max-[205px]/civil:grid-cols-[1fr_auto] rounded-(--mutiny-radius) bg-(--mutiny-surface) p-1">
+      <Button size="sm" className="@max-[205px]/civil:col-span-full" variant={selected ? 'ghost' : 'outline'} aria-pressed={!selected} onClick={() => browse(d?.id ?? '')}>Catalogue</Button>
       <Button size="sm" variant={selected ? 'outline' : 'ghost'} aria-pressed={!!selected} disabled={!placed.length}
         onClick={() => placed[0] && focus(placed[0])}>Placed ({placed.length})</Button>
       <Button size="icon-sm" variant="ghost" disabled={full || !!s.saving} title="New assembly" aria-label="New assembly" onClick={create}><Plus /></Button>
@@ -158,7 +158,7 @@ export function CivilLibrary({ s }: { s: CivilSession }) {
       </NativeSelect>
     </div>}
     {d && range && <>
-      <div className="grid min-w-0 gap-1 rounded-md border border-(--mutiny-border) bg-(--mutiny-canvas) pb-2">
+      <div className="grid min-w-0 gap-1 rounded-(--mutiny-radius) border border-(--mutiny-border) bg-(--mutiny-canvas) pb-2">
         <AssemblyPreview definition={d} className="w-full" />
         <strong className="px-2 break-words">{d.name} · r{d.revision}</strong>
         <span className="px-2 text-(--mutiny-muted)">{d.category} · {d.components.length} {d.components.length === 1 ? 'part' : 'parts'} · {metres(range.end - range.start)} m</span>
@@ -216,7 +216,7 @@ export function CivilLibrary({ s }: { s: CivilSession }) {
       {placed.length >= 128 && <FieldHint>128 placements on this alignment. Remove a placement to add another.</FieldHint>}
       <div className="grid min-w-0 gap-1">
         <strong>Components · relative chainage</strong>
-        {d.components.map(c => <div key={c.id} className="flex min-w-0 items-center justify-between gap-2 border-l-2 pl-2" style={{ borderColor: partColour(c.kind) }}>
+        {d.components.map(c => <div key={c.id} className={'flex min-w-0 items-center justify-between gap-2 border-l-2 pl-2 ' + partBorder[c.kind]}>
           <span className="truncate" title={c.name + ' · ' + c.material}>{c.name}</span>
           <span className="shrink-0 tabular-nums text-(--mutiny-muted)">{metres(c.fromMm)} / {metres(c.toMm)} m</span>
         </div>)}

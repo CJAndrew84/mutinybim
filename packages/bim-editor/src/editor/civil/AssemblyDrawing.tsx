@@ -5,15 +5,13 @@ import { assemblyCsv, assemblyGeometry, assemblySection, buildCorridor } from '@
 import { Button, FieldHint } from '@permitzip/bim-ui'
 import { download } from './CivilTools'
 import { metres, reason, type CivilSession } from './civil-session'
-import { partColour } from './AssemblyPreview'
+import { partBorder, partColour } from './AssemblyPreview'
 
 function useParts({ design, report }: CivilSession) {
   return useMemo(() => report ? assemblyGeometry(design, report) : [], [design, report])
 }
 
-export function AssemblyOverlay({ s, openAssembly }: {
-  s: CivilSession, openAssembly: (id: string, station: number) => void
-}) {
+export function AssemblyOverlay({ s }: { s: CivilSession }) {
   const parts = useParts(s)
   const background = useMemo(() => s.otherDesigns.flatMap(d =>
     d.assemblies?.length ? assemblyGeometry(d, buildCorridor(d)) : []), [s.otherDesigns])
@@ -25,12 +23,7 @@ export function AssemblyOverlay({ s, openAssembly }: {
       return <polygon key={p.id + '/' + c.id} points={outline.map(v => v.x + ',' + v.y).join(' ')}
         stroke={active ? 'var(--mutiny-selection)' : partColour(c.kind)} strokeWidth={active ? 2 : 1}
         fill={partColour(c.kind)} fillOpacity={active ? .8 : .55} vectorEffect="non-scaling-stroke"
-        pointerEvents={s.mode === 'Library' ? 'all' : 'none'} className="cursor-pointer"
-        onPointerDown={e => {
-          if (e.button !== 0) return
-          e.stopPropagation()
-          openAssembly(p.id, p.stationMm)
-        }}>
+        data-feature="assembly" data-object-id={p.id} pointerEvents="all" className="cursor-pointer">
         <title>{p.definition.name} · {c.name} · {metres(p.stationMm)} m</title>
       </polygon>
     })}
@@ -43,7 +36,7 @@ export function AssemblyLevels({ s }: { s: CivilSession }) {
   return <>
     <strong>Component levels · m</strong>
     {items.map(({ component: c, placement: p, points }) =>
-      <div key={p.id + '/' + c.id} className="flex flex-col gap-1 border-l-2 pl-2" style={{ borderColor: partColour(c.kind) }}>
+      <div key={p.id + '/' + c.id} className={'flex flex-col gap-1 border-l-2 pl-2 ' + partBorder[c.kind]}>
         <span>{c.name}</span>
         <span className="tabular-nums text-(--mutiny-muted)">{[...points].reverse().map(v => metres(v.offsetMm) + ' / ' + metres(v.z)).join(' · ')}</span>
       </div>)}

@@ -73,3 +73,28 @@ test('builds a saved network from chainage, redraws native runs and refuses stal
   set('Vertical (mm)', '10000')
   expect(screen.getByText(/1 checked · 1 findings/)).toBeInTheDocument()
 })
+
+test('removal confirms the selected network and rejects a changed revision', () => {
+  const { model, submit, renderModel } = fixture()
+  click('New network')
+  click('Save network')
+  renderModel()
+  click('Remove network')
+  expect(screen.getByRole('alertdialog')).toHaveTextContent('pipe runs')
+  click('Cancel')
+  expect(submit).toHaveBeenCalledTimes(1)
+  click('Remove network')
+  model.ok(networkCommand('water', 'L1', { name: 'Supply', material: 'hdpe', service: 'water', diameterMm: 100, nodes: [
+    { name: 'W1', xMm: 15000, yMm: -5000, rimMm: 0, invertMm: -900 },
+    { name: 'W2', xMm: 15000, yMm: 5000, rimMm: 0, invertMm: -900 },
+  ] }))
+  renderModel()
+  expect(screen.getByRole('alertdialog')).toHaveTextContent('The model changed.')
+  expect(screen.getByRole('button', { name: 'Remove network' })).toBeDisabled()
+  click('Cancel')
+  click('Remove network')
+  click('Remove network')
+  renderModel()
+  expect(submit).toHaveBeenCalledTimes(2)
+  expect(listCivilNetworks(model.head)).toHaveLength(1)
+})

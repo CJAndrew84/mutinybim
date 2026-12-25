@@ -3,7 +3,7 @@
 
 import { useMemo, useState } from 'react'
 import { ArrowUpRight, Download, Search, X } from 'lucide-react'
-import { Button, Input, NativeSelect } from '@permitzip/bim-ui'
+import { Alert, Button, Input, NativeSelect } from '@permitzip/bim-ui'
 import {
   assemblyLibraryJson, civilAssemblies, listCorridors, type AssemblyDefinition,
 } from '@permitzip/bim-pack-civil/ui'
@@ -74,7 +74,7 @@ export function CivilLibraryPage({ model, selectedIds, onOpen }: Props) {
         <X /> Clear filters
       </Button>}
     </div>
-    {(problem || error) && <p role="alert" className="border-b p-3 text-(--mutiny-danger)">{problem || error}</p>}
+    {(problem || error) && <Alert variant="destructive" className="text-xs">{problem || error}</Alert>}
     {current ? <div className="flex min-h-0 flex-1 flex-col md:flex-row">
       <div className="grid min-h-0 flex-1 grid-cols-[repeat(auto-fill,minmax(min(100%,14rem),1fr))] content-start gap-3 overflow-auto p-3">
         {results.map(item => <Button key={item.id} variant="outline" aria-label={item.name} aria-pressed={item === current}

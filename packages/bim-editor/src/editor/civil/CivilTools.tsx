@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { CivilConfirmation } from './CivilConfirmation'
 import { useMemo, useRef, useState } from 'react'
 import type { ModelState } from '@permitzip/bim-kernel'
 import {
@@ -24,7 +25,7 @@ export function Exchange({ s }: {s: CivilSession}) {
   const file = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
   async function load(input: File) {
-    if (!s.allow()) return
+    if (s.saving || s.dirty || s.networkDraft) return
     setBusy(true)
     try {
       if (input.size > 8 * 1024 * 1024) throw new Error('Choose a LandXML file under 8 MiB.')
@@ -44,17 +45,16 @@ export function Exchange({ s }: {s: CivilSession}) {
       else download(file + '-sections.csv', 'text/csv', sectionCsv(s.design, s.report))
     } catch (e) { s.fail(reason(e)) }
   }
-  return <div className="grid gap-2 border-t border-(--mutiny-border) pt-3">
-    <strong>Design exchange</strong>
+  return <div className="grid min-w-0 gap-2">
     <Input hidden className="hidden" type="file" accept=".landxml,.xml" aria-label="Alignment XML" ref={file} onChange={e => {
       const selected = e.target.files?.[0]
       if (selected) void load(selected)
       e.target.value = ''
     }} />
-    <Button variant="outline" size="sm" onClick={() => file.current?.click()} disabled={busy || !!s.saving || s.dirty}>
+    <Button variant="outline" size="sm" onClick={() => file.current?.click()} disabled={busy || !!s.saving || s.dirty || !!s.networkDraft}>
       <FileUp /> Import alignment
     </Button>
-    <div className="grid grid-cols-2 gap-2">
+    <div className="grid grid-cols-1 gap-2 @[245px]/civil:grid-cols-2">
       <Button variant="outline" size="sm" disabled={!s.report} onClick={() => save(true)}><Download /> LandXML</Button>
       <Button variant="outline" size="sm" disabled={!s.report} onClick={() => save(false)}><Download /> Sections CSV</Button>
     </div>
@@ -78,6 +78,9 @@ export function SurfacePlan({ model, id }: { model: ModelState, id: string }) {
 export function Terrain({ s, services }: { s: CivilSession, services: CivilServices }) {
   const file = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
+  const [pending, setPending] = useState<{
+    command: ReturnType<typeof importLandXmlCommandSchema.parse>, names: string, first: string
+  } | null>(null)
   const earth = s.report?.earthwork
   async function load(f: File) {
     setBusy(true)
@@ -89,15 +92,23 @@ export function Terrain({ s, services }: { s: CivilSession, services: CivilServi
       const surface = result.surfaces[0]
       if (result.problems.length || !surface) throw new Error(result.problems.join(' ') || 'No triangulated surface found.')
       const names = result.surfaces.map(t => t.name).join(', ')
-      if (!window.confirm('Add these surfaces to the model? ' + names)) return
-      const refusal = services.submit(command, 'Import terrain')
-      if (refusal) throw new Error(refusal)
-      s.setGround(surface.id)
-      s.reset()
+      setPending({ command, names, first: surface.id })
     } catch (e) { s.fail(reason(e)) }
     finally { setBusy(false) }
   }
   return <>
+    {pending && <CivilConfirmation title="Add terrain to the model?"
+      description={'The following surfaces will use the local project grid. ' + pending.names}
+      confirmLabel="Add surfaces" disabled={!!s.saving || !!s.blocked || pending.command.levelId !== s.levelId}
+      onCancel={() => setPending(null)} onConfirm={() => {
+        setPending(null)
+        try {
+          const refusal = services.submit(pending.command, 'Import terrain')
+          if (refusal) throw new Error(refusal)
+          s.setGround(pending.first)
+          s.reset()
+        } catch (e) { s.fail(reason(e)) }
+      }} />}
     <Label className="grid gap-1 text-xs">Compare to surface
       <NativeSelect className="h-8 text-xs" value={s.ground} onChange={e => s.setGround(e.target.value)}>
         <option value="">No surface selected</option>
@@ -130,7 +141,7 @@ export function SiteTools({ actions, exit }: { actions: CivilRibbon, exit: () =>
     ['Landscape check', actions.openSchedule('form:civil_landscape_compliance')],
   ]
   return <>
-    <FieldHint>Open these tools in the BIM editor. Choose Civil workspace to return.</FieldHint>
+    <FieldHint>Choose a tool to work in the model. Use the Civil tab to return to your design.</FieldHint>
     {links.map(([name, a]) => <Button key={name} size="sm" className="justify-between" variant="outline"
       disabled={!!a.blocked} title={a.blocked ?? name} onClick={() => { if (exit()) a.run() }}>{name}<ArrowUpRight /></Button>)}
   </>

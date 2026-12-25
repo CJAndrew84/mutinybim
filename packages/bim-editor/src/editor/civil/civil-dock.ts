@@ -12,11 +12,10 @@ export interface CivilDock {
   /** Optional starting selection for an example project. An explicit library pick takes priority. */
   readonly initialAssemblyId?: string
   readonly initialPlacementId?: string
-  readonly mount: HTMLElement | null
   readonly layers: readonly CivilLayer[]
   readonly setEnabled: (value: boolean) => void
   readonly setDirty: (value: boolean) => void
 }
 
-/** A dedicated civil host can dock the workspace beside its project controls. Other hosts open it full-screen. */
+/** Optional host preferences for the initial document, reference layers and unsaved edit indication. */
 export const CivilDockContext = createContext<CivilDock | null>(null)

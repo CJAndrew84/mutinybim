@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Button, FieldHint } from '@permitzip/bim-ui'
+import { Alert, Button, FieldHint } from '@permitzip/bim-ui'
 import type { NetworkDesign, NetworkSummary } from '@permitzip/bim-pack-civil/ui'
 import { networkServices, previewNetwork } from '@permitzip/bim-pack-civil/ui'
 import { Download } from 'lucide-react'
@@ -42,7 +42,7 @@ export function NetworkResults({ network, draft }: {network?: NetworkSummary, dr
   const pipes = check?.result?.pipes ?? network?.pipes
   const water = design?.service === 'water' || design?.service === 'fire_water'
   const gravity = design?.service === 'sanitary' || design?.service === 'storm' || pipes?.some(p => p.capacityLps !== undefined)
-  if (check?.error) return <span role="alert" className="text-(--mutiny-danger)">{check.error}</span>
+  if (check?.error) return <Alert variant="destructive" className="text-xs">{check.error}</Alert>
   if (!pipes) return null
   return <div className={group}>
     <div className="flex items-center justify-between"><strong>{pipes.length} runs · {metres(pipes.reduce((sum, p) => sum + p.lengthMm, 0))} m</strong>

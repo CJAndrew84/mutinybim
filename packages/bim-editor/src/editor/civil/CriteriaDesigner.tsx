@@ -3,7 +3,7 @@
 
 import { useMemo, useState } from 'react'
 import { Crosshair, Download, Plus, X } from 'lucide-react'
-import { Button, FieldHint } from '@permitzip/bim-ui'
+import { Alert, Button, FieldHint } from '@permitzip/bim-ui'
 import { designChecks, type CorridorDesign } from '@permitzip/bim-pack-civil/ui'
 import { Measure } from './CivilMeasure'
 import { download } from './CivilTools'
@@ -68,7 +68,7 @@ export function CriteriaDesigner({ design, change, seek }: Props) {
       })}
     </div>
     <FieldHint>Kinks are bearing changes at joins. Edge falls run from the axis to the outer edges. Runoff checks each edge gradient relative to the centreline, including width changes. Taper is the change in half width divided by the run. Return radii are checked on the side road.</FieldHint>
-    {(error || issue) && <div role="alert" className="text-(--mutiny-danger)">{error || issue}</div>}
+    {(error || issue) && <Alert variant="destructive" className="text-xs">{error || issue}</Alert>}
     {!issue && <>
       <div className="flex items-center justify-between border-t border-(--mutiny-border) pt-2">
         <strong role="status">{rows.length ? rows.length + (rows.length === 1 ? ' exceedance' : ' exceedances') : 'Within these limits'}</strong>

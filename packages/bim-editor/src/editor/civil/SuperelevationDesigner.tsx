@@ -18,7 +18,7 @@ interface Props {
 }
 type Rows = NonNullable<CorridorDesign['superelevation']>
 type Arc = ReturnType<typeof horizontalElements>[number]
-const grid = 'grid grid-cols-[28px_1.25fr_1fr_1fr_28px] items-center gap-1'
+const grid = 'grid min-w-56 grid-cols-[28px_1.25fr_1fr_1fr_28px] items-center gap-1'
 const m = (s: number) => (s / 1000).toFixed(3)
 
 function Runoff({ design, arcs, reject, change, seek }: Props & { arcs: Arc[] }) {
@@ -56,7 +56,7 @@ function BankInputs({ design, arc, reject, run }: Pick<Props, 'design' | 'reject
   const [before, beforeTo] = useState(() => available(arc.index - 1))
   const [after, afterTo] = useState(() => available(arc.index + 1))
   return <>
-    <div className="grid grid-cols-3 gap-1.5">
+    <div className="grid grid-cols-3 gap-1.5 @max-[205px]/civil:grid-cols-1">
       <Measure title="Bank (%)" value={rate} commit={v => v > 0 && v <= 100 ? rateTo(v) : reject('Use a positive bank up to 100%.')} reject={reject} />
       <Measure title="Run in (m)" value={before / 1000} commit={v => v >= 0 ? beforeTo(v * 1000) : reject('Use a positive run.')} reject={reject} />
       <Measure title="Run out (m)" value={after / 1000} commit={v => v >= 0 ? afterTo(v * 1000) : reject('Use a positive run.')} reject={reject} />
@@ -115,7 +115,7 @@ export function SuperelevationDesigner(props: Props) {
     <FieldHint>Control falls from the axis to each outer edge. Negative falls away from the centre. Slopes vary linearly between controls, retaining shoulder breaks.</FieldHint>
     {!!rows.length && <>
       <Plot design={design} stationMm={at} end={end} />
-      <div className="flex max-h-60 flex-col gap-1 overflow-y-auto">
+      <div className="flex max-h-60 flex-col gap-1 overflow-auto">
         <div className={grid + ' sticky top-0 z-10 bg-(--mutiny-panel) pb-1 text-(--mutiny-muted)'}>
           <span /><span>Ch. m</span><span>Left %</span><span>Right %</span>
         </div>

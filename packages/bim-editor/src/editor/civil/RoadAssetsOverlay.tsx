@@ -64,14 +64,8 @@ export function RoadAssetsOverlay({ s }: { s: CivilSession }) {
       const active = !index && s.mode === 'Assets' && s.highlight === 'asset/' + asset.id
       const ink = 'var(--mutiny-' + (active ? 'accent' : symbol[row.kind]) + ')'
       return <g key={index + '/' + row.id} color={ink} stroke="currentColor"
-        pointerEvents={!index && s.mode === 'Assets' ? 'painted' : 'none'}
-        className={!index && s.mode === 'Assets' ? 'cursor-pointer' : undefined}
-        onPointerDown={e => {
-          if (index || s.mode !== 'Assets' || e.button !== 0) return
-          e.stopPropagation()
-          s.selectOffset('asset/' + asset.id)
-          s.seek(row.points[0]?.stationMm ?? asset.stationMm)
-        }}
+        data-feature={index ? undefined : 'asset'} data-object-id={asset.id} data-station={row.points[0]?.stationMm}
+        pointerEvents={index ? 'none' : 'painted'} className={index ? undefined : 'cursor-pointer'}
         opacity={row.stage === 'remove' ? .35 : !index || row.kind === 'signal' ? 1 : .65}>
         <title>{row.id} · {asset.kind}</title>
         {'foundation' in asset && asset.foundation && row.points[0] && <rect
@@ -89,9 +83,9 @@ export function RoadAssetsOverlay({ s }: { s: CivilSession }) {
 function Phase({ signal, now }: { signal: RoadSignal, now: number }) {
   const { cycleSeconds, greenStartSeconds, greenSeconds, amberSeconds } = signal
   const state = signalStateAt(signal, now)
-  return <div className="grid grid-cols-[6rem_minmax(0,1fr)_3rem] items-center gap-2">
+  return <div className="grid grid-cols-[6rem_minmax(0,1fr)_3rem] items-center gap-2 @max-[215px]/civil:grid-cols-[minmax(0,1fr)_auto]">
     <span className="truncate" title={signal.controller + ' · ' + signal.id}>{signal.id} / {signal.phase}</span>
-    <svg viewBox={'0 0 ' + cycleSeconds + ' 10'} preserveAspectRatio="none" className="h-3 w-full" aria-label={'Cycle for ' + signal.id}>
+    <svg viewBox={'0 0 ' + cycleSeconds + ' 10'} preserveAspectRatio="none" className="h-3 w-full @max-[215px]/civil:col-span-full @max-[215px]/civil:row-start-2" aria-label={'Cycle for ' + signal.id}>
       <rect width={cycleSeconds} height={10} fill={lamp.red} />
       {[greenStartSeconds, greenStartSeconds - cycleSeconds].map(start => <g key={start}>
         <rect x={start} width={greenSeconds} height={10} fill={lamp.green} />
@@ -116,7 +110,7 @@ export function SignalPreview({ s }: { s: CivilSession }) {
   if (!heads.length) return null
   return <div className="flex flex-col gap-2 border-t border-(--mutiny-border) pt-3">
     <strong>Signal preview · all roads</strong>
-    <div className="flex items-end gap-2">
+    <div className="flex items-end gap-2 @max-[215px]/civil:flex-col @max-[215px]/civil:items-stretch">
       <Measure title="Elapsed (s)" value={signalSeconds} reject={s.fail}
         commit={t => Number.isSafeInteger(t) && t >= 0 ? setSignalSeconds(t) : s.fail('Use whole seconds from zero.')} />
       <Button size="sm" variant="outline" disabled={!!s.issue} onClick={() => toggle(!playing)}>

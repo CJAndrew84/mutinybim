@@ -95,16 +95,26 @@ test('declining a different alignment name keeps the existing road intact and al
   const { submit } = fixture()
   browse(incoming('Another road'))
   await screen.findByLabelText('Alignment JSON profile')
-  const confirm = jest.spyOn(window, 'confirm').mockReturnValue(false)
-  try {
-    click('Review as revision')
-    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/Another road.*Access road/))
-    expect(button('Commit draft')).toBeDisabled()
-    click('Review as new road')
-    expect(draft().name).toBe('Another road')
-    expect(draft().assets).toBeUndefined()
-    expect(submit).not.toHaveBeenCalled()
-  } finally { confirm.mockRestore() }
+  click('Review as revision')
+  expect(screen.getByRole('alertdialog')).toHaveTextContent(/Another road.*Access road/)
+  click('Cancel')
+  expect(button('Commit draft')).toBeDisabled()
+  click('Review as new road')
+  expect(draft().name).toBe('Another road')
+  expect(draft().assets).toBeUndefined()
+  expect(submit).not.toHaveBeenCalled()
+})
+
+test('a named revision requires a separate confirmation and still opens as an editable draft', async () => {
+  const { submit } = fixture()
+  browse(incoming('Another road'))
+  await screen.findByLabelText('Alignment JSON profile')
+  click('Review as revision')
+  click('Review revision')
+  expect(screen.queryByRole('alertdialog')).toBeNull()
+  expect(draft().name).toBe('Access road')
+  expect(draft().startStationMm).toBe(2500)
+  expect(submit).not.toHaveBeenCalled()
 })
 
 test('a return that loses the mainline opening cannot be applied', async () => {

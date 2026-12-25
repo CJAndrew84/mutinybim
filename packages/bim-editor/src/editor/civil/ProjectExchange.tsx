@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { CivilConfirmation } from './CivilConfirmation'
 import { useRef, useState } from 'react'
 import { Download, FileUp } from 'lucide-react'
 import { Button, FieldHint, Input, Label, NativeSelect } from '@permitzip/bim-ui'
@@ -43,6 +44,7 @@ function CadImport({ model, s }: Omit<Props, 'services'>) {
   const current = choices[index]
   const blocked = loading || !!s.blocked || s.dirty || !!s.saving || !!s.networkDraft
   const target = s.current
+  const [revision, setRevision] = useState<{ id: string, version: number } | null>(null)
   const different = current && target && current.design.name.toLowerCase() !== target.design.name.toLowerCase()
   function parse(text: string, levels?: { startLevelMm: number, endLevelMm: number }) {
     try {
@@ -70,8 +72,7 @@ function CadImport({ model, s }: Omit<Props, 'services'>) {
   }
   function revise() {
     if (!current || !target || blocked) return
-    const { name, alignment, profile, startStationMm } = current.design
-    if (different && !window.confirm('Names differ. Preview “' + name + '” as a revision of “' + target.design.name + '”?')) return
+    const { alignment, profile, startStationMm } = current.design
     s.change({ alignment, profile, startStationMm })
   }
   return <>
@@ -97,7 +98,14 @@ function CadImport({ model, s }: Omit<Props, 'services'>) {
         {different && <FieldHint>Names differ. Confirm the destination when reviewing.</FieldHint>}
         {target.design.junction && <FieldHint>The mainline controls the tie position, direction and level. Check the adjusted side road and kerb returns.</FieldHint>}
         {!!target.design.openings?.length && <FieldHint>Connected roads and kerb openings will follow the mainline. Check the junction chainages before Apply.</FieldHint>}
-        <Button size="sm" disabled={blocked} onClick={revise}>Review as revision</Button>
+        <Button size="sm" disabled={blocked} onClick={() => {
+          if (different) setRevision({ id: target.id, version: target.version })
+          else revise()
+        }}>Review as revision</Button>
+        {revision && <CivilConfirmation title="Review a different alignment?"
+          description={'Preview “' + current.design.name + '” as a revision of “' + target.design.name + '”? The saved project stays unchanged until you apply the draft.'}
+          confirmLabel="Review revision" disabled={blocked || target.id !== revision.id || target.version !== revision.version}
+          onCancel={() => setRevision(null)} onConfirm={() => { setRevision(null); revise() }} />}
       </>}
       <FieldHint>A new road uses this template without the existing junctions, widening or assets.</FieldHint>
       <Button size="sm" variant="outline" disabled={blocked} onClick={() => {
@@ -145,7 +153,7 @@ export function ProjectExchange({ model, s, services }: Props) {
     } catch (e) { s.fail(reason(e)) }
   }
   return <>
-    <section className="grid gap-1 rounded border border-(--mutiny-border) bg-(--mutiny-surface) p-3 tabular-nums">
+    <section className="grid gap-1 rounded-(--mutiny-radius) border border-(--mutiny-border) bg-(--mutiny-surface) p-3 tabular-nums">
       <strong>{site.crs?.crsCode || 'Project grid'} · {site.crs?.verticalDatum || 'Local datum'}</strong>
       <span>E {base.x.toFixed(3)} · N {base.y.toFixed(3)}</span>
       <span>Level {base.z.toFixed(3)} m · {frame.rotationDeg}° · scale {frame.scale}</span>

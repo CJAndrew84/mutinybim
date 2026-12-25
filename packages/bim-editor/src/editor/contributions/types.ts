@@ -211,6 +211,8 @@ export interface WorkflowServices {
   readonly choosePlace: () => void
   /** Start the Route tool on this run domain. */
   readonly routeAs: NonNullable<BuildingModelRibbonContext['routeAs']>
+  /** Open one of the live documents alongside the add-on's working document. */
+  readonly openModel?: (mode: 'plan' | '3d') => void
   /** The ribbon tab showing. */
   readonly activeTab: string
   readonly notify: (message: string, kind?: 'info' | 'error') => void
@@ -267,8 +269,41 @@ export interface WorkflowServices {
 /** Values one add-on's workflow lends to shared screens (sizing rules a shared dialog reads). Typed where they are read. */
 export type WorkflowShared = Readonly<Record<string, unknown>>
 
+/** An add-on can lend the editor a working document. Its owning workflow stays
+ * mounted across model/view changes. Only serialisable metadata and callbacks
+ * travel through the data outlet, so canvas changes never rebuild the shell. */
+export interface WorkflowDocument {
+  readonly id: string
+  readonly title: string
+  readonly label: string
+  readonly tab: string
+  readonly active: boolean
+  readonly dirty: boolean
+  readonly activate: () => void
+  readonly suspend: () => void
+  readonly close: () => void
+  readonly select: () => void
+  readonly fit: () => void
+  readonly apply: () => void
+  readonly inspectorRequest: number
+  /** While a draft has history, intercept Undo/Redo before the model session. */
+  readonly history?: {
+    readonly undoLabel: string | null
+    readonly redoLabel: string | null
+    readonly undo: () => void
+    readonly redo: () => void
+  }
+}
+
+export interface WorkflowPanels {
+  readonly canvas: ReactNode
+  readonly browser: ReactNode
+  readonly inspector: ReactNode
+}
+
 /** What a workflow host reports that the surface draws itself. */
 export interface WorkflowData {
+  readonly document?: WorkflowDocument
   /** The add-on's ribbon tabs' input (`addonInput`). */
   readonly ribbon: unknown
   /** The tab a fresh selection should open; null: the surface decides. */
@@ -278,6 +313,7 @@ export interface WorkflowData {
 
 /** What a workflow host renders where the surface puts it, following every host render. */
 export interface WorkflowView {
+  readonly panels?: WorkflowPanels
   readonly data: WorkflowData
   /** Below the selection's properties. */
   readonly properties?: ReactNode

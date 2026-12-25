@@ -104,7 +104,7 @@ export function ProjectGrid({ model, services, blocked, onSubmitted }: Props) {
       onSubmitted()
     } catch (e) { fail(e instanceof Error ? e.message : 'Grid update failed.') }
   }
-  return <section aria-label="Project grid settings" className="grid min-w-0 gap-2 rounded border border-(--mutiny-border) p-2">
+  return <section aria-label="Project grid settings" className="grid min-w-0 gap-2 rounded-(--mutiny-radius) border border-(--mutiny-border) p-2">
     <strong>Project grid</strong>
     <FieldHint>Changes shared coordinates for the entire project. Local geometry stays fixed. CRS metadata does not reproject geometry.</FieldHint>
     {input('code', 'Projected CRS', 'EPSG:27700')}

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useMemo, useState } from 'react'
-import { Button, FieldHint, Label, NativeSelect } from '@permitzip/bim-ui'
+import { Alert, Button, FieldHint, Label, NativeSelect, Slider } from '@permitzip/bim-ui'
 import { Download, Pause, Play } from 'lucide-react'
 import type { ModelState, Vec2 } from '@permitzip/bim-kernel'
 import { finiteJson, roadTracking, trackingSchema, type TrackingOptions } from '@permitzip/bim-pack-civil/ui'
@@ -86,13 +86,14 @@ export function RoadReview({ review: r }: Props) {
       <Measure title="Clearance (m)" value={o.clearanceMm / 1000} commit={x => r.change({ clearanceMm: x * 1000 })} reject={r.fail} />
       {r.branch && <Measure title="Turn radius (m)" value={(o.turnRadiusMm ?? 0) / 1000} commit={x => r.change({ turnRadiusMm: x * 1000 })} reject={r.fail} />}
     </div>
-    {(r.error || r.issue) && <div role="alert" className="text-(--mutiny-danger)">{r.error || r.issue}</div>}
+    {(r.error || r.issue) && <Alert variant="destructive" className="text-xs">{r.error || r.issue}</Alert>}
     {t && r.pose && <>
       <div className="flex items-center gap-2">
         <Button variant="outline" size="sm" onClick={() => r.play(!r.playing)}>{r.playing ? <><Pause /> Pause</> : <><Play /> Play route</>}</Button>
         <span>{(r.pose.stationMm / 1000).toFixed(2)} m · {r.pose.steerAngleDeg.toFixed(1)}°</span>
       </div>
-      <input aria-label="Vehicle progress" type="range" min={0} max={r.last} value={r.frame} onChange={e => { r.play(false); r.step(Number(e.target.value)) }} />
+      <Slider aria-label="Vehicle progress" min={0} max={Math.max(1, r.last)} disabled={r.last === 0}
+        value={[r.frame]} onValueChange={frames => { r.play(false); r.step(frames[0] ?? 0) }} />
       <strong>{t.steerSaturated ? 'Steering limit exceeded' : 'Within steering limit'} · {t.maxSteerAngleUsedDeg.toFixed(1)}°</strong>
       <span>Body envelope and tyre tracks · {t.conflicts.length} model conflicts</span>
       {t.conflicts.slice(0, 6).map((c, i) => <span key={i}>{c.message}</span>)}

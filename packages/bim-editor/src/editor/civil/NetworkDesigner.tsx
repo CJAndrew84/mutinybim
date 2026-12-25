@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { CivilConfirmation } from './CivilConfirmation'
+import { useEffect, useRef, useState } from 'react'
 import { Check, Download, FileUp, Pencil, Plus, Trash2 } from 'lucide-react'
-import { Button, FieldHint, Input, Label, NativeSelect } from '@permitzip/bim-ui'
+import { Alert, Button, FieldHint, Input, Label, NativeSelect } from '@permitzip/bim-ui'
 import type { ModelState } from '@permitzip/bim-kernel'
 import {
-  corridorSectionAt, designsLandXml, listCivilNetworks, networkCommand, networkDesignSchema, networkServices,
+  corridorSectionAt, designsLandXml, networkCommand, networkDesignSchema, networkServices,
   networksFromLandXml, projectRoadSection, type NetworkDesign, type NetworkNode, type NetworkSummary,
 } from '@permitzip/bim-pack-civil/ui'
 import { newId } from '../views-sheets/types'
@@ -31,10 +32,13 @@ function colour(service: string) {
 }
 
 export function NetworkOverlay({ s, model }: Omit<Props, 'services'>) {
-  const networks = useMemo(() => listCivilNetworks(model), [model])
+  const { networks } = s
   const draft = s.networkDraft
   return <g aria-label="Drainage and utility networks" fill="none" opacity={s.mode === 'Networks' ? 1 : .58}>
-    {networks.map(n => n.id === draft?.id ? null : <g key={n.id} stroke={'var(--mutiny-' + colour(n.serviceKind) + ')'}>
+    {networks.map(n => n.id === draft?.id ? null : <g key={n.id}
+      data-feature={draft ? undefined : 'network'} data-object-id={n.id} pointerEvents={draft ? 'none' : 'painted'}
+      className={draft ? undefined : 'cursor-pointer'} stroke={s.mode === 'Networks' && !draft && n.id === s.network?.id
+      ? 'var(--mutiny-selection)' : 'var(--mutiny-' + colour(n.serviceKind) + ')'}>
       {n.pipes.map(p => <line key={p.id} x1={p.start.x} y1={p.start.y} x2={p.end.x} y2={p.end.y}
         strokeWidth="2" vectorEffect="non-scaling-stroke"><title>{n.name} · {p.name} · {p.diameterMm} mm</title></line>)}
       {n.nodes.map(p => <circle key={p.id} cx={p.xMm} cy={p.yMm} r={560} fill="var(--mutiny-panel)" strokeWidth="1.6" vectorEffect="non-scaling-stroke">
@@ -65,7 +69,7 @@ function create(s: CivilSession, model: ModelState, current?: NetworkSummary): N
   const start = at(s, station, 3), end = at(s, station + length, 3)
   const invert = Math.min(start.rimMm, end.rimMm) - 1400
   const baseName = s.design.name.slice(0, 60) + ' drainage'
-  const names = new Set(listCivilNetworks(model).map(n => n.name.toLowerCase()))
+  const names = new Set(s.networks.map(n => n.name.toLowerCase()))
   let name = baseName
   for (let i = 2; names.has(name.toLowerCase()); i++) name = baseName + ' ' + i
   return { id: newId('network'), levelId, revision: model.revision, editing: false, offset: 3, index: 0,
@@ -155,19 +159,18 @@ function Draft({ s, draft, save, disabled }: {
 }
 
 export function NetworkDesigner({ s, services, model }: Props) {
-  const networks = useMemo(() => listCivilNetworks(model), [model])
-  const [active, select] = useState('')
+  const { networks, network, selectNetwork, networkIssue } = s
+  const [removal, setRemoval] = useState<{ id: string, name: string, revision: number } | null>(null)
   const [waiting, setWaiting] = useState<{ id: string, version: number, remove: boolean } | null>(null)
   const file = useRef<HTMLInputElement>(null)
-  const network = networks.find(n => n.id === active) ?? networks[0]
   const draft = s.networkDraft
-  const locked = !!s.blocked || !!s.saving || s.dirty || !!waiting
+  const locked = !!networkIssue || !!s.blocked || !!s.saving || s.dirty || !!waiting
   const { notify, fail, setNetworkDraft } = s
   useEffect(() => {
-    if (!waiting) return
+    if (!waiting || networkIssue) return
     const saved = networks.find(n => n.id === waiting.id)
     if (waiting.remove ? !saved : saved && saved.version > waiting.version) {
-      select(saved?.id ?? '')
+      selectNetwork(saved?.id ?? '')
       setNetworkDraft(null)
       notify(saved ? 'Network saved' : 'Network removed')
       setWaiting(null)
@@ -175,7 +178,7 @@ export function NetworkDesigner({ s, services, model }: Props) {
     }
     const timer = window.setTimeout(() => { setWaiting(null); fail('Network change unconfirmed. Check the saved model before retrying.') }, 12000)
     return () => window.clearTimeout(timer)
-  }, [waiting, networks, fail, notify, setNetworkDraft])
+  }, [waiting, networks, fail, notify, setNetworkDraft, selectNetwork, networkIssue])
   function open(saved?: NetworkSummary) {
     try { s.reset(); s.setNetworkDraft(create(s, model, saved)) }
     catch (e) { s.fail(reason(e)) }
@@ -187,7 +190,7 @@ export function NetworkDesigner({ s, services, model }: Props) {
       s.fail('Use a unique network name for exchange.')
       return
     }
-    if (remove && !window.confirm('Remove ' + current.design.name + ' and all its pipe runs and structures?')) return
+    if (remove && (removal?.id !== current.id || removal.revision !== current.revision)) return
     try {
       const command = networkCommand(current.id, current.levelId, remove ? null : current.design, current.editing ? current.revision : undefined)
       const refusal = services.submit(command, remove ? 'Remove network' : 'Save network')
@@ -218,6 +221,12 @@ export function NetworkDesigner({ s, services, model }: Props) {
   }
   const stale = !!draft?.editing && draft.revision !== model.revision
   return <>
+    {networkIssue && <Alert variant="destructive" className="text-xs">{networkIssue}</Alert>}
+    {removal && <CivilConfirmation title={'Remove ' + removal.name + '?'}
+      description={removal.revision === model.revision ? 'This also removes all pipe runs and structures in this network.' :
+        'The model changed. Cancel and review the current network before removing it.'}
+      confirmLabel="Remove network" destructive disabled={locked || removal.revision !== model.revision || removal.id !== network?.id || !!draft}
+      onCancel={() => setRemoval(null)} onConfirm={() => { setRemoval(null); commit(true) }} />}
     {s.dirty && <FieldHint>Apply or discard the road edits before saving a network.</FieldHint>}
     {stale && <FieldHint>The model changed. Cancel the draft and reopen the saved network.</FieldHint>}
     {waiting && <strong>Waiting for the model…</strong>}
@@ -233,14 +242,14 @@ export function NetworkDesigner({ s, services, model }: Props) {
       }} />
       <FieldHint>Design a connected pipe or duct run at the selected road chainage. Pipe XML uses the local grid. For shared coordinates use Browse XML in Exchange.</FieldHint>
       {network && <>
-        <NativeSelect className={cell} aria-label="Saved networks" value={network.id} onChange={e => select(e.target.value)}>
+        <NativeSelect className={cell} aria-label="Saved networks" value={network.id} onChange={e => selectNetwork(e.target.value)}>
           {networks.map(n => <option key={n.id} value={n.id}>{n.name}</option>)}
         </NativeSelect>
         <strong>{serviceLabel(network.serviceKind)} · {network.nodes.length} nodes</strong>
         {network.design && <span>{network.design.diameterMm} mm · {materials[network.design.material]} · min. cover {metres(network.design.minCoverMm ?? 0)} m</span>}
         {network.design ? <div className={pair}>
           <Button size="sm" variant="outline" disabled={locked} onClick={() => open(network)}><Pencil /> Edit network</Button>
-          <Button size="sm" variant="ghost" disabled={locked} onClick={() => commit(true)}><Trash2 /> Remove network</Button>
+          <Button size="sm" variant="ghost" disabled={locked} onClick={() => setRemoval({ id: network.id, name: network.name, revision: model.revision })}><Trash2 /> Remove network</Button>
         </div> : <FieldHint>Edit imported or branched systems in the BIM model.</FieldHint>}
         <ClearanceReview s={s} model={model} networks={networks} selected={network} />
         <NetworkResults network={network} />

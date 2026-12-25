@@ -37,7 +37,8 @@ export function OffsetOverlay({ s }: Props) {
         const arc = path.kind === 'return'
         const custom = path.kind === 'offset'
         const ink = active ? 'danger' : arc ? 'warning' : custom || emphasis ? 'viewer-axis-z' : 'text'
-        return <path key={j} d={shape(path)} vectorEffect="non-scaling-stroke" stroke={'var(--mutiny-' + ink + ')'}
+        return <path key={j} d={shape(path)} data-feature={i ? undefined : 'offset'} data-object-id={path.name}
+          pointerEvents={i ? 'none' : 'stroke'} className={i ? undefined : 'cursor-pointer'} vectorEffect="non-scaling-stroke" stroke={'var(--mutiny-' + ink + ')'}
           strokeDasharray={custom ? '5 3' : undefined} strokeOpacity={active || arc ? 1 : emphasis || custom ? .82 : .52}
           strokeWidth={active ? 4 : arc ? 2.6 : emphasis ? 1.8 : 1.1} />
       })}
@@ -190,7 +191,7 @@ export function OffsetDesigner({ s }: Props) {
         if (name && !s.strings.some(o => o.name === name)) edit({ ...current, name })
         else { e.target.value = current.name; s.fail('Use a unique offset alignment name.') }
       }} />
-      {current.controls.map((c, i) => <div key={i} className="grid grid-cols-[1fr_1fr_28px] items-end gap-1">
+      {current.controls.map((c, i) => <div key={i} className="grid grid-cols-[1fr_1fr_28px] items-end gap-1 @max-[190px]/civil:grid-cols-[1fr_28px] @max-[190px]/civil:[&>label:first-child]:col-span-full">
         {(['stationMm', 'offsetMm'] as const).map(key => <Measure key={key} title={(key === 'stationMm' ? 'Ch.' : 'Offset') + ' (m) ' + (i + 1)}
           value={c[key] / 1000} reject={s.fail} commit={v => edit({ ...current, controls: current.controls.map((p, k) =>
             k === i ? { ...p, [key]: v * 1000 } : p) })} />)}

@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 'use client'
 
-import { useEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useImperativeHandle, useMemo, useRef, useState, type PointerEvent, type ReactNode, type Ref } from 'react'
 import { pointInPolygon, type Vec2 } from '@permitzip/bim-kernel'
 import { editHorizontal, type CorridorDesign, type CorridorReport } from '@permitzip/bim-pack-civil/ui'
+import { planFeature, type CivilPick } from './civil-pick'
 import { PlanLayers } from './PlanLayers'
 import { PlanTools, planHint } from './PlanTools'
 import { closestNode, coords, distance, fitRoads, metres, planFrame, planHit, planRoad, snapPoint, type PlanTool, type View } from './plan-view'
 
+export interface PlanCommands { select: () => void, fit: () => void }
 interface Props {
+  commands?: Ref<PlanCommands>
   design: CorridorDesign
   index: number
   select: (index: number) => void
@@ -20,6 +23,7 @@ interface Props {
   expanded: boolean
   underlay?: ReactNode
   overlay?: ReactNode
+  onPick?: (object: CivilPick) => void
   onChoose?: (otherIndex: number) => void
 }
 
@@ -28,6 +32,7 @@ interface Drag {
   view: View
   pointer: number
   node: number
+  feature: CivilPick | undefined
   panning: boolean
 }
 
@@ -39,7 +44,7 @@ function pixel(el: SVGSVGElement, e: { clientX: number; clientY: number }) {
 const vertex = (p: Vec2) => ({ xMm: p.x, yMm: p.y })
 const pointLabel = (p: Vec2) => 'E ' + (p.x / 1000).toFixed(3) + '   N ' + (p.y / 1000).toFixed(3)
 
-export function PlanDrawing({ design, index, select, change, seek, stationMm, report, others, expanded, underlay, overlay, onChoose }: Props) {
+export function PlanDrawing({ commands, design, index, select, change, seek, stationMm, report, others, expanded, underlay, overlay, onPick, onChoose }: Props) {
   const plot = useRef<SVGSVGElement>(null)
   const reference = useRef<SVGGElement>(null)
   const [size, setSize] = useState({ width: 780, height: 320 })
@@ -90,6 +95,9 @@ export function PlanDrawing({ design, index, select, change, seek, stationMm, re
     setError('')
   }
 
+  const fitAll = () => setView(fitRoads([road, ...context], size, reference.current?.getBBox?.()))
+  useImperativeHandle(commands, () => ({ select: () => pick('Select'), fit: fitAll }))
+
   function point(p: Vec2) {
     const input = frame.world(p)
     if (tool === 'Split') return planHit(road, input).point
@@ -106,7 +114,8 @@ export function PlanDrawing({ design, index, select, change, seek, stationMm, re
     const input = frame.world(origin)
     const panning = e.button === 1 || tool === 'Pan'
     const grip = tool === 'Select' && !panning ? closestNode(road.nodes, input, (e.pointerType === 'touch' ? 15 : 9) / frame.scale) : -1
-    setDrag({ origin, view: { x: frame.x, y: frame.y, scale: frame.scale }, pointer: e.pointerId, node: grip, panning })
+    const feature = grip < 0 && tool === 'Select' && !panning ? planFeature(e.target) : undefined
+    setDrag({ origin, feature, view: { x: frame.x, y: frame.y, scale: frame.scale }, pointer: e.pointerId, node: grip, panning })
     setError('')
   }
   function move(e: PointerEvent<SVGSVGElement>) {
@@ -172,7 +181,8 @@ export function PlanDrawing({ design, index, select, change, seek, stationMm, re
           select(node)
           seek(road.stations[node] ?? road.end)
         }
-      } else if (tool === 'Draw' || tool === 'Extend') draw(point(p))
+      } else if (drag.feature && onPick && distance(p, drag.origin) < 4) onPick(drag.feature)
+      else if (tool === 'Draw' || tool === 'Extend') draw(point(p))
       else choose(frame.world(p))
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : 'Cannot edit this point.')
@@ -195,10 +205,11 @@ export function PlanDrawing({ design, index, select, change, seek, stationMm, re
   const hover = cursor && tool === 'Select' && closestNode(road.nodes, cursor, 9 / frame.scale) >= 0
   return <div className="flex h-full min-h-0 min-w-0 flex-col bg-(--mutiny-canvas)">
     <PlanTools tool={tool} pick={pick} snap={snap} setSnap={setSnap} width={size.width}
-      fitAll={() => setView(fitRoads([road, ...context], size, reference.current?.getBBox?.()))} fitOne={() => setView(fitRoads([road], size))} zoom={factor => setView(frame.zoom(factor))} />
+      fitAll={fitAll} fitOne={() => setView(fitRoads([road], size))} zoom={factor => setView(frame.zoom(factor))} />
     <div className="relative min-h-0 flex-1">
       <svg ref={plot} aria-label="Alignment plan" tabIndex={0} role="application" viewBox={'0 0 ' + frame.width + ' ' + frame.height}
         className={'absolute inset-0 size-full touch-none select-none outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-(--mutiny-selection) ' +
+          (tool !== 'Select' || drag?.panning ? '[&_[data-feature]]:pointer-events-none! ' : '') +
           (drag?.panning ? 'cursor-grabbing' : tool === 'Pan' ? 'cursor-grab' : hover || node >= 0 ? 'cursor-move' : 'cursor-crosshair')}
         onPointerDown={start} onPointerMove={move} onPointerUp={finish} onPointerLeave={() => { if (!drag) setCursor(null) }}
         onPointerCancel={() => { setDrag(null); setCursor(null) }} onContextMenu={e => { e.preventDefault(); pick('Select') }}

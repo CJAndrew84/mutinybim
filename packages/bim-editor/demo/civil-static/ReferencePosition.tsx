@@ -50,7 +50,7 @@ export function ReferencePosition({ linked }: { linked: StaticLinks }) {
   if (!current) return null
   return <>
     <Button size="sm" variant="ghost" title="Position references" aria-label="Position references" onClick={() => show(true)}>
-      <Move3d /><span className="hidden xl:inline">References</span>
+      <Move3d /><span>References</span>
     </Button>
     <Dialog open={shown} onOpenChange={show}>
       <DialogContent>

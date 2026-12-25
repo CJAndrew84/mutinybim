@@ -1,12 +1,13 @@
 'use client'
 
-import { memo, useEffect, useState, type ComponentProps, type ReactNode } from 'react'
+import { memo, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react'
 import BookOpen from 'lucide-react/icons/book-open'
 import BookOpenCheck from 'lucide-react/icons/book-open-check'
 import Calculator from 'lucide-react/icons/calculator'
 import CalendarRange from 'lucide-react/icons/calendar-range'
 import FilePen from 'lucide-react/icons/file-pen'
 import Files from 'lucide-react/icons/files'
+import DraftingCompass from 'lucide-react/icons/drafting-compass'
 import GitBranch from 'lucide-react/icons/git-branch'
 import GitPullRequest from 'lucide-react/icons/git-pull-request'
 import LayoutGrid from 'lucide-react/icons/layout-grid'
@@ -40,7 +41,7 @@ import { convertedSources } from '@permitzip/bim-viewer-3d/startup'
 import { AddonComponent } from './contributions/AddonComponent'
 import { componentContributions } from './contributions/registry'
 import { RAIL_SECTION } from './contributions/slots'
-import type { RailSectionProps } from './contributions/types'
+import type { RailSectionProps, WorkflowDocument } from './contributions/types'
 import { NewViewOrSheetMenu, ViewsSheetsPanel } from './views-sheets/LazyViewsSheetsPanel'
 import { ChecklistRailButton } from './checklist/ChecklistRailButton'
 
@@ -81,6 +82,8 @@ export interface AddonRailOpen {
 export type NotPlacedRailPanel = Omit<NotPlacedProps, 'model' | 'error' | 'canEdit' | 'blockedReason'>
 
 export interface SurfaceRailProps {
+  /** A document's browser travels with the document until it closes. */
+  readonly workflow?: (Pick<WorkflowDocument, 'id' | 'label' | 'active' | 'activate'> & { readonly browser: ReactNode }) | null
   readonly store: ModelStore
   readonly projectId: string
   readonly userId: ViewsSheetsProps['userId']
@@ -163,8 +166,27 @@ export const SurfaceRail = memo<(props: SurfaceRailProps) => ReactNode>(function
   const [convertedSelector] = useState(selectConvertedSources)
   const converted = useModelSelector(store, convertedSelector, sameSourceSet)
   const prefs = useLayoutPrefs()
-  const [page, setPage] = useState(props.open.kind === 'hub' ? 'project' : 'drawings')
+  const rail = useRef<HTMLElement>(null)
+  const { workflow } = props
+  const workflowPage = workflow ? 'workflow:' + workflow.id : null
+  const activePage = workflow?.active ? workflowPage : null
+  const basePage = props.open.kind === 'hub' ? 'project' : 'drawings'
+  const [page, setPage] = useState(activePage ?? basePage)
+  const pages = workflow && workflowPage ? [
+    ...BROWSER_PAGES, { id: workflowPage, label: workflow.label, icon: DraftingCompass },
+  ] : BROWSER_PAGES
   const [expandNonce, setExpandNonce] = useState(0)
+  // Reveal the document on activation, leaving other Browser pages available
+  // while it stays open. Do not cover the canvas with a drawer on a phone.
+  useEffect(() => {
+    if (activePage) {
+      setPage(activePage)
+      const width = rail.current?.closest<HTMLElement>('[data-rail-container]')?.clientWidth
+      if (!width || width >= 700) setExpandNonce(n => n + 1)
+    } else {
+      setPage(current => current.startsWith('workflow:') ? basePage : current)
+    }
+  }, [activePage, basePage])
   // These panels are launched from the ribbon even when the browser is folded.
   const tool = props.addonRail?.id ?? (props.spaces ? 'spaces' : props.notPlaced ? 'not-placed' : props.parts ? 'parts' : props.route ? 'route' : null)
   useEffect(() => {
@@ -173,6 +195,7 @@ export const SurfaceRail = memo<(props: SurfaceRailProps) => ReactNode>(function
   }, [tool, props.linkOpen])
   return (
     <ResizableSideRail
+      ref={rail}
       side="left"
       surface={RAIL_SURFACE}
       title="Browser"
@@ -222,15 +245,25 @@ export const SurfaceRail = memo<(props: SurfaceRailProps) => ReactNode>(function
             <RoutePanel {...props.route} />
           </ToolPanel>
         )}
-        <Tabs value={page} onValueChange={setPage} className="@container flex min-h-48 min-w-0 flex-1 flex-col">
-          <TabsList variant="line" className="grid h-9 shrink-0 grid-cols-3 gap-0 px-2" aria-label="Browser sections">
-            {BROWSER_PAGES.map(({ id, label, icon: Icon }) => (
-              <TabsTrigger key={id} value={id} className="h-9 gap-1 px-1 text-xs data-[state=active]:font-semibold data-[state=active]:after:bg-(--mutiny-selection)">
-                <Icon className="size-3.5 @[215px]:hidden @[300px]:block" aria-hidden />
-                <span className="sr-only @[215px]:not-sr-only">{label}</span>
+        {/* Focusing a background document's page must not change the active
+            model view. Activate it explicitly with a click, Enter or Space. */}
+        <Tabs value={page} activationMode={workflow && !workflow.active ? 'manual' : 'automatic'} onValueChange={next => {
+          if (workflow && next === workflowPage && !workflow.active) workflow.activate()
+          setPage(next)
+        }} className="@container flex min-h-48 min-w-0 flex-1 flex-col">
+          <TabsList variant="line" className={workflow ? 'grid h-9 shrink-0 grid-cols-4 gap-0 px-1' : 'grid h-9 shrink-0 grid-cols-3 gap-0 px-2'} aria-label="Browser sections">
+            {pages.map(({ id, label, icon: Icon }) => (
+              <TabsTrigger key={id} value={id} title={label} className="h-9 min-w-0 gap-1 px-0.5 text-xs data-[state=active]:font-semibold data-[state=active]:after:bg-(--mutiny-selection)">
+                <Icon className={workflow ? 'size-3.5 shrink-0 @[248px]:hidden @[352px]:block' : 'size-3.5 shrink-0 @[215px]:hidden @[300px]:block'} aria-hidden />
+                <span className={workflow ? 'sr-only @[248px]:not-sr-only @[248px]:truncate' : 'sr-only @[215px]:not-sr-only @[215px]:truncate'}>{label}</span>
               </TabsTrigger>
             ))}
           </TabsList>
+          {workflow && workflowPage && (
+            <TabsContent value={workflowPage} forceMount className="flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto overscroll-contain px-3 pb-4 [scrollbar-width:thin] data-[state=inactive]:hidden">
+              {workflow.browser}
+            </TabsContent>
+          )}
           {/* Keep search, group state and the reference loader alive across page changes. */}
           <TabsContent value="drawings" forceMount className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2.5 pb-4 [scrollbar-width:thin] data-[state=inactive]:hidden">
             <LayoutSection

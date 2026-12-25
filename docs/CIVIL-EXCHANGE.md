@@ -5,10 +5,10 @@
 ## Start with the editable model
 
 1. Open the coordination study. The roads use the synthetic R08 proposed layout. The added networks and roadside assets are illustrative. They occupy a separate model without the linked context from the other stages.
-2. In **Networks**, select **West carrier**. Compare its profile with the **Lighting duct** crossing. At E 424947.000, N 370003.200 the nominal clearance of 286 mm falls 14 mm short of the 300 mm study setting. Change the carrier bore from 300 to 375 mm and save. With fixed inverts the clearance drops to 211 mm. Check the new cover too. Use an unedited copy for the checks below.
-3. Select Dale Road. In **Assets** inspect the placement and timing of the signals, then **Play signals**. Under **Tracking**, choose **Turn into Mill Lane**, set a design vehicle and play the route. Review the path and steering warnings before changing any kerb geometry.
-4. Apply road edits and save network edits before exporting. **Save JSON** saves the editable project. **Open JSON** restores it in the browser. Keep separate copies at issue milestones. A model saved in one browser is local to that browser.
-5. For a handover use **Exchange → Exchange package**. Unzip the download. Keep the manifest with the files. Send linked models separately. The ZIP contains the native project, so review its contents before sharing.
+2. Choose **Drainage & utilities** and select **West carrier**. Compare its profile with the **Lighting duct** crossing. At E 424947.000, N 370003.200 the nominal clearance of 286 mm falls 14 mm short of the 300 mm study setting. Change the carrier bore from 300 to 375 mm and choose **Save network**. With fixed inverts the clearance drops to 211 mm. Check the new cover too. Use an unedited copy for the checks below.
+3. Select **Dale Road** in **Browser → Civil**. In **Road assets & signals**, inspect the placement and timing of the signals, then **Play signals**. Under **Vehicle tracking**, choose **Turn into Mill Lane**, set a design vehicle and play the route. Review the path and steering warnings before changing any kerb geometry.
+4. Apply road edits and save network edits before exporting. In the hosted app, **Save JSON** beside **Files** on the project bar downloads the editable project. **Files → Open JSON** restores it in the browser. Keep separate copies at issue milestones. A model saved in one browser is local to that browser.
+5. For a handover use **Civil data exchange → Exchange package**. Unzip the download. Keep the manifest with the files. Send linked models separately. The ZIP contains the native project, so review its contents before sharing.
 
 ## Choose the right file
 
@@ -31,7 +31,7 @@ Use the [desktop JSON add-ins](../tools/civil-json/README.md) in a metric model 
 | Civil 3D 2026 | `MUTINYJSONIN` | `MUTINYJSONOUT` |
 | OpenRoads Designer 2026 | `MUTINYJSON IMPORT` | `MUTINYJSON EXPORT` |
 
-Select the intended road in MutinyBIM, then use **Exchange → Browse alignment JSON**. Choose a returned profile and **Review as revision** to preserve the existing corridor, assets and links. Check the connected geometry before **Apply**. Alternatively, **Review as new road** makes an independent draft. For horizontal-only imports supply local start and end levels. Full host testing remains outstanding. The [installation guide](../tools/civil-json/README.md) gives the acceptance steps and limits.
+Select the intended road in MutinyBIM, then use **Civil data exchange → Browse alignment JSON**. Choose a returned profile and **Review as revision** to preserve the existing corridor, assets and links. Check the connected geometry before **Apply**. Alternatively, **Review as new road** makes an independent draft. For horizontal-only imports supply local start and end levels. Full host testing remains outstanding. The [installation guide](../tools/civil-json/README.md) gives the acceptance steps and limits.
 
 ### Optional LandXML exchange
 

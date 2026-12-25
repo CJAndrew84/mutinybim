@@ -1,77 +1,87 @@
+// SPDX-License-Identifier: Apache-2.0
 'use client'
 
 import { useContext, useMemo, useState, type ReactNode } from 'react'
 import { usePublishWorkflow } from '../contributions/host-slots'
-import type { WorkflowHostProps } from '../contributions/types'
+import type { WorkflowHostProps, WorkflowView } from '../contributions/types'
 import type { ComponentLibraryPage } from '../parts-list/PartLibrary'
 import { CivilLibraryPage } from './CivilLibraryPage'
-import { CivilWorkspace } from './CivilWorkspace'
+import { CivilWorkspace, type CivilStart } from './CivilWorkspace'
 import { CivilDockContext } from './civil-dock'
 import { CorridorDialog } from './CorridorDialog'
 import type { CivilAction, CivilRibbon } from './civil-tab'
 
-const NOTHING = (): void => undefined
+function Idle({ outlet, value }: Pick<WorkflowHostProps, 'outlet'> & { value: WorkflowView }) {
+  usePublishWorkflow(outlet, value)
+  return null
+}
 
-/** Civil add-on workflow host: bridges Civil ribbon commands onto the shared placement, pipe routing, and live schedule services. */
-export function WorkflowHost({ services, outlet }: WorkflowHostProps): ReactNode {
+export function WorkflowHost(props: WorkflowHostProps): ReactNode {
+  return <ProjectWorkflow key={props.services.model?.modelId} {...props} />
+}
+
+/** Lazy even in the shared shell. A suspended document owns its draft until
+ * explicitly closed, regardless of which camera, sheet or tool is in front. */
+function ProjectWorkflow({ services, outlet }: WorkflowHostProps) {
   const dock = useContext(CivilDockContext)
+  const [start, open] = useState<CivilStart | null>(() => dock?.enabled ? {
+    assembly: dock.initialAssemblyId, placement: dock.initialPlacementId,
+  } : null)
   const [local, setLocal] = useState(false)
-  const [initialAssemblyId, setInitialAssemblyId] = useState<string>()
-  const setWorkspace = dock?.setEnabled ?? setLocal
+  const active = dock?.enabled ?? local
+  const setActive = dock?.setEnabled ?? setLocal
   const [corridorOpen, setCorridorOpen] = useState(false)
-  const { editBlocked, modelToolsOff, routeAs, placeType, choosePlace, openNewSchedule, notify } = services
+  const { model, editBlocked, modelToolsOff, routeAs, placeType, choosePlace, openNewSchedule, notify } = services
 
   const ribbon = useMemo<CivilRibbon>(() => {
-    const modelBlocked = editBlocked ?? (modelToolsOff ? 'Open a site plan or the 3D view from Views and sheets to place civil elements.' : null)
-    const workspace = { blocked: null, run: () => { setInitialAssemblyId(undefined); setWorkspace(true) } }
-    const corridor: CivilAction = {
-      blocked: modelBlocked,
-      run: () => {
-        if (!modelBlocked) setCorridorOpen(true)
-      },
+    const blocked = editBlocked ?? (modelToolsOff ? 'Open a site plan or the 3D view from Views and sheets to place civil elements.' : null)
+    const workspace = { blocked: model ? null : 'Loading model', run: () => { open(previous => previous ?? {}); setActive(true) } }
+    return {
+      workspace,
+      corridor: { blocked, run: () => { if (!blocked) setCorridorOpen(true) } },
+      routePipe: { blocked, run: () => { if (!blocked) { setActive(false); routeAs('pipe') } } },
+      browseCatalog: { blocked, run: () => { if (!blocked) { setActive(false); choosePlace() } } },
+      placePart: (typeId, label) => ({
+        blocked, run: () => {
+          if (blocked) return
+          const refusal = placeType(typeId)
+          if (refusal) notify('Could not arm ' + label + ' · ' + refusal, 'error')
+          else setActive(false)
+        },
+      }),
+      openSchedule: pick => ({
+        blocked: editBlocked ?? (openNewSchedule ? null : 'Open Schedules from the Views and sheets panel.'),
+        run: () => { if (!editBlocked && openNewSchedule) { setActive(false); openNewSchedule(pick) } },
+      }),
     }
-    const routePipe: CivilAction = {
-      blocked: modelBlocked,
-      run: () => {
-        if (modelBlocked) return
-        routeAs('pipe')
-      },
-    }
-    const browseCatalog: CivilAction = {
-      blocked: modelBlocked,
-      run: () => {
-        if (modelBlocked) return
-        choosePlace()
-      },
-    }
-    const placePart = (typeId: string, label: string): CivilAction => ({
-      blocked: modelBlocked,
-      run: () => {
-        if (modelBlocked) return
-        const refusal = placeType(typeId)
-        if (refusal) notify(`Could not arm ${label}: ${refusal}`, 'error')
-      },
-    })
-    const openSchedule = (pick: string): CivilAction => ({
-      blocked: editBlocked ?? (openNewSchedule ? null : 'Open Schedules from the Views and sheets panel.'),
-      run: openNewSchedule ? () => openNewSchedule(pick) : NOTHING,
-    })
-    return { workspace, corridor, routePipe, placePart, browseCatalog, openSchedule }
-  }, [setWorkspace, editBlocked, modelToolsOff, routeAs, placeType, choosePlace, openNewSchedule, notify])
+  }, [setActive, model, editBlocked, modelToolsOff, routeAs, placeType, choosePlace, openNewSchedule, notify])
 
-  const componentLibrary: ComponentLibraryPage = {
+  const library = (pick: (id: string) => void): ComponentLibraryPage => ({
     title: 'Civil assemblies',
-    render: close => <CivilLibraryPage model={services.model} selectedIds={services.selectedIds} onOpen={id => {
-      setInitialAssemblyId(id)
+    render: close => <CivilLibraryPage model={model} selectedIds={services.selectedIds} onOpen={id => {
       close()
-      setWorkspace(true)
+      pick(id)
     }} />,
+  })
+  const begin = (next: CivilStart) => {
+    if (!model) return
+    open(next)
+    setActive(true)
   }
-  usePublishWorkflow(outlet, { data: { ribbon, autoTab: null, shared: { componentLibrary } } })
-  if ((dock?.enabled ?? local) && services.model) {
-    return <CivilWorkspace key={services.model.modelId} services={services} model={services.model}
-      actions={ribbon} dock={dock} initialAssemblyId={initialAssemblyId ?? dock?.initialAssemblyId}
-      onClose={() => { setInitialAssemblyId(undefined); setWorkspace(false) }} />
-  }
-  return corridorOpen && services.model ? <CorridorDialog key={services.model.modelId} model={services.model} services={services} onClose={() => setCorridorOpen(false)} /> : null
+  const off: CivilAction = { blocked: 'Open a civil design first.', run: () => undefined }
+  const launch: CivilRibbon = { ...ribbon, design: {
+    open: false, active: false, dirty: false, mode: null, show: mode => begin({ mode }),
+    table: { blocked: null, run: () => begin({ table: true }) },
+    newRoad: { blocked: editBlocked, run: () => begin({ blank: true }) },
+    select: off, apply: off, discard: off,
+    model: { blocked: null, run: () => services.openModel?.('3d') },
+  } }
+  return <>
+    {start && model ?
+      <CivilWorkspace services={services} model={model} outlet={outlet} actions={ribbon} dock={dock} library={library}
+        active={active} setActive={setActive} start={start} onClose={() => { setActive(false); dock?.setDirty(false); open(null) }} /> :
+      <Idle outlet={outlet} value={{ data: { ribbon: launch, autoTab: null,
+        shared: { componentLibrary: library(assembly => begin({ assembly })) } } }} />}
+    {corridorOpen && model && <CorridorDialog key={model.modelId} model={model} services={services} onClose={() => setCorridorOpen(false)} />}
+  </>
 }

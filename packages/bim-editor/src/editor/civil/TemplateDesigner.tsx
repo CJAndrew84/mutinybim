@@ -3,7 +3,7 @@
 
 import { useState } from 'react'
 import { Crosshair, Plus, Trash2 } from 'lucide-react'
-import { Button, FieldHint, Label, NativeSelect } from '@permitzip/bim-ui'
+import { Alert, Button, FieldHint, Label, NativeSelect } from '@permitzip/bim-ui'
 import { corridorLengthMm, corridorWidthsAt, horizontalElements, type CorridorDesign } from '@permitzip/bim-pack-civil/ui'
 import { SuperelevationDesigner } from './SuperelevationDesigner'
 import { templates } from './corridor-draft'
@@ -20,8 +20,8 @@ type Template = CorridorDesign['template']
 type Widths = NonNullable<CorridorDesign['widths']>
 const pair = 'grid min-w-0 grid-cols-2 items-end gap-2'
 const group = 'flex min-w-0 flex-col gap-2 border-t border-(--mutiny-border) pt-3'
-const grid = 'grid grid-cols-[1fr_1fr_1fr_28px_28px] items-center gap-1'
-const widthsGrid = 'grid grid-cols-[28px_1.25fr_1fr_1fr_28px] items-center gap-1'
+const grid = 'grid min-w-56 grid-cols-[1fr_1fr_1fr_28px_28px] items-center gap-1'
+const widthsGrid = 'grid min-w-56 grid-cols-[28px_1.25fr_1fr_1fr_28px] items-center gap-1'
 
 function Vertices({ design, reject, change }: Edit) {
   const { template } = design
@@ -49,7 +49,7 @@ function Vertices({ design, reject, change }: Edit) {
       <option disabled value="">Apply a preset…</option>
       {Object.keys(templates).map(name => <option key={name}>{name}</option>)}
     </NativeSelect>
-    <div className="flex max-h-60 flex-col gap-1 overflow-y-auto">
+    <div className="flex max-h-60 flex-col gap-1 overflow-auto">
       <div className={grid + ' sticky top-0 z-10 bg-(--mutiny-panel) pb-1 text-(--mutiny-muted)'}>
         <span>Offset m</span><span>ΔZ m</span><span>Fall %</span>
       </div>
@@ -112,7 +112,7 @@ export function WidthControls({ design, stationMm, change, reject, seek }: Edit)
       <strong>Width controls</strong>
       {widths.length > 0 && <Button variant="ghost" size="sm" className="px-1 text-xs" onClick={() => update([])}>Use template</Button>}
     </div>
-    {widths.length > 0 && <div className="flex max-h-56 flex-col gap-1 overflow-y-auto">
+    {widths.length > 0 && <div className="flex max-h-56 flex-col gap-1 overflow-auto">
       <div className={widthsGrid + ' sticky top-0 z-10 bg-(--mutiny-panel) pb-1 text-(--mutiny-muted)'}>
         <span /><span>Ch. m</span><span>Left m</span><span>Right m</span>
       </div>
@@ -150,7 +150,7 @@ export function TemplateDesigner(props: Props) {
     } catch (e) { reject(e instanceof Error ? e.message : 'Check the alignment.') }
   }
   return <div className="flex min-w-0 flex-col gap-3 text-xs tabular-nums">
-    {error && <div role="alert" className="text-(--mutiny-danger)">{error}</div>}
+    {error && <Alert variant="destructive" className="text-xs">{error}</Alert>}
     <div className={pair}>
       <Measure title="Depth (m)" value={design.depthMm / 1000} reject={reject}
         commit={v => v >= 0.001 && v <= 100 ? change({ depthMm: v * 1000 }) : reject('Enter a depth of 0.001 to 100 m.')} />

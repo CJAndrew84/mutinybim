@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { Measure } from './CivilMeasure'
 import { ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react'
-import { Button, FieldHint, Input, Label, NativeSelect } from '@permitzip/bim-ui'
+import { Alert, Button, FieldHint, Input, Label, NativeSelect } from '@permitzip/bim-ui'
 import {
   editVertical, insertVertical, verticalElements,
   type CorridorDesign, type VerticalEdit, type VerticalElement,
@@ -129,7 +129,7 @@ export function VerticalDesigner({ design, index, select, change, seek, stationM
       <Button size="icon-sm" variant="outline" disabled={endpoint} aria-label="Remove PVI" title="Remove PVI"
         onClick={() => apply(() => profile.filter((_, j) => j !== i), i - 1)}><Trash2 /></Button>
     </div>
-    {(error || !data.ok) && <div role="alert" className="text-(--mutiny-danger)">{error || (!data.ok && data.message)}</div>}
+    {(error || !data.ok) && <Alert variant="destructive" className="text-xs">{error || (!data.ok && data.message)}</Alert>}
     <div className="grid grid-cols-2 gap-2">
       {input('PVI chainage (m)', 'stationMm', point.stationMm, endpoint, 1000)}
       {input('PVI level (m)', 'elevationMm', point.elevationMm, false, 1000)}

@@ -1,10 +1,16 @@
 # Civil infrastructure workspace
 
-Open [MutinyBIM Civil Infrastructure](https://mutinybim-highways.netlify.app/) or choose **Civil → Civil workspace** on the MutinyBIM ribbon. In the menu layout, look under **Trades → Civil**. This workspace edits native Civil corridors in the current model. Each corridor holds its horizontal alignment, vertical alignment, section template and widening controls. **BIM model** returns to the ordinary editor for the coordinated model, drawings, schedules and IFC export. The earlier **Civil → Corridor** dialog remains available there.
+Open [MutinyBIM Civil Infrastructure](https://mutinybim-highways.netlify.app/) or choose **Civil → Civil workspace** on the ribbon. In the menu layout, choose **Trades → Civil**. Press `/` to find a tool by name.
+
+Civil opens as a document in the same model as the plans, drawings and 3D view. In **Browser → Civil**, select a road under **Alignments**. Choose a Civil tool and edit its values in **Properties**. The plan, profile and cross section follow the selected chainage. On small screens, open **Browser** and **Properties** as drawers.
+
+- With **Select** active, click an assembly, road asset, offset or kerb return on the active alignment, or a saved network in plan. **Properties** shows the same selection as the Browser. Drag to pan.
+- **Undo** and **Redo** step through edits to the active road draft. **Apply** or `Ctrl+S` commits the road to the model. Once applied, the editor uses the shared model history. For a network, choose **Save network**.
+- Choose **3D** to inspect the last applied design. Switching documents keeps the draft open. Return to the **Civil** document tab to continue. Closing the tab or changing roads prompts you to discard any unfinished edits.
+- In the hosted app, open **Files** (folder icon) on the project bar to switch Mill Lane stages, manage linked references, start a project or open JSON. On a phone, open **Project actions** first. After applying edits, use **Save JSON** beside **Files** to download an editable copy or **IFC 4.3** to export the model for coordination.
 
 For drainage, utilities, street lighting, traffic signals, roadside assets and vehicle tracking, open the [coordination study](https://mutinybim-highways.netlify.app/?stage=coordination). See the [exchange guide](CIVIL-EXCHANGE.md) for the editable JSON contract, LandXML checks and desktop handover.
 Try the [civil component library](CIVIL-ASSEMBLIES.md) in the [Mill Lane assembly study](https://mutinybim-highways.netlify.app/?stage=assemblies). It includes bus stops, a crossing, a dropped kerb and two widths of vehicle access.
-
 
 ## Try Mill Lane R08
 
@@ -22,13 +28,13 @@ The through alignment is **Dale Road** from Ch. 1080.000 to 1320.000. **Mill Lan
 
 ### Edit the junction
 
-1. Choose **Dale Road → Junction**. Select **Ch. 1200.000** to see the crossing. Its finished centreline elevation is 0.000 m in local coordinates. The 90 m sag curve passes above the PVI at −0.0675 m.
-2. Choose **Mill Lane**. Change the **Left radius** to 7.2 m. The western kerb opening moves 1 m west, the eastern one stays put. Use the tangency buttons and **Sections** to inspect the blend.
-3. Set **Mainline Ch.** to 1201. The complete side road moves 1 m east. Its start level, approach direction, kerb returns, mainline opening and solids are recalculated together. **Undo design edit** steps back through the draft. **Apply** saves the affected roads together, with version checks. Detach to remove the connection and close the mainline kerb opening.
-4. Use **Offsets** to inspect each linked edge. Choose **New offset alignment** and edit the offsets at each end. Pick a chainage and **Insert control** to introduce another taper. **CSV** exports local setting-out points in metres. A circular return uses the signed bulge on the first of two points. It has its own station origin. Other offset strings use parent chainage and sampled sections. Positive offsets are left looking ahead. Beyond the pavement the outer segment's slope is extrapolated.
+1. Select **Dale Road** in **Browser → Civil**, then choose **Road junction**. Select **Ch. 1200.000** to see the crossing. Its finished centreline elevation is 0.000 m in local coordinates. The 90 m sag curve passes above the PVI at −0.0675 m.
+2. Choose **Mill Lane** under **Through alignment**. Set **Left radius (m)** to 7.2. The western kerb opening moves 1 m west and the eastern one stays put. Use the tangency buttons and **Cross sections** to inspect the blend.
+3. Return to **Road junction** and set **Mainline Ch. (m)** to 1201. The complete side road moves 1 m east. Its start level, approach direction, kerb returns, mainline opening and solids are recalculated together. **Undo** steps back through the draft. **Apply** saves the affected roads together, with version checks. Detach to remove the connection and close the mainline kerb opening.
+4. Use **Offset alignments** to inspect each linked edge. Choose **New offset alignment** and edit the offsets at each end. Pick a chainage and **Insert control** to introduce another taper. **CSV** exports local setting-out points in metres. A circular return uses the signed bulge on the first of two points. It has its own station origin. Other offset strings use parent chainage and sampled sections. Positive offsets are left looking ahead. Beyond the pavement the outer segment's slope is extrapolated.
 5. **Generate junction tapers** converts extra widths, lengths and a hold distance into editable station controls. Review the affected range before replacing the existing controls. Edit either half width independently in **Width controls**. Keep the opening on a constant-width segment. When establishing a new width, set both plateau controls before applying.
-6. **Horizontal** on Mill Lane shows the 170 m right-hand bend. **Vertical** shows the 6 m sag curve. Select the second profile point or maximise the long section to inspect design and formation levels. Kerb faces have 125 mm upstand, 150 mm width and 160 mm embedment. **Quantities** separates kerb material from pavement.
-7. **Save JSON** keeps an editable project. **IFC 4.3** in the web header exports the applied model. **BIM model** opens coordinated 3D. **References** moves and rotates each context file. Reference placement is a browser preference stored separately for each workspace. The reference objects are excluded from the road export. Asset positions in a linked file do not follow road edits.
+6. **Horizontal alignment** on Mill Lane shows the 170 m right-hand bend. **Vertical alignment** shows the 6 m sag curve. Select the second profile point or maximise the long section to inspect design and formation levels. Kerb faces have 125 mm upstand, 150 mm width and 160 mm embedment. **Quantities** separates kerb material from pavement.
+7. Choose **Files → References** to move or rotate a context file. The browser remembers placement separately for each workspace. Linked objects stay in place when the road changes and are excluded from the IFC export.
 
 The connected example uses a separate browser storage slot. Open [the previous proposed model](https://mutinybim-highways.netlify.app/?legacy=1) in the original browser to recover earlier approach edits and save them to JSON. Add the same query parameter to the Existing or Studies stage. Earlier files keep independent approach segments. The current context omits the superseded junction pavement and kerbs.
 
@@ -36,32 +42,35 @@ The modelled pavement runs from the through-road edge along Mill Lane. The axis 
 
 ## Start a project
 
-Choose **New project** on the web to create a blank metric project and bookmark its local address. **New alignment** starts a draft with an illustrative straight and a crowned template. Give it a name, replace its geometry and click **Create**. You can duplicate a design, or import one continuous LandXML alignment and its profile using **Import alignment** in the inspector. The workspace uses the current template and resets widening and fixed section direction for a new import. Always check the local origin, datum and units. Use the layer and properties buttons on smaller displays.
+In the hosted app, choose **Files → New project** for a blank metric project and bookmark its local address. In **Browser → Civil**, use **New alignment** (+) beside **Alignments** to start with an illustrative straight and crowned template. Name it in **Properties**, replace the geometry and choose **Apply**.
+
+You can also use **Duplicate alignment** or, with **Horizontal alignment** active, choose **Design exchange → Import alignment** in **Properties**. Import reads one continuous LandXML alignment and profile, keeps the current template and resets widening and fixed section direction. Check the local origin, datum and units.
 
 | Tool | Work in the active model |
 | --- | --- |
-| Horizontal | Pick vertices or enter local easting and northing. Draw replaces the centreline after its second point, keeping the end levels and removing intermediate PVIs, widening and fixed section directions. Extend, split, drag and snap with the plan tools. Escape ends a drawing operation. Scroll to zoom and use Pan to reposition. |
-| Vertical | Click the graph with **PVI** active or insert at chainage. Drag to move a PVI. Shift locks chainage during a drag. Type a level, a grade or a symmetric parabolic curve length. A grade edit moves the adjacent point vertically. K uses metres per percentage point. |
-| Junction | Attach the start of a secondary road to the left or right side of a saved through road. Control mainline station, left and right radii and kerbs. |
-| Offsets | Select edge strings, generate tapers or author named station and offset controls. |
-| Checks | Set project limits for curvature, tangent breaks, gradients, crest and sag K, crossfall, edge runoff, left and right tapers and return radii. Export exceedances or jump to their chainages. |
-| Corridor | Set offsets, crossfalls, thickness, sample spacing and skew. Introduce left and right half-width controls by chainage. |
-| Terrain | Import a LandXML TIN up to 2 MB or select a model grading surface. Inspect the TIN on plan, ground samples along the profile, cut and fill to formation, and the actual coverage. |
-| Sections | Check offsets, surface levels, formation levels and width at the linked station. Positive offsets are left looking forward. |
+| Horizontal alignment | Pick vertices or enter local easting and northing. Draw replaces the centreline after its second point, keeping the end levels and removing intermediate PVIs, widening and fixed section directions. Extend, split, drag and snap with the plan tools. Escape ends a drawing operation. Scroll to zoom and use Pan to reposition. |
+| Vertical alignment | Click the graph with **PVI** active or insert at chainage. Drag to move a PVI. Shift locks chainage during a drag. Type a level, a grade or a symmetric parabolic curve length. A grade edit moves the adjacent point vertically. K uses metres per percentage point. |
+| Road junction | Attach the start of a secondary road to the left or right side of a saved through road. Control mainline station, left and right radii and kerbs. |
+| Offset alignments | Select edge strings, generate tapers or author named station and offset controls. |
+| Design checks | Set project limits for curvature, tangent breaks, gradients, crest and sag K, crossfall, edge runoff, left and right tapers and return radii. Export exceedances or jump to their chainages. |
+| Corridor template | Set offsets, crossfalls, thickness, sample spacing and skew. Introduce left and right half-width controls by chainage. |
+| Civil assemblies | Place and customise bus stops, crossings, dropped kerbs and vehicle accesses. |
+| Terrain & earthworks | Import a LandXML TIN up to 2 MB or select a model grading surface. Inspect the TIN on plan, ground samples along the profile, cut and fill to formation, and the actual coverage. |
+| Cross sections | Check offsets, surface levels, formation levels and width at the linked station. Positive offsets are left looking forward. |
 | Quantities | Check current length, plan area, finished area, thickness, pavement volume and project totals. Sum only non-overlapping corridors for a net take-off. |
-| Networks | Edit a service route and inspect its profile, cover and crossing clearances. |
-| Assets | Place and schedule signs, markings, lighting, signals and barriers. |
-| Tracking | Review the vehicle path along a road or into a connected side road. |
-| Exchange | Review the grid and save or import geometry, or download a package for the current revision. |
-| Site | Open pipe routing, the part catalogue or schedules in the BIM editor. Available parts depend on the current project catalogue. |
+| Drainage & utilities | Edit a service route and inspect its profile, cover and crossing clearances. |
+| Road assets & signals | Place and schedule signs, markings, lighting, signals and barriers. |
+| Vehicle tracking | Review the vehicle path along a road or into a connected side road. |
+| Civil data exchange | Review the grid and save or import geometry, or download a package for the current revision. |
+| Site & utilities | Open pipe routing, the part catalogue or schedules in the BIM editor. Available parts depend on the current project catalogue. |
 
 ### Alignment controls
 
-Bearings are clockwise from grid north. Enter a tangent bearing and length, or select arc direction and radius. Arc radius edits hold both ends unless **Hold tangents on radius edits** is active. That option refits a tangential minor arc between two straights. Select an interior bend between straights and use **Fit curve** to trim both legs to the requested radius. Both legs must retain usable lengths. To add a tangent arc at the end, select **Arc left** or **Arc right** under **Extend alignment**. The geometry table reports signed changes of bearing, positive to the right. It flags tangent discontinuities and unrounded grade breaks for inspection.
+Bearings are clockwise from grid north. Enter a tangent bearing and length, or select arc direction and radius. Arc radius edits hold both ends unless **Hold tangents on radius edits** is active. That option refits a tangential minor arc between two straights. Select an interior bend between straights and use **Fit curve** to trim both legs to the requested radius. Both legs must retain usable lengths. To add a tangent arc at the end, select **Arc left** or **Arc right** under **Extend alignment**. The **Alignment geometry table** reports signed changes of bearing, positive to the right. It flags tangent discontinuities and unrounded grade breaks for inspection.
 
 Moving the start chainage shifts all stations. Changing plan length moves the final profile point and the width control at the very end. Interior chainages keep their positions relative to the start. If a shorter design would overlap a vertical curve, shorten that curve or move its PVI before retrying. For connected roads the mainline controls the side-road origin, initial bearing and opening level. Junction stations are absolute. Check them after changing the station datum.
 
-For a transition, select a PI between two straights. Enter a radius and **Spiral length each (m)** to insert a tangent clothoid, arc and clothoid. For example, try R20 with two 10 m transitions on perpendicular 60 m tangents. Each clothoid varies curvature linearly along its length. Entry and exit may also be appended separately. Use **Corridor → Superelevation** to specify left and right outward slopes by chainage or **Bank curve** for the run-in, full bank and run-out of a selected circular curve. Check the cross sections, then inspect **Checks**. Example thresholds are illustrative. Use the agreed design criteria and assess any standards departures independently.
+For a transition, select a PI between two straights. Enter a radius and **Spiral length each (m)** to insert a tangent clothoid, arc and clothoid. For example, try R20 with two 10 m transitions on perpendicular 60 m tangents. Each clothoid varies curvature linearly along its length. Entry and exit may also be appended separately. Use **Corridor template → Superelevation** to specify left and right outward slopes by chainage or **Bank curve** for the run-in, full bank and run-out of a selected circular curve. Check the cross sections, then inspect **Design checks**. Example thresholds are illustrative. Use the agreed design criteria and assess any standards departures independently.
 
 ### MCP
 
@@ -73,7 +82,7 @@ Use [civil-junction](../packages/bim-script/examples/civil-junction.ts) on a bla
 
 Run `npm ci` and `node --import tsx scripts/build-civil-static.ts` to create a blank metric project under `dist/civil-static`. Serve this directory at the root of an HTTPS site or on localhost. The root Netlify configuration uses this build. To preload a project, pass a model JSON path or a dedicated public data directory as the final argument, or set `CIVIL_MODEL_PATH`. Use the connected data files for this release if rebuilding the hosted example.
 
-The directory requires `model.json`. It can contain `existing.json`, `studies.json`, `coordination.json`, `references.json` and the named Fragments files. Keep unrelated files out of this directory. The build copies JSON and Fragments into the public deployment. Each model ID gets its own browser storage slot. Use a new ID to publish a new baseline without overwriting local work.
+The directory requires `model.json`. It can contain `existing.json`, `studies.json`, `coordination.json`, `assemblies.json`, `references.json` and the named Fragments files. Keep unrelated files out of this directory. The build copies JSON and Fragments into the public deployment. Each model ID gets its own browser storage slot. Use a new ID to publish a new baseline without overwriting local work.
 
 The browser build runs the MutinyBIM editor and model synchronisation in one tab. Shared projects, server-backed collaboration and remote MCP connections require a separate model server. The current Civil script kit works through the standard MCP check, preview and apply tools. It is not exposed as a public write endpoint on this site.
 
@@ -90,11 +99,11 @@ npm run demo
 
 Open [the local Showcase](http://localhost:3095/m/showcase-demo?view=plan). The demo stores edits in memory until the server stops. Use a persistent model server for project work.
 
-Open **Civil → Civil workspace**, select **South access road**, then **Offsets**. The C-101 road has a left setting-out string tapering from 3.0 to 3.5 m and back to 3.0 m. Choose **Terrain** to compare the 48 m road against Existing Grade. The 6 m-wide pavement falls 75 mm from centre to edge. At 350 mm depth its gross volume is 100.80 m³. At 400 mm depth it is 115.20 m³.
+Open **Civil → Civil workspace**, select **South access road**, then **Offset alignments**. The C-101 road has a left setting-out string tapering from 3.0 to 3.5 m and back to 3.0 m. Choose **Terrain & earthworks** to compare the 48 m road against Existing Grade. The 6 m-wide pavement falls 75 mm from centre to edge. At 350 mm depth its gross volume is 100.80 m³. At 400 mm depth it is 115.20 m³.
 
 ## Compact corridor dialog
 
-Use the full workspace for advanced geometry. The compact dialog can inspect these roads and protects their extra controls from being overwritten.
+Open the dropdown beside **Civil workspace** and choose **Corridor**. Use the full workspace to edit advanced geometry. The compact dialog lets you inspect these roads and protects their extra controls from being overwritten.
 
 - Select **New corridor**. The initial local coordinates are illustrative. Replace them with your own or choose **Draw alignment in plan** and pick the centreline in the direction of increasing chainage. Choose a level first. A 3D view without an active level uses the first available level for a new road.
 - **Alignment** uses easting and northing in metres. A zero bulge draws a straight. A non-zero bulge defines the outgoing circular arc by the signed tangent of one quarter of its sweep. Enter 0.414213562373095 for a 90° anticlockwise arc or its negative for clockwise. The final point ends the alignment. Straight corners use a mitre. Use tangent arcs for smooth bends.
@@ -115,7 +124,7 @@ Cut and fill use the Civil TIN overlay between the selected ground and **formati
 ## Exchange and automation
 
 - **Sections CSV** gives one row per template point per sampled station, including projected coordinates, finished levels, formation, optional ground level and centreline grade. Offsets follow each actual section, including taper and mitre extensions.
-- **Exchange → Project XML** exports a shared or local project with multiple alignments. **Browse XML** offers individual designs, surfaces and supported networks.
+- **Civil data exchange → Project XML** exports a shared or local project with multiple alignments. **Browse XML** offers individual designs, surfaces and supported networks.
 - The single-road **LandXML** command exchanges the horizontal and vertical design and finished TIN in local metres, northing first. Clothoids are supported. Superelevation controls use a MutinyBIM feature property. A generic recipient may ignore that extension. Import reads a single alignment and profile on the project datum. Reconnect junctions and review the template, widths and offsets after import.
 - **IFC** writes IFC4X3_ADD2 with IfcRoad, IfcAlignment, horizontal and vertical layout segments, 3D centreline geometry, exact circular return plans with sampled vertical levels and sampled offset curves. Road and kerb solids share a physical product for each corridor. Crossfall is reflected in geometry. IFC reimport does not restore editable corridor parameters. Retain JSON for authoring.
 - Run `npm run example -- civil-corridor` to build a crowned road with a tangent, a 30 m radius bend and a parabolic crest. The [working example](../packages/bim-script/examples/civil-corridor.ts) creates and revises the road, compares it with a synthetic ground model and reads back the exported alignment. [Civil script reference](reference/script-kit/civil.md) covers the corridor and exchange functions. Script coordinates, levels, offsets, lengths and depths use **millimetres**.

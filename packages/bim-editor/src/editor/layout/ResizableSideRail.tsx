@@ -89,8 +89,8 @@ export function ResizableSideRail({ side, surface, title, defaultWidthPx, defaul
   const drawer = !!workspace && available > 0 && available < 700
   const maximum = drawer ? Math.max(160, available - 74) : available ? clampLayoutWidth(available / 3) : LAYOUT_WIDTH_MAX_PX
   const compact = available > 0 && available < (side === 'left' && !workspace ? 720 : 960)
-  const [drawerOpen, setDrawerOpen] = useState(false)
-  const collapsed = drawer ? !drawerOpen : localCollapsed ?? prefs.isCollapsed(surface, SIDE_RAIL_COLLAPSED_KEY, compact || (!!workspace && !!defaultCollapsed))
+  const showDrawer = workspace?.showDrawer
+  const collapsed = drawer ? workspace?.drawer !== railId : localCollapsed ?? prefs.isCollapsed(surface, SIDE_RAIL_COLLAPSED_KEY, compact || (!!workspace && !!defaultCollapsed))
   const width = Math.min(maximum, dragWidth ?? prefs.width(surface) ?? defaultWidthPx)
   const inspector = side === 'right' && collapsed ? workspace?.inspector : null
   const browser = side === 'left' ? workspace?.browser : null
@@ -102,11 +102,11 @@ export function ResizableSideRail({ side, surface, title, defaultWidthPx, defaul
 
   const setCollapsed = useCallback(
     (next: boolean) => {
-      if (drawer) return setDrawerOpen(!next)
+      if (drawer) return showDrawer?.(next ? null : railId)
       setLocalCollapsed(next)
       prefs.setCollapsed(surface, SIDE_RAIL_COLLAPSED_KEY, next)
     },
-    [prefs, surface, drawer],
+    [prefs, surface, drawer, railId, showDrawer],
   )
 
   const lastExpandNonceRef = useRef(expandNonce ?? 0)

@@ -10,6 +10,9 @@ import { TooltipHint } from '../../ui/tooltip'
 
 interface Workspace {
   focused: boolean
+  /** On small screens there is space for a single temporary side rail. */
+  drawer: string | null
+  showDrawer: (id: string | null) => void
   browser: HTMLDivElement | null
   setBrowser: (node: HTMLDivElement | null) => void
   inspector: HTMLDivElement | null
@@ -26,6 +29,7 @@ export const useWorkspace = () => useContext(Context)
 
 /** Focus is temporary. Keep the real rail preferences, selected tool and open tabs intact. */
 export function WorkspaceProvider({ children, enabled = true }: { children: ReactNode; enabled?: boolean }) {
+  const [drawer, showDrawer] = useState<string | null>(null)
   const [browser, setBrowser] = useState<HTMLDivElement | null>(null)
   const [inspector, setInspector] = useState<HTMLDivElement | null>(null)
   const [settings, setSettings] = useState(false)
@@ -44,7 +48,7 @@ export function WorkspaceProvider({ children, enabled = true }: { children: Reac
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [toggle, enabled])
-  const value = useMemo(() => ({ focused, toggle, tools, dock, settings, toggleSettings, inspector, setInspector, browser, setBrowser }), [focused, toggle, tools, settings, toggleSettings, inspector, browser])
+  const value = useMemo(() => ({ focused, toggle, drawer, showDrawer, tools, dock, settings, toggleSettings, inspector, setInspector, browser, setBrowser }), [focused, toggle, drawer, tools, settings, toggleSettings, inspector, browser])
   return <Context.Provider value={enabled ? value : null}>{children}</Context.Provider>
 }
 

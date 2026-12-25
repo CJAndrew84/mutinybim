@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { Measure } from './CivilMeasure'
 import { ChevronLeft, ChevronRight, CornerUpRight, Plus, Scissors, Trash2 } from 'lucide-react'
-import { Button, FieldHint, Input, Label, NativeSelect, Switch } from '@permitzip/bim-ui'
+import { Alert, Button, FieldHint, Input, Label, NativeSelect, Switch } from '@permitzip/bim-ui'
 import {
   canRefitHorizontal, canRefitSpiral, editHorizontal, horizontalElements, type CorridorDesign, type HorizontalEdit, type HorizontalElement,
 } from '@permitzip/bim-pack-civil/ui'
@@ -223,7 +223,7 @@ export function HorizontalDesigner({ design, index: selected, select, change, se
       <Button size="icon-sm" variant="outline" aria-label="Delete control point" title="Remove point and connect its neighbours with a straight"
         disabled={!vertex || alignment.length <= 2} onClick={() => apply({ kind: 'remove', index }, Math.max(0, index - 1))}><Trash2 /></Button>
     </div>
-    {(error || reason) && <p className="text-(--mutiny-danger)" role="alert">{error || reason}</p>}
+    {(error || reason) && <Alert variant="destructive" className="text-xs">{error || reason}</Alert>}
     {vertex && <div className={pair} key={index}>
       <Measure title="Easting (m)" value={vertex.xMm / 1000} reject={setError}
         commit={v => apply({ kind: 'move', index, xMm: v * 1000, yMm: vertex.yMm })} />

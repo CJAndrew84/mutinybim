@@ -3,6 +3,10 @@ import type { AssemblyDefinition, CivilComponent } from '@permitzip/bim-pack-civ
 
 const tokens = { kerb: 'warning', slab: 'viewer-axis-y', post: 'danger', panel: 'viewer-axis-z', marking: 'selection' }
 export const partColour = (kind: CivilComponent['kind']) => 'var(--mutiny-' + tokens[kind] + ')'
+export const partBorder = {
+  kerb: 'border-l-(--mutiny-warning)', slab: 'border-l-(--mutiny-viewer-axis-y)',
+  post: 'border-l-(--mutiny-danger)', panel: 'border-l-(--mutiny-viewer-axis-z)', marking: 'border-l-(--mutiny-selection)',
+} satisfies Record<CivilComponent['kind'], string>
 export const assemblyRange = (d: AssemblyDefinition) => ({
   start: Math.min(0, ...d.components.map(c => c.fromMm)),
   end: Math.max(0, ...d.components.map(c => c.toMm)),

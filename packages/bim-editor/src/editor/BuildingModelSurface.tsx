@@ -289,7 +289,8 @@ import { deleteKeyTarget } from './delete-key'
 import { heightAfterChoosingPart, type TypedPlaceHeight } from './place-height'
 import { useContributionsVersion } from './contributions/AddonComponent'
 import { sharedValue, useAddonWorkflows } from './contributions/host-slots'
-import type { WorkflowServices } from './contributions/types'
+import type { WorkflowDocument, WorkflowServices } from './contributions/types'
+import { documentKey } from './contributions/document-keys'
 import { useAutoSize, useRoutePipeTypes } from './plumbing/surface'
 import { createDiagramCommand, diagramViews } from './diagrams/diagram-commands'
 import { OrganizationStatusBar } from './organization/OrganizationStatusBar'
@@ -665,6 +666,8 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
   const movingOriginRef = useRef(false)
   const [coordinatesOpen, setCoordinatesOpen] = useState<CoordinatesTab | null>(null)
   const [pickingNorth, setPickingNorth] = useState(false)
+  // Keep the last model camera alive while a workflow document is frontmost.
+  const frontDocument = useRef<WorkflowDocument | null>(null)
   const [undoState, setUndoState] = useState<UndoState>({ undo: null, redo: null })
   const [pendingDelete, setPendingDelete] = useState<{ ids: string[]; title: string; plan: DeletePlan } | null>(null)
   /** The tab you picked, for what was open when you picked it; opening something else (or selecting) shows its own tab. */
@@ -1486,7 +1489,8 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
   }, [])
 
   const openItem = useCallback(
-    (item: OpenItem, display?: ViewDisplay, remember = true) => {
+    (item: OpenItem, display?: ViewDisplay, remember = true, restoring = false) => {
+      if (!restoring) frontDocument.current?.suspend()
       setLibraryOpen(false)
       const from = requested.kind === 'view' ? index?.views.find((v) => v.id === requested.id) : undefined
       if (item.kind === 'hub' && item.section === 'pull-requests') {
@@ -1621,7 +1625,7 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
     tabsRef.current = session.tabs
     setTabs(session.tabs)
     writeOpenTabs(scope, session.tabs)
-    openItem(session.active)
+    openItem(session.active, undefined, true, true)
   }, [index, openViewId, initialView, initialSheetNumber, initialHubSection, projectId, authorityModelId, userId, openItem])
 
   const closeTab = useCallback(
@@ -2350,6 +2354,7 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
   }, [arbiter, finishDrag, tool, offsetArmed, inheritArmed, orbitClicks, routeResult])
 
   const chooseTool = useCallback((next: BuildingModelTool) => {
+    if (next !== 'select') frontDocument.current?.suspend()
     setLibraryOpen(false)
     const session = sessionRef.current
     arbiter.cancel()
@@ -2845,6 +2850,9 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const doc = frontDocument.current
+      // A workflow forwards only clean, unhandled undo/redo to the live model.
+      if (doc && documentKey(e, doc, typingInField(e.target)) !== 'model-history') return
       if (typingInField(e.target)) {
         // Esc in a tool's own field (Route's width) leaves the field; the next Esc stops the tool. Drawings do this in their own layer.
         const field = showDrawing ? null : escapeLeavesField(e, tool !== 'select' || plannedPlacingRef.current !== null)
@@ -3455,6 +3463,7 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
       return null
     },
     activeTab: ribbonMemory.picked ?? '',
+    openModel: (mode) => openItem({ kind: 'model', mode }),
     notify: (message, kind = 'info') => (kind === 'error' ? toast.error(message) : toast(message)),
     openSheetId: open.kind === 'sheet' ? open.id : null,
     onOpenSheet: (id) => openItem({ kind: 'sheet', id }),
@@ -3526,6 +3535,20 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
   }
   const addons = useModelSelector(modelStore, selectAddons)
   const workflows = useAddonWorkflows(workflowServices, addons, modelStore)
+  const workflow = workflows.document
+  const currentDocument = workflow?.active ? workflow : null
+  const draftHistory = currentDocument?.history
+  const activeId = currentDocument?.id
+  const panelRequest = currentDocument?.inspectorRequest
+  useLayoutEffect(() => {
+    frontDocument.current = libraryOpen ? null : currentDocument
+  }, [currentDocument, libraryOpen])
+  useEffect(() => {
+    if (activeId) chooseTool('select')
+  }, [activeId, chooseTool])
+  useEffect(() => {
+    if (activeId && panelRequest) setReviewRailExpandNonce(n => n + 1)
+  }, [activeId, panelRequest])
   const componentLibrary = sharedValue<ComponentLibraryPage>(workflows.shared, 'componentLibrary')
   const libraryTitle = componentLibrary ? 'Parts, materials, layer assemblies, visual assets and ' + componentLibrary.title :
     'Parts, materials, layer assemblies and visual assets'
@@ -3702,7 +3725,7 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
   useEffect(() => {
     if (showDrawing) return
     const onKey = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || typingIn(e.target)) return
+      if (frontDocument.current || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || typingIn(e.target)) return
       const key = e.key.toLowerCase()
       if (key === 'c' && selectedIds.length > 0) {
         e.preventDefault()
@@ -3783,6 +3806,7 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
     },
     tool,
     chooseTool: (next) => {
+      if (next === 'select' && currentDocument) return currentDocument.select()
       // Select, box, Split, Route and (on a printed plan or section) Place part work on the drawing itself; the other tools draw in the live model.
       if (toolNeedsLiveModel(next, placeSurface) && !openSheetModelView() && liveViewOnDrawing) setViewDisplay('model')
       chooseTool(next)
@@ -3793,11 +3817,11 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
     showLiveModel: () => {
       if (!openSheetModelView()) setViewDisplay('model')
     },
-    undoLabel: undoState.undo,
-    redoLabel: undoState.redo,
-    undo,
-    redo: () => runUndo('redo'),
-    fit: () => void viewer?.frame().catch((err: unknown) => console.error('[BuildingModelSurface] fit failed', err)),
+    undoLabel: draftHistory ? draftHistory.undoLabel : undoState.undo,
+    redoLabel: draftHistory ? draftHistory.redoLabel : undoState.redo,
+    undo: draftHistory?.undo ?? undo,
+    redo: draftHistory?.redo ?? (() => runUndo('redo')),
+    fit: currentDocument?.fit ?? (() => void viewer?.frame().catch((err: unknown) => console.error('[BuildingModelSurface] fit failed', err))),
     model3dOpen: !showDrawing && open.kind === 'model' && open.mode === '3d',
     roofOff: sectionOn,
     setRoofOff: setSectionOn,
@@ -4060,11 +4084,17 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
     routeKind: routeChoices.kind,
   }
   const ribbonTabs = useStableRibbonTabs(buildingModelRibbon(ribbonInput))
-  const ribbonQuick = useStableCommands(buildingModelQuickCommands({ undoLabel: undoState.undo, redoLabel: undoState.redo, undo, redo: () => runUndo('redo'), editBlocked }))
+  const ribbonQuick = useStableCommands(buildingModelQuickCommands({
+    undoLabel: ribbonInput.undoLabel, redoLabel: ribbonInput.redoLabel, undo: ribbonInput.undo, redo: ribbonInput.redo,
+    editBlocked: draftHistory ? null : editBlocked,
+  }))
   const studio = useStudioAppearance()
   const ribbonTrailingId = useId()
-  const onRibbonTab = ribbonMemory.pick
-  const ribbonTab = ribbonMemory.picked !== null && ribbonTabs.some((t) => t.id === ribbonMemory.picked) ? ribbonMemory.picked : autoTab
+  const onRibbonTab = (tab: string) => {
+    if (currentDocument && tab !== currentDocument.tab) currentDocument.suspend()
+    ribbonMemory.pick(tab)
+  }
+  const ribbonTab = currentDocument?.tab ?? (ribbonMemory.picked !== null && ribbonTabs.some((t) => t.id === ribbonMemory.picked) ? ribbonMemory.picked : autoTab)
   const loadsListMissing = model ? findBuiltinListView(model, 'loads') === null : true
   const selectFromBreakdown = (ids: readonly ElementId[], label: string) => {
     const session = sessionRef.current
@@ -4175,6 +4205,9 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
     else setPartEditor({ definition: entry.definition })
   }
   const rail = useStableHandlers<SurfaceRailProps>({
+    workflow: workflow && workflows.panels ? {
+      id: workflow.id, label: workflow.label, browser: workflows.panels.browser, active: workflow.active, activate: workflow.activate,
+    } : null,
     store: modelStore,
     onOpenChecklist: () => setCoordinationOpen(true),
     projectId,
@@ -4313,7 +4346,7 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
     onWidthChange: (px: number) => setRailWidth((width) => (width === px ? width : px)),
   })
 
-  const documentTabs = <DocumentTabBar tabs={tabs.map((item) => ({ item, ...documentTabText(item, index) }))} active={open} onActivate={openItem} onClose={closeTab} />
+  const documentTabs = <DocumentTabBar workflow={workflow} tabs={tabs.map((item) => ({ item, ...documentTabText(item, index) }))} active={open} onActivate={openItem} onClose={closeTab} />
 
   const documents = showBranches ? (
         <ModelFromStore store={modelStore}>
@@ -4446,6 +4479,7 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
       data-rail-container=""
       data-testid="building-model-root"
       data-phase={loadError ? 'error' : phase ? 'loading' : 'ready'}
+      data-workflow={currentDocument?.id}
       data-open={open.kind === 'model' ? open.mode : open.kind === 'hub' ? `hub:${open.section}` : `${open.kind}:${open.id}`}
     >
       <div className={partEditor || shapeEditor ? 'hidden' : 'contents'} inert={!!partEditor || !!shapeEditor}>
@@ -4619,7 +4653,8 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
         <SurfaceRail {...rail} />
 
         <div className="flex min-w-0 flex-1 flex-col">
-        <div className="relative min-w-0 flex-1 bg-muted/40">
+        <div className="relative min-h-0 min-w-0 flex-1 bg-muted/40">
+          <div className={currentDocument ? 'invisible absolute inset-0' : 'contents'} inert={!!currentDocument}>
           <div
             ref={canvasRef}
             data-testid="building-model-canvas"
@@ -5450,6 +5485,14 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
               style={propertiesOpen ? { right: propertiesWidth + 24 } : undefined}
             />
           )}
+          </div>
+          {workflow && workflows.panels && (
+            <div className="absolute inset-y-0 left-0 overflow-hidden bg-(--mutiny-canvas)"
+              hidden={!currentDocument} inert={!currentDocument}
+              style={{ right: besidePropertiesRight(true, propertiesWidth) }}>
+              {workflows.panels.canvas}
+            </div>
+          )}
           {workflows.overlays}
           {/* Paint docked sheet comparisons above OrientationControls, Walk overlays and
               X-Ray Focus (orientation options use a separate z-70 portal outside this host),
@@ -5460,7 +5503,7 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
             data-testid="sheet-diff-host"
             className="pointer-events-none absolute inset-0 z-30"
           />
-          {propertiesOpen && (
+          {(currentDocument || propertiesOpen) && (
             // Opaque over a drawing, schedule pane, or docked review drawer: what sits underneath must not show through.
             <ResizableSideRail
               ref={propertiesRef}
@@ -5478,10 +5521,10 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
               expandNonce={reviewRailExpandNonce}
               keepMounted
               onWidthChange={setPropertiesWidth}
-              className={`absolute inset-y-0 right-0 z-30 border-l shadow-sm ${propertiesSurfaceClass(showDrawing, scheduleGridOpen || reviewRailActive)}`}
+              className={`absolute inset-y-0 right-0 z-30 border-l shadow-sm ${propertiesSurfaceClass(showDrawing, !!currentDocument || scheduleGridOpen || reviewRailActive)}`}
               bodyClassName="gap-3 p-3"
             >
-              {publishedReview ? (
+              {currentDocument && !reviewRailActive ? workflows.panels?.inspector : publishedReview ? (
                 <ModelFromStore store={modelStore}>
                   {(shown) => <PublishedModelReviewPanel
                     review={publishedReview} model={shown} connected={socketLive && !loadError && !problem}
@@ -5799,7 +5842,7 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
             </ModelFromStore>
           )}
         </div>
-        {studio && <ToolTray tabs={ribbonTabs} value={ribbonTab} title={openTitle} />}
+        {studio && <ToolTray tabs={ribbonTabs} value={ribbonTab} title={currentDocument?.title ?? openTitle} />}
         </div>
         </div>
       </Workspace>

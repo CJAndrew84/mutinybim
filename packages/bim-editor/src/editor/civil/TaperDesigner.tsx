@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState } from 'react'
-import { Button, FieldHint } from '@permitzip/bim-ui'
+import { Alert, Button, FieldHint } from '@permitzip/bim-ui'
 import { Measure } from './CivilMeasure'
 import { metres, type CivilSession } from './civil-session'
 
@@ -64,7 +64,7 @@ export function TaperDesigner({ s }: { s: CivilSession }) {
         <Measure title="Hold after (m)" value={hold} commit={setHold} reject={warn} />
       </div>
       <FieldHint>Replaces {known ? 'the existing taper and ' : ''}controls from Ch. {metres(lower)} to {metres(upper)} m. Use Undo to revert.</FieldHint>
-      {issue && <span role="alert" className="text-(--mutiny-danger)">{issue}</span>}
+      {issue && <Alert variant="destructive" className="text-xs">{issue}</Alert>}
       <Button size="sm" onClick={generate}>Set taper controls</Button>
     </>}
   </div>

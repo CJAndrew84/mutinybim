@@ -14,7 +14,7 @@ import {
 } from './chunk-error'
 import { componentContributions, isAddonActive, isStaleChunkLoadState, loadState, retryContribution, type LoadState } from './registry'
 import { WORKFLOW_HOST } from './slots'
-import type { AddonAvailability, AddonId, AddonInput, ComponentContribution, WorkflowData, WorkflowServices, WorkflowShared, WorkflowView } from './types'
+import type { AddonAvailability, AddonId, AddonInput, ComponentContribution, WorkflowData, WorkflowDocument, WorkflowPanels, WorkflowServices, WorkflowShared, WorkflowView } from './types'
 import type { ModelStore } from '../model-store'
 import { ModelFromStore } from '../state/model-from-store'
 
@@ -201,6 +201,8 @@ class WorkflowOutlets {
 
 /** What the surface draws from every active add-on's workflow. */
 export interface AddonWorkflows {
+  readonly document: WorkflowDocument | null
+  readonly panels: WorkflowPanels | null
   /** The hosts, mounted over the canvas: their dialogs and docked views. */
   readonly overlays: ReactNode
   /** Sections below the selection's properties. */
@@ -230,6 +232,8 @@ export function useAddonWorkflows(services: WorkflowServices, availability?: Add
   const ribbonInputs: Record<AddonId, AddonInput<unknown>> = {}
   let autoTab: string | null = null
   let shared: WorkflowShared = {}
+  let document: WorkflowDocument | null = null
+  let owner: Outlet | null = null
   let hasStaleChunk = false
   for (const host of hosts) {
     const state = loadState(host)
@@ -237,11 +241,21 @@ export function useAddonWorkflows(services: WorkflowServices, availability?: Add
     const data = outlets.for(host).data()
     ribbonInputs[host.addon] = data ? { ready: data.ribbon } : { waiting: workflowWaitReason(host.subject ?? host.label, state) }
     if (data) {
+      if (data.document && (!document || data.document.active)) {
+        document = data.document
+        owner = outlets.for(host)
+      }
       autoTab = autoTab ?? data.autoTab
       shared = { ...shared, ...data.shared }
     }
   }
   return {
+    document,
+    panels: owner ? {
+      browser: <OutletView outlet={owner} render={v => v.panels?.browser ?? null} />,
+      canvas: <OutletView outlet={owner} render={v => v.panels?.canvas ?? null} />,
+      inspector: <OutletView outlet={owner} render={v => v.panels?.inspector ?? null} />,
+    } : null,
     overlays: (
       <>
         {hasStaleChunk ? <StaleChunkBanner /> : null}

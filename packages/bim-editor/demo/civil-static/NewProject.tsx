@@ -22,7 +22,7 @@ export function NewProject({ disabled, open }: { disabled: boolean, open: (file:
   }
   return <>
     <Button size="sm" variant="ghost" disabled={disabled} title="New project" aria-label="New project" onClick={() => show(true)}>
-      <FolderPlus /><span className="hidden xl:inline">New project</span>
+      <FolderPlus /><span>New project</span>
     </Button>
     <Dialog open={shown} onOpenChange={show}>
       <DialogContent>

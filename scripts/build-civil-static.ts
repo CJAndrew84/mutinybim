@@ -22,12 +22,6 @@ const local: Plugin = {
       return { loader: 'ts', contents: `import { BrowserSocket as WebSocket } from ${socket}\n` +
         source.replace('viewer.workBox()', 'viewer.workBox(3)').replaceAll('/api/building-model/fragments-worker', '/dist/fragments-worker.mjs') }
     })
-    builder.onResolve({ filter: /^\.\/ribbon\/use-ribbon-tab-memory$/ }, args => {
-      return path.basename(args.importer) === 'BuildingModelSurface.tsx' ? { path: path.join(entryDir, 'ribbon.ts') } : undefined
-    })
-    builder.onResolve({ filter: /^\.\.\/contributions\/host-slots$/ }, args => {
-      return args.importer === path.join(DEMO_DIR, '../src/editor/civil/workflow-host.tsx') ? { path: path.join(entryDir, 'shortcut.tsx') } : undefined
-    })
   },
 }
 

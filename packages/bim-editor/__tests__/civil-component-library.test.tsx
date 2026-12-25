@@ -5,10 +5,8 @@ import { installFirstPartyAddOns } from '@permitzip/bim-first-party'
 import { civilAssemblies, corridorCommand, readAssemblyLibrary } from '@permitzip/bim-pack-civil/ui'
 import { twoLevels } from '../../bim-kernel/__tests__/a13a-fixtures'
 import PartLibrary, { type ComponentLibraryPage, type LibrarySection } from '../src/editor/parts-list/PartLibrary'
-import { sharedValue, WorkflowOutlet } from '../src/editor/contributions/host-slots'
-import type { WorkflowData, WorkflowServices, WorkflowView } from '../src/editor/contributions/types'
-import { WorkflowHost } from '../src/editor/civil/workflow-host'
-import { CivilDockContext } from '../src/editor/civil/civil-dock'
+import { sharedValue } from '../src/editor/contributions/host-slots'
+import { renderCivil } from './fixtures/civil-workflow'
 import { CivilLibraryPage } from '../src/editor/civil/CivilLibraryPage'
 import { download } from '../src/editor/civil/CivilTools'
 import { toDesign, toDraft } from '../src/editor/civil/corridor-draft'
@@ -23,32 +21,18 @@ beforeAll(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} }
 })
 
-function workflow() {
-  const model = twoLevels('library')
-  const outlet = new WorkflowOutlet<WorkflowView, WorkflowData>(view => view.data)
-  const services: WorkflowServices = {
-    projectId: 'sample', model: model.head, selectedIds: [], levelId: 'L1', editBlocked: null, modelToolsOff: false,
-    activeTab: 'civil', submit: jest.fn(), select: jest.fn(), choosePlace: jest.fn(), placeType: jest.fn(), routeAs: jest.fn(),
-    notify: jest.fn(), openSheetId: null, onOpenSheet: jest.fn(), newScheduleRequested: false, onNewScheduleClosed: jest.fn(),
-    openDiagram: jest.fn(), previewParts: jest.fn(), framePlan: jest.fn(), pickPartAt: jest.fn(), pickPlanPointAt: jest.fn(),
-  }
-  return { services, outlet }
-}
-
 test('a docked example project can start on a named Civil preset without changing the model', () => {
-  const { services, outlet } = workflow()
-  const mount = document.createElement('div')
-  const dock = { enabled: true, mount, layers: [], initialAssemblyId: 'bus-stop', setEnabled: jest.fn(), setDirty: jest.fn() }
-  render(<MutinyThemeProvider><CivilDockContext.Provider value={dock}>
-    <WorkflowHost services={services} outlet={outlet} />
-  </CivilDockContext.Provider></MutinyThemeProvider>)
-  expect(within(mount).getByLabelText('Assembly or component')).toHaveValue('bus-stop')
+  const dock = { enabled: true, layers: [], initialAssemblyId: 'bus-stop', setEnabled: jest.fn(), setDirty: jest.fn() }
+  const { services, document } = renderCivil(twoLevels('library').head, {}, dock)
+  expect(document()).toMatchObject({ active: true, tab: 'civil', dirty: false })
+  expect(screen.getByLabelText('Assembly or component')).toHaveValue('bus-stop')
+  expect(screen.getByTestId('ribbon-civil-library')).toHaveAttribute('aria-pressed', 'true')
   expect(services.submit).not.toHaveBeenCalled()
 })
 
 test('a contributed tab preserves the parts search and hands the chosen preset to the Civil workspace', () => {
-  const { services, outlet } = workflow()
-  render(<MutinyThemeProvider><WorkflowHost services={services} outlet={outlet} /></MutinyThemeProvider>)
+  const { services, outlet } = renderCivil(twoLevels('library').head)
+  expect(outlet.data()?.document).toBeUndefined()
   const page = sharedValue<ComponentLibraryPage>(outlet.data()!.shared, 'componentLibrary')
   const props = {
     entries: [], selectedId: null, title: 'Model', canEdit: true, usePlan: true, firm: { state: 'none' as const },
@@ -72,7 +56,17 @@ test('a contributed tab preserves the parts search and hands the chosen preset t
   expect(within(screen.getByRole('table', { name: 'Civil components' })).getAllByRole('row')).toHaveLength(target.components.length + 1)
   fireEvent.click(screen.getByRole('button', { name: 'Open in Civil' }))
   expect(props.onClose).toHaveBeenCalledTimes(1)
+  expect(outlet.data()?.document?.active).toBe(true)
   expect(screen.getByLabelText('Assembly or component')).toHaveValue(target.id)
+  fireEvent.change(screen.getByLabelText('Search civil library'), { target: { value: 'bollard' } })
+  // Reopen the shared library with the now-active document's contribution.
+  view.rerender(library('parts'))
+  view.rerender(library('components', sharedValue<ComponentLibraryPage>(outlet.data()!.shared, 'componentLibrary')))
+  const second = civilAssemblies.find(a => a.id === 'dropped-kerb')!
+  fireEvent.click(screen.getByRole('button', { name: second.name }))
+  fireEvent.click(screen.getByRole('button', { name: 'Open in Civil' }))
+  expect(screen.getByLabelText('Search civil library')).toHaveValue('')
+  expect(screen.getByLabelText('Assembly or component')).toHaveValue(second.id)
   expect(services.submit).not.toHaveBeenCalled()
   view.rerender(library('parts'))
   expect(screen.getByLabelText('Search parts')).toHaveValue('Door')

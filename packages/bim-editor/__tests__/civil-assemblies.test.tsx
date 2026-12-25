@@ -20,7 +20,7 @@ function Host({ model, services }: { model: ModelState, services: CivilServices 
   const s = useCivilSession(model, services, undefined, 'vehicle-access')
   return <MutinyThemeProvider>
     {s.mode === 'Library' && <CivilLibrary s={s} />}
-    <svg><AssemblyOverlay s={s} openAssembly={() => {}} /></svg>
+    <svg><AssemblyOverlay s={s} /></svg>
     <SectionDrawing s={s} />
     <AssemblyLevels s={s} />
     <AssemblyQuantities s={s} />
