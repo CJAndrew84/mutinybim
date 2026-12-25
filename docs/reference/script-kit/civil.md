@@ -11,7 +11,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`civil.saveNetwork`](#civilsavenetwork): Create a native pipe network in local mm with invert levels.
 - [`civil.networks`](#civilnetworks): Read the script model slice for mep_system, run_segment, part, run_fitting and part_type.
 - [`civil.exchange`](#civilexchange): Serialise the visible civil model slice.
-- [`civil.readAlignments`](#civilreadalignments): Validate a metric array of horizontal entities and profiles against the site grid and return separate draft designs using the supplied template.
+- [`civil.readAlignments`](#civilreadalignments): Supply local startLevelMm and endLevelMm for horizontal-only CAD alignments.
 - [`civil.roadTracking`](#civilroadtracking): Sweep a vehicle on a saved road.
 - [`civil.corridors`](#civilcorridors): List the saved civil corridors in the script's model slice.
 - [`civil.corridor`](#civilcorridor): Report chainages, cross sections (mm), gradient, areas (m²) and pavement volume (m³).
@@ -593,10 +593,10 @@ export default defineScript({
 
 ## civil.readAlignments
 
-Validate a metric array of horizontal entities and profiles against the site grid and return separate draft designs using the supplied template. Use saveCorridor to persist a chosen design.
+Supply local startLevelMm and endLevelMm for horizontal-only CAD alignments. Validate a metric array of horizontal entities and profiles against the site grid and return separate draft designs using the supplied template. Use saveCorridor to persist a chosen design.
 
 ```ts
-readAlignments(ctx: ScriptContext, text: string, defaults: CivilCorridorDesign): CivilImportedRoad[]
+readAlignments(ctx: ScriptContext, text: string, defaults: CivilCorridorDesign, levels?: { startLevelMm: number; endLevelMm: number }): CivilImportedRoad[]
 ```
 
 Topics: civil, import alignment JSON, read CAD alignment

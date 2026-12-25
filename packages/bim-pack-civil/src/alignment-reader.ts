@@ -11,15 +11,15 @@ const pt = z.looseObject({ X: z.number(), Y: z.number(), Z: z.number().optional(
 const maybe = z.number().nullish();
 const entity = z.looseObject({
   EntityType: z.union([z.string(), z.number().int()]), StartPoint: pt, EndPoint: pt,
-  MidPoint: pt.nullish(), CenterPoint: pt.nullish(), PVI: pt.nullish(), Length: maybe,
+  StartStation: maybe, EndStation: maybe, MidPoint: pt.nullish(), CenterPoint: pt.nullish(), PVI: pt.nullish(), Length: maybe,
   Radius: maybe, SweepAngle: maybe, Clockwise: z.boolean().nullish(), RadiusStart: maybe, RadiusEnd: maybe,
   SpiralDirection: z.string().nullish(), SpiralDefinition: z.string().nullish(),
 });
 const entities = z.array(entity).min(1).max(1000);
 const schema = z.array(z.looseObject({
   Name: z.string().trim().min(1).max(120), StartStation: z.number(), EndStation: maybe,
-  CustomData: z.looseObject({ CRS: z.string().optional(), Units: z.string().optional(), VerticalDatum: z.string().optional() }).nullish(),
-  Entities: entities, Profiles: z.array(z.looseObject({ Name: z.string(), Entities: entities })).min(1).max(50),
+  CustomData: z.looseObject({ GridScale: z.number().positive().optional(), CRS: z.string().optional(), Units: z.string().optional(), VerticalDatum: z.string().optional() }).nullish(),
+  Entities: entities, Profiles: z.array(z.looseObject({ Name: z.string(), Entities: entities })).max(50),
 })).min(1).max(500);
 type Item = z.output<typeof entity>;
 type Point = z.output<typeof pt>;
@@ -85,7 +85,9 @@ function profile(items: Item[], frame: ReturnType<typeof gridFrame>) {
   return points;
 }
 
-export function readAlignmentRecords(text: string, defaults: CorridorDesign, site?: SiteFrame) {
+export interface HorizontalLevels { readonly startLevelMm: number; readonly endLevelMm: number }
+
+export function readAlignmentRecords(text: string, defaults: CorridorDesign, site?: SiteFrame, levels?: HorizontalLevels) {
   if (text.length > 32_000_000) throw new Error("Choose an alignment file below 32 million characters.");
   const parsed = schema.safeParse(JSON.parse(text));
   if (!parsed.success) throw new Error("Expected an alignment array with profiles. Check " + parsed.error.issues[0]?.path.join("."));
@@ -97,6 +99,7 @@ export function readAlignmentRecords(text: string, defaults: CorridorDesign, sit
   return parsed.data.flatMap(a => {
     const data = a.CustomData;
     if (data?.Units && data.Units !== "m") throw new Error("Alignment JSON requires metres.");
+    if (data?.GridScale != null && Math.abs(data.GridScale - f.scale) > 1e-10) throw new Error("Grid scale differs from the current site.");
     if ((data?.CRS && data.CRS !== site?.crs?.crsCode) || (data?.VerticalDatum && data.VerticalDatum !== site?.crs?.verticalDatum)) {
       throw new Error("The file and project have different coordinate systems or vertical datums. No reprojection was performed.");
     }
@@ -104,9 +107,19 @@ export function readAlignmentRecords(text: string, defaults: CorridorDesign, sit
     const last = a.Entities.at(-1);
     if (!last) throw new Error("Missing horizontal entities.");
     const alignment: CorridorDesign["alignment"] = [...a.Entities.map(e => ({ ...xy(e.StartPoint), ...outgoing(e, f.scale) })), xy(last.EndPoint)];
+    let lengthMm = 0;
     for (const [i, p] of corridorPieces(alignment).entries()) {
       const e = a.Entities[i];
       if (!e) throw new Error("Missing entity.");
+      const from = a.StartStation + lengthMm * f.scale / 1000;
+      lengthMm += p.lengthMm;
+      const to = a.StartStation + lengthMm * f.scale / 1000;
+      if ((e.StartStation != null && Math.abs(e.StartStation - from) > .001) ||
+          (e.EndStation != null && Math.abs(e.EndStation - to) > .001)) throw new Error("Inconsistent station at entity " + (i + 1) + ".");
+      if (p.kind === "arc" && e.CenterPoint) {
+        const centre = xy(e.CenterPoint);
+        if (Math.hypot(p.center.x - centre.xMm, p.center.y - centre.yMm) > 1) throw new Error("Arc centre disagrees with the radius and hand.");
+      }
       if (e.Length && Math.abs(p.lengthMm * f.scale / 1000 - e.Length) > .001) throw new Error("Inconsistent length at entity " + (i + 1) + ".");
       const mid = e.MidPoint;
       if (mid && p.kind !== "line") {
@@ -114,14 +127,21 @@ export function readAlignmentRecords(text: string, defaults: CorridorDesign, sit
         if (Math.hypot(q.x - v.xMm, q.y - v.yMm) > 1) throw new Error("Inconsistent curve midpoint at entity " + (i + 1) + ".");
       }
     }
-    return a.Profiles.map(v => {
+    const startStationMm = a.StartStation * 1000 / f.scale;
+    function draft(profileName: string, vertical: CorridorDesign["profile"]) {
       const { depthMm, template, intervalMm } = defaults;
-      const design = corridorDesignSchema.parse({ name: a.Name, startStationMm: a.StartStation * 1000 / f.scale,
-        alignment, profile: profile(v.Entities, f), depthMm, template, intervalMm });
+      const design = corridorDesignSchema.parse({ name: a.Name, startStationMm,
+        alignment, profile: vertical, depthMm, template, intervalMm });
       const g = buildCorridor(design);
       if (a.EndStation != null && Math.abs((a.EndStation - a.StartStation) * 1000 / f.scale - g.lengthMm) > 1)
         throw new Error("Inconsistent end station. Check station equations.");
-      return { design, profileName: v.Name, declaredGrid: !!data?.CRS };
-    });
+      return { design, profileName, declaredGrid: !!data?.CRS };
+    }
+    if (a.Profiles.length) return a.Profiles.map(v => draft(v.Name, profile(v.Entities, f)));
+    if (!levels) throw new Error("Missing design profile on " + a.Name + ". Supply local start and end levels for horizontal-only alignments.");
+    return [draft("User-supplied end levels", [
+      { stationMm: startStationMm, elevationMm: levels.startLevelMm },
+      { stationMm: startStationMm + lengthMm, elevationMm: levels.endLevelMm },
+    ])];
   });
 }

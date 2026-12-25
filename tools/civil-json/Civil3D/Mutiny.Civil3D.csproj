@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <UseWindowsForms>true</UseWindowsForms>
+    <UseWPF>true</UseWPF>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>Mutiny.Civil3D</AssemblyName>
+    <RootNamespace>Mutiny.CivilJson.Civil3D</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Civil3DRoot)' == ''">
+    <!-- Reference assemblies only. Civil 3D supplies the runtime. -->
+    <PackageReference Include="AutoCAD.NET" Version="25.1.0" IncludeAssets="compile" PrivateAssets="all" />
+    <PackageReference Include="AutoCAD.NET.Core" Version="25.1.0" IncludeAssets="compile" PrivateAssets="all" />
+    <PackageReference Include="AutoCAD.NET.Model" Version="25.1.0" IncludeAssets="compile" PrivateAssets="all" />
+    <PackageReference Include="Civil3D.NET" Version="13.8.1516" IncludeAssets="compile" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(Civil3DRoot)' != ''">
+    <Reference Include="AcMgd" HintPath="$(Civil3DRoot)/AcMgd.dll" Private="false" />
+    <Reference Include="AcDbMgd" HintPath="$(Civil3DRoot)/AcDbMgd.dll" Private="false" />
+    <Reference Include="AcCoreMgd" HintPath="$(Civil3DRoot)/AcCoreMgd.dll" Private="false" />
+    <Reference Include="AecBaseMgd" HintPath="$(Civil3DRoot)/ACA/AecBaseMgd.dll" Private="false" />
+    <Reference Include="AeccDbMgd" HintPath="$(Civil3DRoot)/C3D/AeccDbMgd.dll" Private="false" />
+  </ItemGroup>
+</Project>

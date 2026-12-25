@@ -194,8 +194,8 @@ export const corridorKit = {
     return ctx.read("civil.exchange", { format });
   },
 
-  readAlignments(ctx: ScriptContext, text: string, defaults: CivilCorridorDesign): CivilImportedRoad[] {
-    return ctx.read("civil.alignment_records", { text, defaults });
+  readAlignments(ctx: ScriptContext, text: string, defaults: CivilCorridorDesign, levels?: { startLevelMm: number; endLevelMm: number }): CivilImportedRoad[] {
+    return ctx.read("civil.alignment_records", { text, defaults, ...(levels ? { levels } : {}) });
   },
 
   roadTracking(ctx: ScriptContext, id: string, options: CivilVehicleOptions, branchId?: string): CivilTrackingReport {

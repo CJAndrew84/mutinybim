@@ -24,8 +24,10 @@ export const EXCHANGE_READS: readonly PackReadDef[] = [
     return finiteJson(format === "assets" ? view.corridors.flatMap(c => c.assets) : view);
   } },
   { id: "civil.alignment_records", label: "Read alignment transfer JSON", run(model, input) {
-    const { text, defaults } = z.strictObject({ text: z.string(), defaults: corridorDesignSchema }).parse(input);
-    return readAlignmentRecords(text, defaults, siteOf(model));
+    const { text, defaults, levels } = z.strictObject({ text: z.string(), defaults: corridorDesignSchema,
+      levels: z.strictObject({ startLevelMm: z.number(), endLevelMm: z.number() }).optional(),
+    }).parse(input);
+    return readAlignmentRecords(text, defaults, siteOf(model), levels);
   } },
   { id: "civil.networks", label: "Read site networks, capacities and crossing clearances", run(model, input) {
     const limits = z.strictObject({ verticalMm: z.number().optional(), horizontalMm: z.number().optional() }).parse(input);

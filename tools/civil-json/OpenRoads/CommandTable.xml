@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<KeyinTree xmlns="http://www.bentley.com/schemas/1.0/MicroStation/AddIn/CommandTable.xsd">
+  <RootKeyinTable ID="root">
+    <Keyword CommandWord="MUTINYJSON" SubtableRef="action"><Options Required="true" /></Keyword>
+  </RootKeyinTable>
+  <SubKeyinTables>
+    <KeyinTable ID="action">
+      <Keyword CommandWord="IMPORT" />
+      <Keyword CommandWord="EXPORT" />
+    </KeyinTable>
+  </SubKeyinTables>
+  <KeyinHandlers>
+    <KeyinHandler Keyin="MUTINYJSON IMPORT" Function="Mutiny.CivilJson.OpenRoads.JsonAddin.Import" />
+    <KeyinHandler Keyin="MUTINYJSON EXPORT" Function="Mutiny.CivilJson.OpenRoads.JsonAddin.Export" />
+  </KeyinHandlers>
+</KeyinTree>

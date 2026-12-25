@@ -9,46 +9,98 @@ import {
 import { download } from './CivilTools'
 import { saveCivilArchive } from './civil-archive'
 import { ProjectLandXml } from './ProjectLandXml'
-import { reason, type CivilServices, type CivilSession } from './civil-session'
+import { metres, reason, type CivilServices, type CivilSession } from './civil-session'
 
 type Props = { model: ModelState, s: CivilSession, services: CivilServices }
 const formats = [
   ['Project JSON', 'Full editable project and shared survey geometry. Reopen with Open JSON.'],
-  ['Alignment JSON', 'Array for compatible civil adapters. Profile X is chainage and Y is level.'],
+  ['Alignment JSON', 'Civil 3D and OpenRoads Designer · shared grid in metres. Profile X is chainage and Y is level.'],
   ['Assets JSON', 'Versioned records with source IDs, location and dimensional parameters.'],
   ['Field CSV', 'Survey points, kerbs, offsets, asset positions, drainage and utilities.'],
   ['3D DXF', 'R12 reference geometry in metres. Sampled centreline and offsets with triangulated surfaces.'],
 ] as const
 
+function EndLevels({ retry, blocked }: { retry: (startLevelMm: number, endLevelMm: number) => void, blocked: boolean }) {
+  const [start, setStart] = useState('')
+  const [end, setEnd] = useState('')
+  const valid = [start, end].every(x => /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(x.trim()) && Number.isFinite(Number(x) * 1000))
+  return <>
+    <FieldHint>Missing design profile. Enter local model levels in metres for each alignment without a profile. These levels define a straight grade.</FieldHint>
+    <div className="grid grid-cols-2 gap-2">
+      <Label className="grid">Start level (m)<Input aria-label="Start level (m)" value={start} onChange={e => setStart(e.target.value)} /></Label>
+      <Label className="grid">End level (m)<Input aria-label="End level (m)" value={end} onChange={e => setEnd(e.target.value)} /></Label>
+    </div>
+    <Button variant="outline" size="sm" disabled={!valid || blocked} onClick={() => retry(Number(start) * 1000, Number(end) * 1000)}>Use end levels</Button>
+  </>
+}
+
 function CadImport({ model, s }: Omit<Props, 'services'>) {
   const file = useRef<HTMLInputElement>(null)
   const [choices, choose] = useState<ReturnType<typeof readAlignmentRecords>>([])
   const [index, select] = useState(0)
+  const [pending, hold] = useState('')
+  const [loading, wait] = useState(false)
   const current = choices[index]
+  const blocked = loading || !!s.blocked || s.dirty || !!s.saving || !!s.networkDraft
+  const target = s.current
+  const different = current && target && current.design.name.toLowerCase() !== target.design.name.toLowerCase()
+  function parse(text: string, levels?: { startLevelMm: number, endLevelMm: number }) {
+    try {
+      choose(readAlignmentRecords(text, s.design, siteOf(model), levels))
+      hold('')
+      s.reset()
+    } catch (e) {
+      if (!levels && reason(e).startsWith('Missing design profile')) {
+        hold(text)
+        s.reset()
+      } else s.fail(reason(e))
+    }
+  }
   async function read(input: File) {
+    if (blocked) return
+    wait(true)
     choose([])
+    hold('')
     select(0)
     try {
       if (input.size > 32000000) throw new Error('Choose an alignment JSON under 32 MB.')
-      choose(readAlignmentRecords(await input.text(), s.design, siteOf(model)))
-      s.reset()
+      parse(await input.text())
     } catch (e) { s.fail(reason(e)) }
+    finally { wait(false) }
+  }
+  function revise() {
+    if (!current || !target || blocked) return
+    const { name, alignment, profile, startStationMm } = current.design
+    if (different && !window.confirm('Names differ. Preview “' + name + '” as a revision of “' + target.design.name + '”?')) return
+    s.change({ alignment, profile, startStationMm })
   }
   return <>
+    <strong>Civil 3D and OpenRoads Designer</strong>
+    <FieldHint>Exchange alignment JSON in shared grid metres. Check the grid and vertical datum before review.</FieldHint>
     <Input ref={file} type="file" hidden className="hidden" aria-label="Alignment JSON file" accept=".json,application/json"
-      onChange={e => {
+      disabled={blocked} onChange={e => {
         const picked = e.currentTarget.files?.[0]
         if (picked) void read(picked)
         e.currentTarget.value = ''
       }} />
-    <Button variant="outline" size="sm" onClick={() => file.current?.click()}><FileUp /> Browse alignment JSON</Button>
+    <Button variant="outline" size="sm" disabled={blocked} onClick={() => file.current?.click()}><FileUp /> Browse alignment JSON</Button>
+    {pending && <EndLevels blocked={blocked} retry={(startLevelMm, endLevelMm) => parse(pending, { startLevelMm, endLevelMm })} />}
     {current && <>
       <Label>Alignment and profile</Label>
-      <NativeSelect aria-label="Alignment JSON profile" className="h-8 text-xs" value={index} onChange={e => select(Number(e.target.value))}>
+      <NativeSelect aria-label="Alignment JSON profile" className="h-8 text-xs" disabled={blocked} value={index} onChange={e => select(Number(e.target.value))}>
         {choices.map((c, i) => <option key={i} value={i}>{c.design.name} · {c.profileName}</option>)}
       </NativeSelect>
-      <FieldHint>{!current.declaredGrid && 'Grid unspecified. Check the source grid and metre units. '}Creates a separate draft with this road’s template. Junctions, widening and assets stay on the original.</FieldHint>
-      <Button size="sm" disabled={s.dirty || !!s.saving || !!s.networkDraft} onClick={() => {
+      {!current.declaredGrid && <FieldHint>Grid unspecified. Confirm the source grid and metre units.</FieldHint>}
+      {target && <>
+        <strong>Revision preview · {target.design.name}</strong>
+        <FieldHint>Start Ch. {metres(target.design.startStationMm)} → {metres(current.design.startStationMm)} m. Replaces the alignment and profile in a draft. Keeps the template, offsets and assets. Check the result before Apply.</FieldHint>
+        {different && <FieldHint>Names differ. Confirm the destination when reviewing.</FieldHint>}
+        {target.design.junction && <FieldHint>The mainline controls the tie position, direction and level. Check the adjusted side road and kerb returns.</FieldHint>}
+        {!!target.design.openings?.length && <FieldHint>Connected roads and kerb openings will follow the mainline. Check the junction chainages before Apply.</FieldHint>}
+        <Button size="sm" disabled={blocked} onClick={revise}>Review as revision</Button>
+      </>}
+      <FieldHint>A new road uses this template without the existing junctions, widening or assets.</FieldHint>
+      <Button size="sm" variant="outline" disabled={blocked} onClick={() => {
         const d = current.design
         let name = d.name
         for (let i = 1; s.roads.some(r => r.design.name.toLowerCase() === name.toLowerCase()); i++) name = d.name.slice(0, 102) + ' copy ' + i
@@ -108,7 +160,7 @@ export function ProjectExchange({ model, s, services }: Props) {
     <FieldHint>{hint} Linked references are excluded.</FieldHint>
     <Button size="sm" disabled={dirty} onClick={write}><Download /> Export {label}</Button>
     {dirty && <FieldHint>Apply changes before exchanging the project.</FieldHint>}
-    <CadImport key={model.elements.site?.version ?? 0} model={model} s={s} />
+    <CadImport key={JSON.stringify([model.modelId, model.elements.site?.version, s.current?.id, s.current?.version])} model={model} s={s} />
     <ProjectLandXml s={s} model={model} services={services} />
   </>
 }

@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>Mutiny.CivilJson.OpenRoads</RootNamespace>
+    <OrdRoot Condition="'$(OrdRoot)'==''">$(ProgramW6432)\Bentley\OpenRoads Designer 2026.00\OpenRoadsDesigner</OrdRoot>
+    <AssemblySearchPaths>$(OrdRoot)\Cif;$(OrdRoot);$(OrdRoot)\Assemblies;$(AssemblySearchPaths)</AssemblySearchPaths>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="CommandTable.xml" LogicalName="CommandTable.xml" />
+    <PackageReference Include="Newtonsoft.Json" Version="13.0.3" />
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net48" Version="1.0.3" PrivateAssets="all" />
+    <Reference Include="ustation;Bentley.DgnPlatformNET;Bentley.DgnDisplayNet;Bentley.GeometryNET;Bentley.GeometryNET.Structs" Private="false" />
+    <Reference Include="Bentley.CifNET.4.0;Bentley.CifNET.LinearGeometry.4.0;Bentley.CifNET.SDK.4.0;Bentley.CifNET.SDK.Edit.4.0" Private="false" />
+    <Reference Include="Bentley.CifNET.GeometryModel.SDK.4.0;Bentley.CifNET.GeometryModel.SDK.Edit.4.0" Private="false" />
+  </ItemGroup>
+  <Target Name="RequireOpenRoads" BeforeTargets="ResolveAssemblyReferences" Condition="!Exists('$(OrdRoot)/Cif/Bentley.CifNET.GeometryModel.SDK.Edit.4.0.dll')">
+    <Error Text="Set OrdRoot to the OpenRoadsDesigner directory containing Cif and Assemblies." />
+  </Target>
+</Project>

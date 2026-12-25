@@ -17,20 +17,25 @@
 | `project.json` | Full MutinyBIM snapshot with a versioned civil view | Reopen this file to retain native controls, junction dependencies, templates and linked asset placement. External reference files are excluded. |
 | `manifest.json` | Project ID, revision, UTC export time, coordinate frame, road IDs, counts and entry sizes in bytes | Compare the ID, revision and file sizes. Verify file integrity separately. |
 | `project.xml` | Metric LandXML 1.2 for civil software | Check centreline geometry, profiles, roadways, sections, TINs, offset strings and supported pipe networks. Receiving software can ignore features. |
-| `alignments.json` | Array of alignment records for a compatible adapter | Profile X means chainage and Y means level. Review the selected alignment and profile as a new independent design. |
+| `alignments.json` | Direct import and export in Civil 3D and OpenRoads Designer | Profile X means chainage and Y means level. Review the selected alignment and profile as a new independent design. |
 | `assets.json` and `assets/<AssetId>.json` | Schedule and individual records for asset integrations | Match by ID and source. Native placement rules remain in the project. |
 | `survey.csv` and `reference.dxf` | Shared coordinate checks and CAD overlays | DXF R12 geometry uses sampled lines, points and faces. A return bulge in the CSV applies to the outgoing segment. |
 | **Export IFC 4.3** | Separate IFC4X3_ADD2 model for coordination | Check IfcRoad and IfcAlignment, kerbs and road bodies. Roadside solids share their road product. Use the asset records for individual properties. |
 
 ### Civil 3D and OpenRoads Designer
 
-1. Start with a clean drawing or DGN using the agreed metric horizontal grid and vertical datum. Compare the **Project grid** origin, rotation and scale with the receiving file. Changing a CRS label does not reproject coordinates. Avoid applying a second shift or scale.
-2. Import `project.xml` using the receiving application's LandXML importer. For a narrower test, **Exchange → Roads and terrain only → Project XML** omits networks. Select **Local model** only when both sides have agreed on local coordinates. The package uses the shared frame.
-3. Check the import report and confirm which objects became editable. Review profile selection, curve hand, transitions, station ranges, template widths, crossfalls, breaklines, diameters, inverts and part mappings. Retain any warnings with the issue record.
-4. Re-export the selected geometry to LandXML. In a separate MutinyBIM project on the same grid, use **Exchange → Browse XML**. Select one alignment and profile, TIN or supported network. Review the new object before saving. Restore junction dependencies in the authoring model if needed. TIN import retains facets. Breakline authoring intent and application-specific relationships may be lost.
-5. Compare both sets of controls and sampled levels using the project's agreed tolerances. Record the exact product build, workspace, settings, omissions and measured differences. Test in each target application before relying on the transfer.
+Use the [desktop JSON add-ins](../tools/civil-json/README.md) in a metric model on the agreed site grid. Export **Alignment JSON** or use the `project.json` snapshot from the ZIP. The desktop commands read the design alignments and profiles. They write an alignment array for the browser or the other host.
 
-The desktop products have their own importers. Plain project JSON requires MutinyBIM or a compatible adapter. This release does not install a DWG or DGN plug-in. Native desktop round trips have yet to be verified. See [Autodesk LandXML guidance](https://help.autodesk.com/cloudhelp/2026/ENU/Civil3D-UserGuide/files/GUID-4D10ABA5-5EA0-41A8-BB61-C3F446CE7C6B.htm) and [Bentley guidance](https://bentleysystems.service-now.com/community?id=kb_article_view&sysparm_article=KB0018569).
+| Host | Import | Export |
+| --- | --- | --- |
+| Civil 3D 2026 | `MUTINYJSONIN` | `MUTINYJSONOUT` |
+| OpenRoads Designer 2026 | `MUTINYJSON IMPORT` | `MUTINYJSON EXPORT` |
+
+Select the intended road in MutinyBIM, then use **Exchange → Browse alignment JSON**. Choose a returned profile and **Review as revision** to preserve the existing corridor, assets and links. Check the connected geometry before **Apply**. Alternatively, **Review as new road** makes an independent draft. For horizontal-only imports supply local start and end levels. Full host testing remains outstanding. The [installation guide](../tools/civil-json/README.md) gives the acceptance steps and limits.
+
+### Optional LandXML exchange
+
+For a separate metric LandXML workflow, export **Project XML** and select a shared or local frame. Check the receiver's import report. **Browse XML** offers individual alignment and profile pairs, surfaces and supported networks. Check names, units, grid, stationing and part mappings before saving. Cross sections and triangulated surfaces may import without their original authoring controls.
 
 ### Mill Lane reference checks
 

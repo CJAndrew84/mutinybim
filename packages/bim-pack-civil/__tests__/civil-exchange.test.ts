@@ -86,3 +86,17 @@ test("one solver follows both traffic directions and checks a turn into a side r
   }
   expect(() => roadTracking(d, { ...options, turnRadiusMm: 50000 }, undefined, side)).toThrow(/longer straight/);
 });
+
+test("CAD horizontal-only records require explicit local levels and honour nonzero stationing", () => {
+  const source = model();
+  const rows = alignmentRecords(source).map(r => ({ ...r, Profiles: [] }));
+  const site = siteOf(source);
+  const levels = { startLevelMm: 2250, endLevelMm: 3100 };
+  expect(() => readAlignmentRecords(finiteJson(rows), d, site)).toThrow(/Missing design profile/);
+  const road = readAlignmentRecords(finiteJson(rows), d, site, levels)[0];
+  expect(road?.design.profile).toEqual([{ stationMm: 200000, elevationMm: 2250 }, { stationMm: 260000, elevationMm: 3100 }]);
+  expect(() => readAlignmentRecords(finiteJson(rows).replace('"GridScale":1', '"GridScale":2'), d, site, levels)).toThrow(/Grid scale/);
+  const first = rows[0]?.Entities[0];
+  if (first) first.StartStation += 1;
+  expect(() => readAlignmentRecords(finiteJson(rows), d, site, levels)).toThrow(/station/);
+});

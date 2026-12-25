@@ -5735,8 +5735,8 @@ export default defineScript({
   },
   {
     name: "civil.readAlignments",
-    summary: "Validate a metric array of horizontal entities and profiles against the site grid and return separate draft designs using the supplied template. Use saveCorridor to persist a chosen design.",
-    signature: "readAlignments(ctx: ScriptContext, text: string, defaults: CivilCorridorDesign): CivilImportedRoad[]",
+    summary: "Supply local startLevelMm and endLevelMm for horizontal-only CAD alignments. Validate a metric array of horizontal entities and profiles against the site grid and return separate draft designs using the supplied template. Use saveCorridor to persist a chosen design.",
+    signature: "readAlignments(ctx: ScriptContext, text: string, defaults: CivilCorridorDesign, levels?: { startLevelMm: number; endLevelMm: number }): CivilImportedRoad[]",
     example: kitExampleSource("civil-coordination"),
     topics: ["civil", "import alignment JSON", "read CAD alignment"],
   },
