@@ -9,7 +9,7 @@ import { assertKnownOptions, knownOptionKeys } from "./option-keys";
 import { levelOf } from "./levels";
 import { onWorking } from "./working";
 
-export type { CivilAsset, CivilBase, CivilNetworkDesign, CivilNetworkSpec, CivilSystems, CivilVehicleOptions, CivilTrackingReport, CivilExchangeFormat, CivilImportedRoad, CivilAlignmentOptions, CivilAlignmentResult, CivilCorridorDesign, CivilCorridorSpec, CivilCorridorRecord, CivilCorridorReport } from "./kit-corridor";
+export type { CivilComponent, CivilAssemblyDefinition, CivilAssemblyPlacement, CivilAssemblyItem, CivilAsset, CivilBase, CivilNetworkDesign, CivilNetworkSpec, CivilSystems, CivilVehicleOptions, CivilTrackingReport, CivilExchangeFormat, CivilImportedRoad, CivilAlignmentOptions, CivilAlignmentResult, CivilCorridorDesign, CivilCorridorSpec, CivilCorridorRecord, CivilCorridorReport } from "./kit-corridor";
 
 /**
  * `civil`: site engineering, grading authoring, earthwork, hydrology,

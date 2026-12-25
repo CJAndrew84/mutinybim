@@ -27,6 +27,7 @@ export function updateAlignment(design: CorridorDesign, patch: Partial<CorridorD
   });
   const superelevation = "superelevation" in patch ? patch.superelevation : design.superelevation?.map(shift);
   const offsets = "offsets" in patch ? patch.offsets : design.offsets?.map(o => ({ ...o, controls: o.controls.map(shift) }));
+  const assemblies = "assemblies" in patch ? patch.assemblies : design.assemblies?.map(shift);
   const assets = "assets" in patch ? patch.assets : design.assets?.map(asset => {
     const updated = shift(asset);
     if ("endStationMm" in updated) return { ...updated, endStationMm: shift({ stationMm: updated.endStationMm }).stationMm };
@@ -34,7 +35,7 @@ export function updateAlignment(design: CorridorDesign, patch: Partial<CorridorD
     return updated;
   });
   verticalElements(profile);
-  return { ...next, profile, ...(assets ? { assets } : {}), ...(superelevation ? { superelevation } : {}), ...(offsets ? { offsets } : {}), ...(widths ? { widths } : {}) };
+  return { ...next, profile, ...(assemblies ? { assemblies } : {}), ...(assets ? { assets } : {}), ...(superelevation ? { superelevation } : {}), ...(offsets ? { offsets } : {}), ...(widths ? { widths } : {}) };
 }
 
 const index = z.number().int().min(0).max(499);

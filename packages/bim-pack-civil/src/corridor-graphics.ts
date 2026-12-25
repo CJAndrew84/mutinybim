@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { BimElement, ElementKindItem, KindSolidShape, PlanGraphic, Vec2 } from "@permitzip/bim-kernel";
+import type { BimElement, ElementKindItem, KindSolidShape, PlanGraphic } from "@permitzip/bim-kernel";
 import { CORRIDOR_KIND, decodeCorridor } from "./corridor-model";
 import type { CorridorGeometry } from "./corridor-types";
 import { CIVIL_MATERIAL } from "./materials";
@@ -7,22 +7,9 @@ import { corridorTin } from "./corridor-report";
 import { gradingSurfaceQuery, gradingSurfaceRecord, trianglePlane } from "./surfaces";
 import { combineRoadParts, kerbStrips } from "./kerb-solids";
 import { roadAssetPlan, roadAssetSolids } from "./road-assets-solids";
+import { assemblyGeometry } from "./assembly-geometry";
+import { loftBoundary as boundary, loftFootprint as footprint, STATION_EPS_MM } from "./assembly-loft";
 import { civilStationText } from "./stationing";
-
-function boundary(g: CorridorGeometry): number[] {
-  const width = g.sections[0]?.points.length ?? 0;
-  const last = (g.sections.length - 1) * width;
-  const indices = g.sections.map((_, i) => i * width);
-  for (let j = 1; j < width; j++) indices.push(last + j);
-  for (let i = last - 1; i >= width - 1; i -= width) indices.push(i);
-  for (let j = width - 2; j > 0; j--) indices.push(j);
-  return indices;
-}
-
-function footprint(g: CorridorGeometry): Vec2[] {
-  const points = g.sections.flatMap(s => s.points);
-  return boundary(g).flatMap(i => points[i] ? [points[i]] : []);
-}
 
 function centreline(el: BimElement) {
   const r = decodeCorridor(el);
@@ -32,22 +19,26 @@ function centreline(el: BimElement) {
 }
 
 /** A closed mesh in the viewer. File exports use the exact same faces as closed, pitched prisms. */
-export function corridorSolid(g: CorridorGeometry, depth: number, whole: boolean): KindSolidShape {
+export function corridorSolid(g: CorridorGeometry, depth: number, whole: boolean, bottomMm?: readonly number[]): KindSolidShape {
   const top = g.sections.flatMap(s => s.points);
+  if (bottomMm && bottomMm.length !== top.length) throw new Error("Incomplete corridor base.");
+  const bottom = top.map((p, i) => ({ ...p, z: bottomMm?.[i] ?? p.z - depth }));
   const body = { category: "structure", role: "architecture" } as const;
   if (whole) {
     const blocks = g.faces.map(f => {
       const a = top[f.a], b = top[f.b], c = top[f.c];
       if (!a || !b || !c) throw new Error("Missing corridor face vertex.");
       const plane = trianglePlane(a, b, c);
-      if (!plane) throw new Error("Degenerate corridor triangle.");
+      const u = bottom[f.a], v = bottom[f.b], w = bottom[f.c];
+      if (!u || !v || !w) throw new Error("Missing corridor base vertex.");
+      const base = bottomMm ? trianglePlane(u, v, w) : plane;
+      if (!plane || !base) throw new Error("Degenerate corridor triangle.");
       const outline = [a, b, c].map(({ x, y }) => ({ x, y }));
-      return { outline, z0: a.z - depth, z1: a.z, tilt0: plane.tilt1, tilt1: plane.tilt1 };
+      return { outline, z0: u.z, z1: a.z, tilt0: base.tilt1, tilt1: plane.tilt1 };
     });
     return { ...body, form: "prisms", divided: true, blocks };
   }
   const n = top.length;
-  const bottom = top.map(p => ({ ...p, z: p.z - depth }));
   const points = [...top, ...bottom];
   const indices: number[] = [];
   const convex = g.faces.map(({ a, b, c }) => {
@@ -127,6 +118,20 @@ export const CORRIDOR_KIND_ROW: ElementKindItem = {
     for (const k of kerbStrips(design, r.geometry)) {
       graphics.push({ form: "polyline", closed: true, pen: "thin", points: footprint(k) });
     }
+    for (const { component, geometry, outline, placement } of assemblyGeometry(design, r.geometry)) {
+      if (component.kind !== "kerb") {
+        graphics.push({ form: "polyline", closed: true, pen: component.kind === "marking" ? "medium" : "thin", points: outline });
+        continue;
+      }
+      // Show start, end and both changes of grade on the existing kerb, without a duplicate outline.
+      const taper = component.taperMm ?? 0;
+      const marks = [component.fromMm, component.fromMm + taper, component.toMm - taper, component.toMm];
+      for (const row of geometry.sections) {
+        if (!marks.some(s => Math.abs(row.stationMm - placement.stationMm - s) <= STATION_EPS_MM)) continue;
+        const a = row.points[0], b = row.points[1];
+        if (a && b) graphics.push({ form: "line", a, b, pen: "medium" });
+      }
+    }
     graphics.push(...roadAssetPlan(design, r.geometry, ctx.discipline === "civil" && ctx.detail !== "coarse"));
     return graphics;
   },
@@ -136,7 +141,9 @@ export const CORRIDOR_KIND_ROW: ElementKindItem = {
     const d = r.item.design;
     const whole = ctx.whole === true;
     return combineRoadParts(corridorSolid(r.geometry, d.depthMm, whole),
-      [...kerbStrips(d, r.geometry).map(k => corridorSolid(k, (d.kerb?.upstandMm ?? 0) + 160, whole)),
+      [...kerbStrips(d, r.geometry).map(k => corridorSolid(k, 0, whole, k.bottomMm)),
+        ...assemblyGeometry(d, r.geometry).flatMap(part => part.component.kind === "kerb" ? [] :
+          [corridorSolid(part.geometry, part.component.heightMm, whole)]),
         ...roadAssetSolids(d, r.geometry, whole)]);
   },
   surfaceQuery(el) {

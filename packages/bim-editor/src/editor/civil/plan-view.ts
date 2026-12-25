@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Vec2 } from '@permitzip/bim-kernel'
-import { buildCorridor, corridorHit, corridorPieces, pointAlong, type CorridorDesign, type CorridorReport } from '@permitzip/bim-pack-civil/ui'
+import { assemblyGeometry, buildCorridor, corridorHit, corridorPieces, pointAlong, type CorridorDesign, type CorridorReport } from '@permitzip/bim-pack-civil/ui'
 
 export interface Size { width: number; height: number }
 export interface View extends Vec2 { scale: number }
@@ -37,6 +37,7 @@ export function planRoad(design: CorridorDesign, report: CorridorReport | null =
   return {
     design, nodes, stations, end, pieces, segments, sections, outline, name: design.name,
     start: design.startStationMm, d: 'M' + coords(first) + segments.join(''),
+    assemblyLimits: report && design.assemblies?.length ? assemblyGeometry(design, report).flatMap(a => a.outline) : [],
     boundary: outline.map(coords).join(' '),
   }
 }
@@ -57,8 +58,8 @@ export function planHit(road: Road, cursor: Vec2) {
 
 export function fitRoads(roads: readonly Road[], { width, height }: Size, bounds?: Size & Vec2): View {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity
-  for (const { outline, nodes } of roads) {
-    for (const points of [outline, nodes]) for (const { x, y } of points) {
+  for (const { outline, nodes, assemblyLimits } of roads) {
+    for (const points of [outline, nodes, assemblyLimits]) for (const { x, y } of points) {
       x0 = Math.min(x0, x)
       y0 = Math.min(y0, y)
       x1 = Math.max(x1, x)

@@ -96,3 +96,19 @@ test("designer calculates a tangent arc, parabolic crest and exact section befor
   });
   expect(result.report).toEqual([{ label: "Alignment", value: [10000, "crest", 27321, 20000 + Math.PI * 5000] }]);
 });
+
+test("assembly kit places a pinned definition and reports actual corridor quantities", async () => {
+  const { run } = fixture("assembly-script");
+  const result = await run(ctx => {
+    const definition = civil.assemblyLibrary(ctx, "vehicle-access")[0];
+    if (!definition) throw new Error("Missing access preset");
+    const next = civil.placeAssembly(ctx, design, { id: "A1", stationMm: 25000, side: "right", definition });
+    const id = civil.saveCorridor(ctx, { id: "drive", level: "Level 1", design: next });
+    const rows = civil.assemblySchedule(ctx, id);
+    ctx.report("Drive", { count: rows.length, upstand: next.kerb?.upstandMm, side: rows[0]?.side, start: rows[0]?.fromM,
+      kerb: rows[0]?.lengthM, end: rows[0]?.toM, baseUnchanged: design.assemblies === undefined });
+  });
+  expect(result.report).toEqual([{ label: "Drive", value: {
+    count: 4, upstand: 125, side: "right", start: 22.5, kerb: 5, end: 27.5, baseUnchanged: true,
+  } }]);
+});

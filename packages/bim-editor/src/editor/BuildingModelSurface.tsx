@@ -77,6 +77,7 @@ import { selectionLabel as questionSelectionLabel } from './questions/question-r
 import { ask as askBranch, branchParent, type BranchChannel } from './branches/useBranches'
 import { placementHint, catalogTarget, isCatalogPlan } from './parts-list/placement-target'
 import { useFirmPartLibrary } from './part-editor/use-firm-part-library'
+import type { ComponentLibraryPage, LibrarySection } from './parts-list/PartLibrary'
 import { BranchHeader, CANT_START_BRANCHES } from './branches/BranchHeader'
 import { useFollowThreadBranchFrom } from '@permitzip/bim-editor/editor/branches/useFollowThreadBranch'
 import { useVersions } from './versions/useVersions'
@@ -173,7 +174,6 @@ const AtmosphereControlsPopover = dynamic(() => import('./lighting/AtmosphereCon
 const RenderExportDialog = dynamic(() => import('./lighting/RenderExportDialog').then((m) => m.RenderExportDialog), { ssr: false })
 const SiteContextImportDialog = dynamic(() => import('./lighting/SiteContextImportDialog').then((m) => m.SiteContextImportDialog), { ssr: false })
 const DecalPlacementDialog = dynamic(() => import('./lighting/DecalPlacementDialog').then((m) => m.DecalPlacementDialog), { ssr: false })
-type LibrarySection = 'parts' | import('./architecture/AssetLibraryPanel').AssetLibraryTab
 const AssetLibraryPanel = dynamic(() => import('./architecture/AssetLibraryPanel').then((m) => m.AssetLibraryPanel), { ssr: false })
 const CropBox3dOverlay = dynamic(() => import('./views-sheets/CropBox3dOverlay').then((m) => m.CropBox3dOverlay), {
   ssr: false,
@@ -3526,6 +3526,9 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
   }
   const addons = useModelSelector(modelStore, selectAddons)
   const workflows = useAddonWorkflows(workflowServices, addons, modelStore)
+  const componentLibrary = sharedValue<ComponentLibraryPage>(workflows.shared, 'componentLibrary')
+  const libraryTitle = componentLibrary ? 'Parts, materials, layer assemblies, visual assets and ' + componentLibrary.title :
+    'Parts, materials, layer assemblies and visual assets'
 
   // Model in place: the next click in a plan, the 3D model or a plan opened on a sheet says where; Esc cancels.
   const inPlacePoint = useRef(workflowServices.pickPlanPointAt)
@@ -4470,11 +4473,12 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
 
       <Workspace className="relative flex min-h-0 flex-1">
         <NewVersionNotice port={host.data.pageBuild} connected={socketLive || status === 'read_only'} sendPaused={() => sessionRef.current?.flushNudge()} waitReason={reloadWait} />
-        {studio && <ToolDock libraryOpen={libraryOpen} openLibrary={() => libraryOpen ? setLibraryOpen(false) : browseLibrary('parts')} tabs={ribbonTabs} value={ribbonTab} onValueChange={id => { setLibraryOpen(false); onRibbonTab(id) }} quick={ribbonQuick} />}
+        {studio && <ToolDock libraryOpen={libraryOpen} libraryTitle={libraryTitle} openLibrary={() => libraryOpen ? setLibraryOpen(false) : browseLibrary('parts')} tabs={ribbonTabs} value={ribbonTab} onValueChange={id => { setLibraryOpen(false); onRibbonTab(id) }} quick={ribbonQuick} />}
         {libraryOpen && (
           <PartLibrary
             section={librarySection}
             onSectionChange={setLibrarySection}
+            componentLibrary={componentLibrary}
             placementLabel={placementLabel}
             onSaveCopy={entry => {
               const err = submitWithUndo({
@@ -4507,7 +4511,7 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
               setLibraryOpen(false)
             }}
           >
-            {librarySection !== 'parts' && model && (() => {
+            {librarySection !== 'parts' && librarySection !== 'components' && model && (() => {
               const selectedSingle = selection?.kind === 'authored' ? selection.element : null
               const selectedPart = selectedSingle?.kind === 'part' ? selectedSingle : null
               const selectedPartTypeEl = selectedPart ? model.elements[selectedPart.typeId] : null
@@ -5985,7 +5989,7 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
                     onClick={() => browseLibrary('materials')}
                     data-testid="asset-library-trigger"
                     className="h-7 gap-1 bg-background/95 px-2.5 text-xs shadow-xs"
-                    title="Browse curated Visual Assets, PBR Materials, and Layer Assemblies across all trades"
+                    title={libraryTitle}
                   >
                     <Sparkles className="size-3.5" />
                     <span>Library</span>

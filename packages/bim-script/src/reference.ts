@@ -8276,10 +8276,29 @@ export interface CivilTrackingReport {
   bodyEnvelopeMm: { x: number; y: number }[]; clearanceEnvelopeMm: { x: number; y: number }[];
 }
 export type CivilExchangeFormat = "json" | "alignments" | "assets" | "landxml" | "csv" | "dxf";
+export interface CivilComponent {
+  id: string; name: string; kind: "kerb" | "slab" | "post" | "marking" | "panel"; material: string;
+  side: "near" | "far"; anchor: "edge" | "back" | "axis" | "span";
+  fromMm: number; toMm: number; offsetMm: number; widthMm: number; heightMm: number; levelMm: number;
+  outerLevelMm?: number; taperMm?: number;
+}
+export interface CivilAssemblyDefinition {
+  id: string; name: string; category: string; revision: number; description: string; components: readonly CivilComponent[];
+}
+export interface CivilAssemblyPlacement {
+  id: string; stationMm: number; side: "left" | "right"; definition: CivilAssemblyDefinition;
+}
+export interface CivilAssemblyItem {
+  placementId: string; definitionId: string; revision: number; assembly: string; componentId: string; name: string;
+  kind: CivilComponent["kind"]; material: string; side: "left" | "right"; fromM: number; toM: number;
+  lengthM: number; planAreaM2: number; surfaceAreaM2: number; volumeM3: number;
+}
 export interface CivilImportedRoad { design: CivilCorridorDesign; profileName: string; declaredGrid: boolean }
 
 /** Numeric millimetres throughout. East is +x, north is +y and elevations use project zero. */
 export interface CivilCorridorDesign {
+  readonly assemblyLibrary?: readonly CivilAssemblyDefinition[];
+  readonly assemblies?: readonly CivilAssemblyPlacement[];
   readonly assets?: readonly CivilAsset[];
   readonly name: string;
   readonly startStationMm: number;

@@ -71,7 +71,7 @@ function put(db: IDBDatabase, slot: string, expected: number, content: string): 
 
 async function startupModel() {
   const stage = new URLSearchParams(location.search).get('stage')
-  const filename = stage === 'existing' || stage === 'studies' || stage === 'coordination' ? stage + '.json' : 'model.json'
+  const filename = stage === 'existing' || stage === 'studies' || stage === 'coordination' || stage === 'assemblies' ? stage + '.json' : 'model.json'
   const response = await fetch('/' + filename, { cache: 'no-store' })
   if (!response.ok) throw new Error('Could not open ' + filename + '. Check the site build.')
   return readModelSnapshot(await response.text(), filename)

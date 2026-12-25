@@ -1222,6 +1222,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["precast connection details", "structural details sheet", "structural detail", "double tee", "inverted tee", "ledge bearing", "bearing pad", "embed plate", "headed stud", "weld symbol", "fillet weld", "rebar hook", "standard hook", "strand pattern", "component options", "drafting", "parking garage"],
   },
   {
+    name: "civil-assemblies",
+    title: "Civil component library · Mill Lane study",
+    builds: "Place bus stops, paired drops, vehicle crossings and a custom detail along a road, then measure the components.",
+    topics: ["civil.assemblyLibrary", "civil.placeAssembly", "civil.assemblySchedule", "component library", "assembly", "bus stop", "kerb"],
+  },
+  {
     name: "civil-coordination",
     title: "Road, services and assets · design study",
     builds: "Places lighting, signs, signals, markings and a barrier, creates drainage and a utility crossing, then checks the saved data and a vehicle path.",

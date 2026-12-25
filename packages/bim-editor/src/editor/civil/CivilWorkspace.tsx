@@ -4,13 +4,15 @@
 import { useState, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import {
-  Box, Calculator, ChartSpline, Check, Construction, DraftingCompass, HardHat, Layers3, Maximize2,
+  Box, Calculator, ChartSpline, Check, Construction, DraftingCompass, HardHat, Layers3, LibraryBig, Maximize2,
   Minimize2, Mountain, PanelLeft, PanelRight, Redo2, Route, ScanLine, Spline, TableProperties, Undo2, X,
 } from 'lucide-react'
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, Input, NativeSelect, cn } from '@permitzip/bim-ui'
 import type { ModelState } from '@permitzip/bim-kernel'
 import { NetworkDesigner, NetworkOverlay } from './NetworkDesigner'
 import { RoadAssets, RoadAssetsOverlay } from './RoadAssets'
+import { CivilLibrary } from './CivilLibrary'
+import { AssemblyOverlay, AssemblyQuantities, AssemblyLevels } from './AssemblyDrawing'
 import { ProjectExchange } from './ProjectExchange'
 import { RoadReview, ReviewOverlay, useRoadReview } from './RoadReview'
 import { GitMerge, ListChecks, Waypoints, Cable, TrafficCone, Truck, ArrowRightLeft } from 'lucide-react'
@@ -32,14 +34,14 @@ import { metres, useCivilSession, type Mode, type CivilSession, type CivilServic
 const modes = [
   ['Horizontal', Spline, 'Horizontal alignment'], ['Vertical', ChartSpline, 'Vertical alignment'],
   ['Junction', GitMerge, 'Road junction'], ['Offsets', Waypoints, 'Offset alignments'],
-  ['Corridor', Construction, 'Corridor template'], ['Sections', ScanLine, 'Cross sections'],
+  ['Corridor', Construction, 'Corridor template'], ['Library', LibraryBig, 'Civil component library'], ['Sections', ScanLine, 'Cross sections'],
   ['Terrain', Mountain, 'Terrain & earthworks'], ['Quantities', Calculator, 'Quantities'], ['Checks', ListChecks, 'Design checks'],
   ['Networks', Cable, 'Drainage & utilities'], ['Assets', TrafficCone, 'Road assets & signals'],
   ['Tracking', Truck, 'Vehicle tracking'], ['Site', HardHat, 'Site & utilities'], ['Exchange', ArrowRightLeft, 'Civil data exchange'],
 ] as const
 const headings = { plan: 'Plan', profile: 'Long section', section: 'Cross section' }
 type Panel = keyof typeof headings
-type Props = { model: ModelState, services: CivilServices, actions: CivilRibbon, dock: CivilDock | null, onClose: () => void }
+type Props = { initialAssemblyId?: string, model: ModelState, services: CivilServices, actions: CivilRibbon, dock: CivilDock | null, onClose: () => void }
 
 function Plot({ panel, expanded, toggle, choose, summary, children }: {
   panel: Panel, expanded: boolean, toggle: () => void, choose: () => void, summary: string, children: ReactNode
@@ -79,7 +81,11 @@ function Inspector({ s, services, model, review, actions, exit, close }: Pick<Pr
         }} onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur() }} />
       {mode === 'Horizontal' && <HorizontalDesigner {...controls} index={s.h} select={s.hPoint} />}
       {mode === 'Vertical' && <VerticalDesigner {...controls} index={s.v} select={s.vPoint} />}
-      {mode === 'Corridor' && <TemplateDesigner {...controls} />}
+      {mode === 'Corridor' && <>
+        <Button variant="outline" size="sm" onClick={() => s.modeTo('Library')}><LibraryBig /> Components & assemblies ({design.assemblies?.length ?? 0})</Button>
+        <TemplateDesigner {...controls} />
+      </>}
+      {mode === 'Library' && <CivilLibrary s={s} />}
       {mode === 'Sections' && s.section && <>
         <strong>Chainage {metres(stationMm)} m</strong>
         <span>Looking ahead · positive offset left</span>
@@ -89,6 +95,7 @@ function Inspector({ s, services, model, review, actions, exit, close }: Pick<Pr
             <td className="py-2">{metres(p.offsetMm)}</td><td>{metres(p.z)}</td><td>{metres(p.z - design.depthMm)}</td>
           </tr>)}</tbody>
         </table>
+        <AssemblyLevels s={s} />
         <NativeSelect aria-label="Recorded cross sections" className="h-8 text-xs" value={stationMm} onChange={e => seek(Number(e.target.value))}>
           {!s.report?.sections.includes(s.section) && <option value={stationMm}>Custom chainage</option>}
           {s.report?.sections.map(row => <option key={row.stationMm} value={row.stationMm}>Ch. {metres(row.stationMm)} m · {row.gradePct.toFixed(2)}%</option>)}
@@ -98,24 +105,24 @@ function Inspector({ s, services, model, review, actions, exit, close }: Pick<Pr
       {mode === 'Offsets' && <OffsetDesigner s={s} />}
       {mode === 'Checks' && <CriteriaDesigner design={design} change={change} seek={seek} />}
       {mode === 'Terrain' && <Terrain s={s} services={services} />}
-      {mode === 'Quantities' && <Quantities s={s} />}
+      {mode === 'Quantities' && <><Quantities s={s} /><AssemblyQuantities s={s} /></>}
       {mode === 'Site' && <SiteTools actions={actions} exit={exit} />}
       {mode === 'Networks' && <NetworkDesigner s={s} services={services} model={model} />}
       {mode === 'Assets' && <RoadAssets s={s} />}
       {mode === 'Tracking' && <RoadReview review={review} />}
       {mode === 'Exchange' && <ProjectExchange s={s} model={model} services={services} />}
-      {mode !== 'Exchange' && mode !== 'Networks' && mode !== 'Assets' && mode !== 'Tracking' && <Exchange s={s} />}
+      {mode !== 'Library' && mode !== 'Exchange' && mode !== 'Networks' && mode !== 'Assets' && mode !== 'Tracking' && <Exchange s={s} />}
     </div>
   </aside>
 }
 
-export function CivilWorkspace({ model, services, actions, dock, onClose }: Props) {
-  const s = useCivilSession(model, services, dock?.setDirty)
+export function CivilWorkspace({ model, services, actions, dock, onClose, initialAssemblyId }: Props) {
+  const s = useCivilSession(model, services, dock?.setDirty, initialAssemblyId, dock?.initialPlacementId)
   const { design, seek, stationMm, report, mode } = s
   const review = useRoadReview(s, model)
   const [showTable, setTable] = useState(false)
   const [left, toggleLeft] = useState(() => window.innerWidth >= 1200)
-  const [right, toggleRight] = useState(() => window.innerWidth >= 900)
+  const [right, toggleRight] = useState(() => !!initialAssemblyId || window.innerWidth >= 900)
   const [full, maximise] = useState<Panel | null>(null)
   const [hidden, hide] = useState<readonly string[]>(['Utilities', 'Drainage'])
   const layers = dock?.layers ?? []
@@ -132,8 +139,13 @@ export function CivilWorkspace({ model, services, actions, dock, onClose }: Prop
     toggleRight(true)
     if (window.innerWidth < 1200) toggleLeft(false)
   }
+  function openAssembly(id: string, station: number) {
+    show('Library')
+    s.selectOffset('assembly/' + id)
+    s.seek(station)
+  }
   const table = showTable && (mode === 'Horizontal' || mode === 'Vertical') && !!report && !full
-  const section = mode === 'Sections' || mode === 'Corridor' || mode === 'Quantities'
+  const section = mode === 'Library' || mode === 'Sections' || mode === 'Corridor' || mode === 'Quantities'
   const focus = (panel: Panel) => ({
     panel, expanded: !!full, toggle: () => maximise(full ? null : panel),
     choose: () => show(panel === 'plan' ? 'Horizontal' : panel === 'profile' ? 'Vertical' : 'Sections'),
@@ -156,7 +168,7 @@ export function CivilWorkspace({ model, services, actions, dock, onClose }: Prop
     <div className={cn('flex shrink-0 flex-wrap items-center gap-1 border-b py-1 md:py-1.5 border-(--mutiny-border) px-2', !dock && 'pr-12')}>
       <Button variant="ghost" size="icon-sm" title="Project explorer" aria-label="Project explorer" aria-pressed={left}
         onClick={() => { toggleLeft(!left); if (window.innerWidth < 1200) toggleRight(false) }}><PanelLeft /></Button>
-      <nav aria-label="Civil design" className="grid min-w-0 flex-[1_1_740px] grid-cols-3 items-center gap-0.5 sm:grid-cols-5 md:grid-cols-7 min-[1800px]:flex">
+      <nav aria-label="Civil design" className="grid min-w-0 flex-[1_1_740px] grid-cols-3 items-center gap-0.5 sm:grid-cols-5 md:grid-cols-8 min-[1940px]:flex">
         {modes.map(([name, Icon, title]) => <Button variant="ghost" size="sm" key={name} title={title} aria-pressed={mode === name}
           className={cn('h-8 min-w-0 justify-start px-1.5 text-xs', mode === name && 'border-(--mutiny-selection) bg-(--mutiny-accent-subtle) font-semibold')}
           onClick={() => show(name)}><Icon />{name}</Button>)}
@@ -187,14 +199,14 @@ export function CivilWorkspace({ model, services, actions, dock, onClose }: Prop
     </div>}
     <div className="relative flex min-h-0 flex-1">
       {left && <div className="absolute inset-y-0 left-0 z-20 shadow-md xl:static xl:shadow-none">
-        <CivilExplorer s={s} layers={layers} hidden={hidden} hide={hide} close={() => toggleLeft(false)} />
+        <CivilExplorer s={s} openAssembly={openAssembly} layers={layers} hidden={hidden} hide={hide} close={() => toggleLeft(false)} />
       </div>}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className={cn('grid min-h-0 flex-1 grid-cols-1', full ? 'grid-rows-1' :
           table ? 'grid-rows-[3fr_2fr]' : mode === 'Vertical' ? 'grid-rows-[2fr_3fr]' : 'grid-rows-[3fr_2fr]')}>
           {((!full && (!table || mode !== 'Vertical')) || full === 'plan') && <Plot {...focus('plan')} summary={design.name}>
             <PlanDrawing key={s.road?.id ?? 'new'} {...controls} index={s.h} select={s.hPoint}
-              overlay={<><OffsetOverlay s={s} /><NetworkOverlay s={s} model={model} /><RoadAssetsOverlay s={s} /><ReviewOverlay review={review} /></>} others={s.otherDesigns} onChoose={i => s.choose(s.others[i])}
+              overlay={<><OffsetOverlay s={s} /><NetworkOverlay s={s} model={model} /><AssemblyOverlay s={s} openAssembly={openAssembly} /><RoadAssetsOverlay s={s} /><ReviewOverlay review={review} /></>} others={s.otherDesigns} onChoose={i => s.choose(s.others[i])}
               underlay={<><PlanReferences layers={layers} hidden={hidden} /><SurfacePlan id={s.ground} model={model} /></>} />
           </Plot>}
           {(full === 'profile' || (!full && !section && (!table || mode === 'Vertical'))) && <Plot {...focus('profile')} summary={metres(design.startStationMm) + ' – ' + metres(s.end) + ' m'}>

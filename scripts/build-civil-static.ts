@@ -84,7 +84,7 @@ async function run() {
     for (const file of await readdir(directory, { withFileTypes: true })) {
       if (!file.isFile() || file.name === 'model.json' || !/^[a-z0-9_.-]+\.(json|frag)$/i.test(file.name)) continue
       const src = path.resolve(directory, file.name)
-      if (['existing.json', 'studies.json', 'coordination.json'].includes(file.name)) readModelSnapshot(await readFile(src, 'utf8'), src)
+      if (['existing.json', 'studies.json', 'coordination.json', 'assemblies.json'].includes(file.name)) readModelSnapshot(await readFile(src, 'utf8'), src)
       await copy(src, file.name)
     }
   }

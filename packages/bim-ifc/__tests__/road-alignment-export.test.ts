@@ -1,6 +1,6 @@
 /** @jest-environment node */
 // SPDX-License-Identifier: Apache-2.0
-import { corridorCommand, editHorizontal, type CorridorDesign } from "@permitzip/bim-pack-civil";
+import { civilAssemblies, corridorCommand, editHorizontal, type CorridorDesign } from "@permitzip/bim-pack-civil";
 import { danglingReferences, readIfcSource, type ReadEntity, type StepFile } from "../src";
 import { twoLevels } from "../../bim-kernel/__tests__/a13a-fixtures";
 import { exported, num, ofType, ref, refs, text } from "./a13a-ifc-support";
@@ -122,4 +122,31 @@ it("keeps a continuous through axis, places the branch at the junction and expor
   }
   expect(ofType(f, "IFCINDEXEDPOLYCURVE").length).toBeGreaterThanOrEqual(6);
   expect(ofType(f, "IFCALIGNMENT").some(p => text(p, 2) === "Taper")).toBe(true);
+});
+
+it("exports the complete corridor body with a bus stop, crossing and vehicle access under one road", () => {
+  const m = twoLevels("road-assemblies");
+  const assemblies = ["bus-stop", "marked-crossing", "vehicle-access"].map((id, i) => {
+    const definition = civilAssemblies.find(p => p.id === id);
+    if (!definition) throw new Error("Missing civil assembly " + id);
+    return { id, definition, stationMm: 110000 + i * 20000, side: "left" as const };
+  });
+  m.ok(corridorCommand("corr", "L1", { ...through, kerb: { widthMm: 150, upstandMm: 125 }, assemblies }));
+  const out = exported(m.head), f = out.file;
+  expect(danglingReferences(f)).toEqual([]);
+  expect(ofType(f, "IFCROAD")).toHaveLength(1);
+  expect(ofType(f, "IFCGEOGRAPHICELEMENT")).toHaveLength(1);
+  // Kerb tapers have independent base and top slopes, requiring a tessellated body.
+  const sets = ofType(f, "IFCTRIANGULATEDFACESET");
+  expect(sets.length).toBeGreaterThan(0);
+  expect(sets.every(s => text(s, 2) === "T")).toBe(true);
+  const back = readIfcSource(out.text, { sourceId: "road", label: "Road", disciplines: ["civil"] });
+  expect(back.unreadable).toEqual([]);
+  expect(back.products.map(p => p.entity)).toEqual(["IfcGeographicElement"]);
+  // Far-side ramp, drive tie-in and top of the bus pole all survive STEP export.
+  const bounds = back.products[0]?.geometry.bounds;
+  expect(bounds?.min).toEqual({ x: -30000, y: -6150, z: 675 });
+  expect(bounds?.max).toMatchObject({ x: 30000, y: 8650 });
+  // Road-edge elevation + platform height at the inside of the pole + post height.
+  expect(bounds?.max.z).toBeCloseTo(925 + 160 - 35 * 550 / 3000 + 2700, 2);
 });

@@ -2,6 +2,8 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { Button, Slider } from '@permitzip/bim-ui'
 import { metres, type CivilSession } from './civil-session'
+import { assemblySection } from '@permitzip/bim-pack-civil/ui'
+import { partColour } from './AssemblyPreview'
 import { Measure } from './CivilMeasure'
 
 export function StationBar({ s }: { s: CivilSession }) {
@@ -38,10 +40,15 @@ export function SectionDrawing({ s }: { s: CivilSession }) {
   const match = report.sections.indexOf(section)
   const ground = report.groundMm?.[match]
   const width = first.offsetMm - last.offsetMm
+  const parts = assemblySection(design, section)
+  const left = Math.max(first.offsetMm, ...parts.flatMap(a => a.points.map(p => p.offsetMm)))
+  const right = Math.min(last.offsetMm, ...parts.flatMap(a => a.points.map(p => p.offsetMm)))
+  const span = left - right
   const values = pts.flatMap((p, i) => [p.z, p.z - design.depthMm, ground?.[i] ?? p.z])
+  for (const a of parts) values.push(...a.points.map(p => p.z), ...a.bottomMm)
   const top = Math.max(...values)
-  const range = Math.max(top - Math.min(...values), width / 10)
-  const x = (off: number) => 70 + (first.offsetMm - off) * 660 / width
+  const range = Math.max(top - Math.min(...values), span / 10)
+  const x = (off: number) => 70 + (left - off) * 660 / span
   const y = (z: number) => 82 + (top - z) * 140 / range
   const vertex = (off: number, z: number) => x(off) + ',' + y(z)
   const surface = pts.map(p => vertex(p.offsetMm, p.z)).join(' ')
@@ -54,6 +61,11 @@ export function SectionDrawing({ s }: { s: CivilSession }) {
     {[0, 1, 2, 3, 4, 5].map(i => <path key={i} d={'M30,' + (82 + i * 28) + 'H770'} stroke="var(--mutiny-border)" />)}
     <polygon points={surface + ' ' + formation} fill="var(--mutiny-muted)" fillOpacity=".2" stroke="var(--mutiny-muted)" />
     <polyline points={surface} stroke="var(--mutiny-selection)" fill="none" strokeWidth="3" />
+    {parts.map(({ component: c, placement: p, points, bottomMm }) => <polygon key={p.id + '/' + c.id}
+      points={[...points.map(v => vertex(v.offsetMm, v.z)), ...points.map((v, i) => vertex(v.offsetMm, bottomMm[i] ?? v.z)).reverse()].join(' ')}
+      stroke={partColour(c.kind)} fill={partColour(c.kind)} fillOpacity=".52" strokeWidth="1.5">
+      <title>{p.definition.name} · {c.name}</title>
+    </polygon>)}
     <path d={terrain} stroke="var(--mutiny-warning)" strokeWidth="2" strokeDasharray="6 3" fill="none" />
     <path d={'M' + x(0) + ',32V245'} stroke="currentColor" strokeDasharray="4 4" />
     {pts.map((p, i) => {
@@ -70,6 +82,6 @@ export function SectionDrawing({ s }: { s: CivilSession }) {
         </text>}
       </g>
     })}
-    <text x="400" y="281" textAnchor="middle" fontSize="12" fill="var(--mutiny-muted)">Offset (+ left) · Width {metres(width)} m · Vertical ×{(140 * width / (660 * range)).toFixed(2)}</text>
+    <text x="400" y="281" textAnchor="middle" fontSize="12" fill="var(--mutiny-muted)">Offset (+ left) · Width {metres(width)} m · Vertical ×{(140 * span / (660 * range)).toFixed(2)}</text>
   </svg>
 }

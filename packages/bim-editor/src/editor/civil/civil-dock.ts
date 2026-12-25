@@ -9,6 +9,9 @@ export interface CivilLayer {
 
 export interface CivilDock {
   readonly enabled: boolean
+  /** Optional starting selection for an example project. An explicit library pick takes priority. */
+  readonly initialAssemblyId?: string
+  readonly initialPlacementId?: string
   readonly mount: HTMLElement | null
   readonly layers: readonly CivilLayer[]
   readonly setEnabled: (value: boolean) => void

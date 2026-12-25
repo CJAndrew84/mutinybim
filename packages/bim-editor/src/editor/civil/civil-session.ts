@@ -11,7 +11,7 @@ import { newId } from '../views-sheets/types'
 import { toDesign, toDraft } from './corridor-draft'
 
 export type CivilServices = Pick<WorkflowServices, 'selectedIds' | 'editBlocked' | 'modelToolsOff' | 'submit' | 'select' | 'levelId'>
-export type Mode = 'Horizontal' | 'Vertical' | 'Corridor' | 'Sections' | 'Quantities' | 'Terrain' | 'Site' | 'Junction' | 'Offsets' | 'Checks' | 'Networks' | 'Assets' | 'Exchange' | 'Tracking'
+export type Mode = 'Horizontal' | 'Vertical' | 'Corridor' | 'Sections' | 'Quantities' | 'Terrain' | 'Site' | 'Junction' | 'Offsets' | 'Checks' | 'Networks' | 'Assets' | 'Exchange' | 'Tracking' | 'Library'
 export type Change = (patch: Partial<CorridorDesign>) => void
 export const metres = (n: number) => (n / 1000).toFixed(3)
 export const reason = (e: unknown) => e instanceof Error ? e.message : 'Check the design parameters.'
@@ -32,16 +32,22 @@ function review(model: ModelState, design: CorridorDesign, ground: string) {
   catch (e) { return { report: null, issue: reason(e) } }
 }
 
-export function useCivilSession(model: ModelState, services: CivilServices, publish?: (dirty: boolean) => void) {
+export function initialRoad(roads: readonly CorridorSummary[], selectedIds: readonly string[]) {
+  return roads.find(r => selectedIds.includes(r.id)) ??
+    roads.find(r => r.design.openings?.length) ?? roads.find(r => r.design.widths?.length) ?? roads.find(r => r.design.alignment.some(p => !!p.bulge)) ?? roads[0]
+}
+
+export function useCivilSession(model: ModelState, services: CivilServices, publish?: (dirty: boolean) => void, initialAssemblyId?: string, initialPlacementId?: string) {
   const { roads, grounds, error } = useMemo(() => inputs(model), [model])
-  const [state, set] = useState(() => start(roads.find(r => services.selectedIds.includes(r.id)) ??
-    roads.find(r => r.design.openings?.length) ?? roads.find(r => r.design.widths?.length) ?? roads.find(r => r.design.alignment.some(p => !!p.bulge)) ?? roads[0]))
+  const [state, set] = useState(() => start(initialRoad(roads, services.selectedIds)))
   const { road, past, future } = state
   const draftId = road?.id ?? '__civil_draft__'
   const [networkLimits, setNetworkLimits] = useState({ vertical: 300, horizontal: 500, selection: '' })
   const [networkDraft, setNetworkDraft] = useState<NetworkDraft | null>(null)
   const [signalSeconds, setSignalSeconds] = useState(0)
-  const [highlight, selectOffset] = useState('')
+  const [initialPlacement] = useState(() => state.design.assemblies?.find(p =>
+    p.id === initialPlacementId && p.definition.id === initialAssemblyId))
+  const [highlight, selectOffset] = useState(initialPlacement ? 'assembly/' + initialPlacement.id : initialAssemblyId ? 'preset/' + initialAssemblyId : '')
   const family = useMemo(() => {
     try {
       const linked = resolveJunctions(roads, draftId, state.design)
@@ -53,13 +59,13 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     }
   }, [roads, state.design, draftId])
   const design = family.result
-  const [mode, modeTo] = useState<Mode>('Horizontal')
+  const [mode, modeTo] = useState<Mode>(initialAssemblyId ? 'Library' : 'Horizontal')
   const [h, hPoint] = useState(0)
   const [v, vPoint] = useState(0)
   const [ground, setGround] = useState('')
   const [notice, notify] = useState('')
   const [problem, fail] = useState('')
-  const [position, seek] = useState(design.startStationMm)
+  const [position, seek] = useState(initialPlacement?.stationMm ?? design.startStationMm)
   const [saving, waitFor] = useState<{ id: string, version: number, expected: string } | null>(null)
   const dirty = state.design !== state.base
   const current = roads.find(r => r.id === road?.id)

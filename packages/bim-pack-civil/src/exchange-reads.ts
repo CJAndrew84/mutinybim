@@ -11,9 +11,22 @@ import { readCorridor } from "./corridor-model";
 import { listCivilNetworks } from "./network-design";
 import { networkClearances } from "./network-clearances";
 import { roadTracking, trackingSchema } from "./road-review";
+import { civilAssemblies } from "./assembly-catalog";
+import { assemblySchedule } from "./assembly-exchange";
+import { buildCorridor } from "./corridor-geometry";
 import { corridorDesignSchema } from "./corridor-types";
 
 export const EXCHANGE_READS: readonly PackReadDef[] = [
+  { id: "civil.assembly_library", label: "Browse civil components and assemblies", run(_model, input) {
+    const { search } = z.strictObject({ search: z.string().max(120).optional() }).parse(input);
+    const term = search?.trim().toLowerCase();
+    return term ? civilAssemblies.filter(a => [a.id, a.name, a.category, a.description].some(s => s.toLowerCase().includes(term))) : civilAssemblies;
+  } },
+  { id: "civil.assembly_schedule", label: "Measure corridor components", run(model, input) {
+    const { id } = z.strictObject({ id: z.string() }).parse(input);
+    const { design } = readCorridor(model.elements[id]);
+    return assemblySchedule(design, buildCorridor(design));
+  } },
   { id: "civil.exchange", label: "Export applied civil design in shared metres", run(model, input) {
     const { format } = z.strictObject({ format: z.enum(["json", "alignments", "assets", "landxml", "dxf", "csv"]) }).parse(input);
     if (format === "landxml") return projectLandXml(model);

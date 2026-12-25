@@ -8,6 +8,9 @@ Every example below is a complete script that passes the kit's checks; the kit's
 
 - [`civil.saveCorridor`](#civilsavecorridor): Create a 3D road or edit one using its expectedVersion.
 - [`civil.designAlignment`](#civildesignalignment): Edit a plan and vertical profile or inspect an exact section at stationMm.
+- [`civil.assemblyLibrary`](#civilassemblylibrary): Browse starter components and assemblies by id, name or category.
+- [`civil.placeAssembly`](#civilplaceassembly): Return a design with a pinned assembly revision at absolute chainage in mm.
+- [`civil.assemblySchedule`](#civilassemblyschedule): Measure applied component runs, areas and volumes in ground metres.
 - [`civil.saveNetwork`](#civilsavenetwork): Create a native pipe network in local mm with invert levels.
 - [`civil.networks`](#civilnetworks): Read the script model slice for mep_system, run_segment, part, run_fitting and part_type.
 - [`civil.exchange`](#civilexchange): Serialise the visible civil model slice.
@@ -330,6 +333,195 @@ export default defineScript({
       pavementM3: revised.volumeM3, extraM3: revised.volumeM3 - original.volumeM3,
       earthwork: revised.earthwork, landXmlAlignment: imported.name,
     });
+  },
+});
+```
+
+</details>
+
+## civil.assemblyLibrary
+
+Browse starter components and assemblies by id, name or category. Road-specific definitions are stored on design.assemblyLibrary.
+
+```ts
+assemblyLibrary(ctx: ScriptContext, search?: string): readonly CivilAssemblyDefinition[]
+```
+
+Topics: civil, component library, drops, bus stop, civil assembly catalogue
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// An illustrative study on a blank project or after civil-junction. Dimensions are in mm.
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["site", "civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Civil component library study");
+    ctx.note({ publicNote: "Independent trial of corridor assemblies. Check dimensions, levels and clearances before reuse." });
+    const main = civil.corridors(ctx).find(r => r.id === "r08-dale");
+    const level = main?.levelId ?? building.level(ctx, { id: "assembly-level", name: "Highway", elevation: units.mm(0) });
+    const library = civil.assemblyLibrary(ctx);
+    function starter(id: string) {
+      const def = library.find(d => d.id === id);
+      if (!def) throw new Error("Missing civil assembly " + id);
+      return def;
+    }
+    const guard = starter("bollards");
+    const custom = { ...guard, id: "study-posts", name: "Mill Lane timber posts", category: "Street furniture",
+      components: guard.components.map(c => ({ ...c, material: "Timber", offsetMm: 600 })) };
+    let design = main?.design ?? {
+      name: "Assembly trial", startStationMm: 1080000, intervalMm: 1000, depthMm: 475,
+      alignment: [{ xMm: -120000, yMm: 0 }, { xMm: 120000, yMm: 0 }],
+      profile: [{ stationMm: 1080000, elevationMm: 600 }, { stationMm: 1320000, elevationMm: -600 }],
+      template: [{ offsetMm: -3500, deltaMm: -87.5 }, { offsetMm: 0, deltaMm: 0 }, { offsetMm: 3500, deltaMm: -87.5 }],
+    };
+    if (design.assemblies?.length || design.assemblyLibrary?.length) throw new Error("Run on a clean study road.");
+    design = { ...design, assemblyLibrary: [custom] };
+    const places = [
+      ["stop-1", 1100, "left", "bus-stop"], ["path-1", 1114, "left", "footway"],
+      ["cross-1", 1140, "left", "marked-crossing"], ["drive-1", 1170, "right", "vehicle-access"],
+      ["drop-1", 1235, "left", "dropped-kerb"], ["posts-1", 1242, "left", "study-posts"],
+      ["stop-2", 1260, "right", "bus-boarder"], ["drive-2", 1290, "left", "double-access"],
+    ] as const;
+    for (const [id, ch, side, ref] of places) design = civil.placeAssembly(ctx, design, {
+      id, stationMm: ch * 1000, side, definition: ref === custom.id ? custom : starter(ref),
+    });
+    const road = civil.saveCorridor(ctx, { id: main?.id ?? "assembly-road", level, design,
+      ...(main ? { expectedVersion: main.version } : {}) });
+    const rows = civil.assemblySchedule(ctx, road);
+    ctx.report("Component quantities", { placements: places.length, components: rows.length,
+      volumeM3: rows.reduce((sum, r) => sum + r.volumeM3, 0) });
+  },
+});
+```
+
+</details>
+
+## civil.placeAssembly
+
+Return a design with a pinned assembly revision at absolute chainage in mm. Adds a standard kerb when needed. Use saveCorridor to apply.
+
+```ts
+placeAssembly(ctx: ScriptContext, design: CivilCorridorDesign, placement: CivilAssemblyPlacement): CivilCorridorDesign
+```
+
+Topics: civil, assembly placement, corridor, dropped kerb, crossing, vehicle access
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// An illustrative study on a blank project or after civil-junction. Dimensions are in mm.
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["site", "civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Civil component library study");
+    ctx.note({ publicNote: "Independent trial of corridor assemblies. Check dimensions, levels and clearances before reuse." });
+    const main = civil.corridors(ctx).find(r => r.id === "r08-dale");
+    const level = main?.levelId ?? building.level(ctx, { id: "assembly-level", name: "Highway", elevation: units.mm(0) });
+    const library = civil.assemblyLibrary(ctx);
+    function starter(id: string) {
+      const def = library.find(d => d.id === id);
+      if (!def) throw new Error("Missing civil assembly " + id);
+      return def;
+    }
+    const guard = starter("bollards");
+    const custom = { ...guard, id: "study-posts", name: "Mill Lane timber posts", category: "Street furniture",
+      components: guard.components.map(c => ({ ...c, material: "Timber", offsetMm: 600 })) };
+    let design = main?.design ?? {
+      name: "Assembly trial", startStationMm: 1080000, intervalMm: 1000, depthMm: 475,
+      alignment: [{ xMm: -120000, yMm: 0 }, { xMm: 120000, yMm: 0 }],
+      profile: [{ stationMm: 1080000, elevationMm: 600 }, { stationMm: 1320000, elevationMm: -600 }],
+      template: [{ offsetMm: -3500, deltaMm: -87.5 }, { offsetMm: 0, deltaMm: 0 }, { offsetMm: 3500, deltaMm: -87.5 }],
+    };
+    if (design.assemblies?.length || design.assemblyLibrary?.length) throw new Error("Run on a clean study road.");
+    design = { ...design, assemblyLibrary: [custom] };
+    const places = [
+      ["stop-1", 1100, "left", "bus-stop"], ["path-1", 1114, "left", "footway"],
+      ["cross-1", 1140, "left", "marked-crossing"], ["drive-1", 1170, "right", "vehicle-access"],
+      ["drop-1", 1235, "left", "dropped-kerb"], ["posts-1", 1242, "left", "study-posts"],
+      ["stop-2", 1260, "right", "bus-boarder"], ["drive-2", 1290, "left", "double-access"],
+    ] as const;
+    for (const [id, ch, side, ref] of places) design = civil.placeAssembly(ctx, design, {
+      id, stationMm: ch * 1000, side, definition: ref === custom.id ? custom : starter(ref),
+    });
+    const road = civil.saveCorridor(ctx, { id: main?.id ?? "assembly-road", level, design,
+      ...(main ? { expectedVersion: main.version } : {}) });
+    const rows = civil.assemblySchedule(ctx, road);
+    ctx.report("Component quantities", { placements: places.length, components: rows.length,
+      volumeM3: rows.reduce((sum, r) => sum + r.volumeM3, 0) });
+  },
+});
+```
+
+</details>
+
+## civil.assemblySchedule
+
+Measure applied component runs, areas and volumes in ground metres. Replacements already contribute to the corridor kerb.
+
+```ts
+assemblySchedule(ctx: ScriptContext, id: string): readonly CivilAssemblyItem[]
+```
+
+Topics: civil, quantity takeoff, component schedule, civil components
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// An illustrative study on a blank project or after civil-junction. Dimensions are in mm.
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["site", "civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Civil component library study");
+    ctx.note({ publicNote: "Independent trial of corridor assemblies. Check dimensions, levels and clearances before reuse." });
+    const main = civil.corridors(ctx).find(r => r.id === "r08-dale");
+    const level = main?.levelId ?? building.level(ctx, { id: "assembly-level", name: "Highway", elevation: units.mm(0) });
+    const library = civil.assemblyLibrary(ctx);
+    function starter(id: string) {
+      const def = library.find(d => d.id === id);
+      if (!def) throw new Error("Missing civil assembly " + id);
+      return def;
+    }
+    const guard = starter("bollards");
+    const custom = { ...guard, id: "study-posts", name: "Mill Lane timber posts", category: "Street furniture",
+      components: guard.components.map(c => ({ ...c, material: "Timber", offsetMm: 600 })) };
+    let design = main?.design ?? {
+      name: "Assembly trial", startStationMm: 1080000, intervalMm: 1000, depthMm: 475,
+      alignment: [{ xMm: -120000, yMm: 0 }, { xMm: 120000, yMm: 0 }],
+      profile: [{ stationMm: 1080000, elevationMm: 600 }, { stationMm: 1320000, elevationMm: -600 }],
+      template: [{ offsetMm: -3500, deltaMm: -87.5 }, { offsetMm: 0, deltaMm: 0 }, { offsetMm: 3500, deltaMm: -87.5 }],
+    };
+    if (design.assemblies?.length || design.assemblyLibrary?.length) throw new Error("Run on a clean study road.");
+    design = { ...design, assemblyLibrary: [custom] };
+    const places = [
+      ["stop-1", 1100, "left", "bus-stop"], ["path-1", 1114, "left", "footway"],
+      ["cross-1", 1140, "left", "marked-crossing"], ["drive-1", 1170, "right", "vehicle-access"],
+      ["drop-1", 1235, "left", "dropped-kerb"], ["posts-1", 1242, "left", "study-posts"],
+      ["stop-2", 1260, "right", "bus-boarder"], ["drive-2", 1290, "left", "double-access"],
+    ] as const;
+    for (const [id, ch, side, ref] of places) design = civil.placeAssembly(ctx, design, {
+      id, stationMm: ch * 1000, side, definition: ref === custom.id ? custom : starter(ref),
+    });
+    const road = civil.saveCorridor(ctx, { id: main?.id ?? "assembly-road", level, design,
+      ...(main ? { expectedVersion: main.version } : {}) });
+    const rows = civil.assemblySchedule(ctx, road);
+    ctx.report("Component quantities", { placements: places.length, components: rows.length,
+      volumeM3: rows.reduce((sum, r) => sum + r.volumeM3, 0) });
   },
 });
 ```

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { memo, useState } from 'react'
-import { Copy, Eye, EyeOff, Layers3, Plus, Route, Spline, X } from 'lucide-react'
+import { Copy, Eye, EyeOff, Layers3, Boxes, Plus, Route, Spline, X } from 'lucide-react'
 import { Button, cn } from '@permitzip/bim-ui'
 import { corridorLengthMm } from '@permitzip/bim-pack-civil/ui'
 import type { CivilLayer } from './civil-dock'
@@ -37,7 +37,8 @@ export const PlanReferences = memo(function PlanReferences({ layers, hidden }: L
   </g>
 })
 
-export function CivilExplorer({ s, layers, hidden, hide, close }: LayerProps & {
+export function CivilExplorer({ s, layers, hidden, hide, close, openAssembly }: LayerProps & {
+  openAssembly: (id: string, station: number) => void
   s: CivilSession, hide: (layers: readonly string[]) => void, close: () => void
 }) {
   const [show, expand] = useState(true)
@@ -81,6 +82,16 @@ export function CivilExplorer({ s, layers, hidden, hide, close }: LayerProps & {
             s.seek(path.kind === 'return' ? s.design.startStationMm + (s.design.tie?.setbackMm ?? 0) : path.points[0]?.stationMm ?? s.stationMm)
             if (window.innerWidth < 1200) close()
           }}><Spline size={14} /><span className="truncate">{path.name}</span></Button>)}
+      </div>}
+      {!!s.design.assemblies?.length && <div className="mt-2 border-t border-(--mutiny-border) px-2 pt-2">
+        <div className="flex items-center justify-between px-1 pb-1 text-[11px] font-semibold uppercase tracking-wider text-(--mutiny-muted)">
+          Assemblies <span>{s.design.assemblies.length}</span>
+        </div>
+        {s.design.assemblies.map(p => <Button variant="ghost" size="sm" key={p.id} className="h-7 w-full justify-start text-xs font-normal"
+          aria-pressed={s.highlight === 'assembly/' + p.id} onClick={() => openAssembly(p.id, p.stationMm)}>
+          <Boxes /><span className="truncate">{p.definition.name}</span>
+          <span className="ml-auto text-(--mutiny-muted)">{(p.stationMm / 1000).toFixed(2)} {p.side === 'left' ? 'L' : 'R'}</span>
+        </Button>)}
       </div>}
       {!!layers.length && <div className="mt-3 border-t border-(--mutiny-border) px-2 pt-2">
         <Button variant="ghost" size="sm" aria-expanded={show} className="w-full justify-start gap-2 px-1 text-xs font-semibold" onClick={() => expand(!show)}>

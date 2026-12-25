@@ -3,6 +3,8 @@ import { areaRingsProblem } from "@permitzip/bim-kernel";
 import { corridorLengthMm, corridorPieces, pointAlong } from "./corridor-pieces";
 export { corridorLengthMm, corridorPath, corridorPieces, corridorHit, pointAlong, type CorridorPiece } from "./corridor-pieces";
 import type { CorridorDesign, CorridorGeometry, CorridorSection } from "./corridor-types";
+import { addAssemblyEvents } from "./assembly-types";
+import { assemblyGeometry } from "./assembly-geometry";
 import { sampleSuperelevation } from "./superelevation";
 import { addJunctionEvents, closeOpeningSeams, flareSection, openingSamples } from "./junction-section";
 import { projectRoadAssets, type RoadAssetInstance } from "./road-assets-projection";
@@ -114,6 +116,7 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
   const joins = new Map<number, Join>();
   const events = [0, length];
   addJunctionEvents(design, events, length);
+  addAssemblyEvents(design, events, length);
   const elevation = sampleVertical(design, length, events, MAX_SECTIONS, limit);
   const widths = widthProfile(design, length, events, left, right);
   const rotation = sampleSuperelevation(design, length, events, widths.at, MAX_SECTIONS, limit);
@@ -247,6 +250,7 @@ export function buildCorridor(design: CorridorDesign): CorridorGeometry {
   const problem = areaRingsProblem(ring);
   if (problem) throw new Error(`Invalid corridor footprint: ${problem}`);
   const result = { lengthMm, planAreaM2, surfaceAreaM2, volumeM3: planAreaM2 * design.depthMm / 1000, sections, faces };
+  if (design.assemblies?.length) assemblyGeometry(design, result);
   if (design.assets?.length) {
     const rows = projectRoadAssets(design, sections, q => sampleSections(design, pieces, lengthMm, q));
     placementCache.set(sections, { design, rows });

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { strToU8, zipSync } from 'fflate'
 import type { ModelState } from '@permitzip/bim-kernel'
-import { civilDxf, civilExchange, civilFieldCsv, finiteJson, projectLandXml } from '@permitzip/bim-pack-civil/ui'
+import { assemblyCsv, assemblyLibraryJson, buildCorridor, listCorridors, civilDxf, civilExchange, civilFieldCsv, finiteJson, projectLandXml } from '@permitzip/bim-pack-civil/ui'
 
 /** All files derive from a single immutable revision. Paths never contain user-entered values. */
 export function civilArchive(model: ModelState, generatedAt = new Date()) {
@@ -21,10 +21,16 @@ export function civilArchive(model: ModelState, generatedAt = new Date()) {
       'Importing in another host can drop relationships, templates, controls, properties and part definitions. Review its import report.',
       'alignments.json is an array for a compatible adapter. Profile XY means chainage and elevation, in metres.',
       'assets.json is a schedule. Each assets/ file contains one version 1 record. Keep its source ID when updating.',
+      'Where present, assemblies/ has component quantities by road in ground units and libraries/ has reusable definitions in mm.',
       'survey.csv lists shared grid points. Return curves have an outgoing bulge. Other offsets are sampled.',
       'reference.dxf contains sampled 3D lines, asset points and TINs in metres. It has no native road objects.',
       'The desktop products were not run during export. Check the receiving model before use.',
     ].join('\r\n')),
+  }
+  for (const [i, road] of listCorridors(model).entries()) {
+    const d = road.design
+    if (d.assemblies?.length) files['assemblies/road-' + (i + 1) + '.csv'] = strToU8(assemblyCsv(d, buildCorridor(d)))
+    if (d.assemblyLibrary?.length) files['libraries/road-' + (i + 1) + '.json'] = strToU8(assemblyLibraryJson(d.assemblyLibrary))
   }
   for (const a of assets) {
     const path = 'assets/' + a.AssetId + '.json'

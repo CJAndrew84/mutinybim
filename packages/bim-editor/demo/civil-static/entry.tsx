@@ -40,7 +40,8 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
   const [enabled, setEnabled] = useState(() => new URLSearchParams(location.search).get('view') !== '3d')
   const [dirty, setDirty] = useState(false)
   const [mount, setMount] = useState<HTMLDivElement | null>(null)
-  const dock = useMemo(() => ({ enabled, setEnabled, mount, layers, setDirty }), [enabled, mount, layers])
+  const dock = useMemo(() => ({ enabled, setEnabled, mount, layers, setDirty,
+    ...(model.modelId === 'mill-lane-assemblies' ? { initialAssemblyId: 'bus-stop', initialPlacementId: 'stop-1' } : {}) }), [enabled, mount, layers, model.modelId])
   const ifcExport = useMemo(() => editorIfcExport('Local user'), [])
   const editor = useMemo(() => createLocalEditorHost({
     authorityUrl, linked, userId, displayName: 'You', ifcExport,
@@ -101,7 +102,7 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
     } catch (e) { toast.error(message(e)) }
     finally { setBusy(false) }
   }
-  const stage = /^mill-lane-(existing|proposed|studies|coordination)$/.exec(model.modelId)?.[1]
+  const stage = /^mill-lane-(existing|proposed|studies|coordination|assemblies)$/.exec(model.modelId)?.[1]
   const title = model.modelId.replace(/[-_]+/g, ' ')
   return <EditorHostProvider host={editor}>
     <header className="flex h-12 shrink-0 items-center gap-1 overflow-x-auto border-b border-(--mutiny-border) bg-(--mutiny-panel) px-2 text-xs text-(--mutiny-text) sm:gap-2 sm:px-3">
@@ -110,13 +111,14 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
         <strong className="hidden text-sm tracking-tight sm:inline">MutinyBIM</strong>
         <span className="hidden border-l border-(--mutiny-border) pl-3 font-medium text-(--mutiny-muted) lg:inline">Civil Infrastructure</span>
       </div>
-      <strong className="max-w-48 shrink-0 truncate border-l border-(--mutiny-border) pl-3 capitalize">{stage === 'coordination' ? 'Mill Lane · Example' : stage ? 'Mill Lane' : title}</strong>
+      <strong className="max-w-48 shrink-0 truncate border-l border-(--mutiny-border) pl-3 capitalize">{stage === 'coordination' || stage === 'assemblies' ? 'Mill Lane · Example' : stage ? 'Mill Lane' : title}</strong>
       {stage && slot.startsWith('seed:') && <NativeSelect className="h-7 w-48 shrink-0 text-xs" aria-label="Model stage" value={stage}
         disabled={busy || dirty} onChange={e => void switchStage(e.target.value)}>
         <option value="existing">Existing</option>
         <option value="proposed">Proposed</option>
         <option value="studies">Studies</option>
         <option value="coordination">Coordination study</option>
+        <option value="assemblies">Assembly study</option>
       </NativeSelect>}
       <span className="ml-auto hidden shrink-0 pr-2 text-(--mutiny-muted) 2xl:block">{dirty ? 'Apply edits before saving' : 'Browser storage'}</span>
       <div className="ml-auto flex shrink-0 items-center gap-1 2xl:ml-0">

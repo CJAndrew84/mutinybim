@@ -114,12 +114,30 @@
         "Sources": { "type": "array", "minItems": 1, "items": { "type": "object", "required": ["FileId", "ModelId", "ElementId", "SourceRevision"] } }
       }
     },
+    "assembly": {
+      "type": "object", "required": ["id", "sourceId", "definitionId", "revision", "name", "side", "stationM", "components"],
+      "properties": {
+        "id": { "$ref": "#/$defs/name" }, "sourceId": { "$ref": "#/$defs/name" }, "definitionId": { "$ref": "#/$defs/name" },
+        "revision": { "type": "integer", "minimum": 1 }, "stationM": { "type": "number" }, "side": { "enum": ["left", "right"] },
+        "components": { "type": "array", "minItems": 1, "maxItems": 64, "items": {
+          "type": "object", "required": ["id", "componentId", "kind", "material", "side", "fromM", "toM", "lengthM", "planAreaM2", "surfaceAreaM2", "volumeM3", "faces", "sections"],
+          "properties": {
+            "id": { "$ref": "#/$defs/name" }, "componentId": { "$ref": "#/$defs/name" }, "kind": { "enum": ["kerb", "panel", "slab", "post", "marking"] },
+            "faces": { "$ref": "#/$defs/faces" }, "sections": { "type": "array", "minItems": 2, "items": {
+              "type": "object", "required": ["stationM", "points"], "properties": { "points": { "type": "array", "minItems": 2,
+                "items": { "type": "object", "required": ["x", "y", "z", "offsetM", "baseM"] } } }
+            } }
+          }
+        } }
+      }
+    },
     "corridor": {
       "type": "object",
       "required": ["id", "name", "revision", "levelId", "alignment", "depthM", "template", "sections", "faces", "offsets", "assets", "quantities"],
       "properties": {
         "id": { "$ref": "#/$defs/name" }, "revision": { "$ref": "#/$defs/index" }, "alignment": { "$ref": "#/$defs/alignment" },
         "depthM": { "$ref": "#/$defs/positive" }, "faces": { "$ref": "#/$defs/faces" },
+        "assemblies": { "type": "array", "maxItems": 128, "items": { "$ref": "#/$defs/assembly" } },
         "assets": { "type": "array", "items": { "$ref": "#/$defs/asset" } },
         "template": { "type": "array", "minItems": 3, "items": { "type": "object", "required": ["offsetM", "deltaM"] } },
         "sections": { "type": "array", "minItems": 2, "items": { "type": "object", "required": ["stationM", "gradePct", "points"], "properties": { "points": { "$ref": "#/$defs/points" } } } },

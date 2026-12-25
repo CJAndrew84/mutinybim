@@ -15,7 +15,7 @@ beforeAll(() => {
   globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} }
 })
 
-function fixture() {
+function fixture(initialAssemblyId?: string) {
   const model = twoLevels('workspace')
   const design = toDesign(toDraft())
   model.submit(corridorCommand('sample', 'L1', design))
@@ -25,7 +25,7 @@ function fixture() {
   })
   const services = { submit, selectedIds: ['sample'], select: jest.fn(), levelId: 'L1', modelToolsOff: false, editBlocked: null }
   const view = (blocked: string | null = null) => <MutinyThemeProvider>
-    <CivilWorkspace model={model.head} services={{ ...services, editBlocked: blocked }} actions={waitingRibbon('Unavailable')} dock={null} onClose={jest.fn()} />
+    <CivilWorkspace initialAssemblyId={initialAssemblyId} model={model.head} services={{ ...services, editBlocked: blocked }} actions={waitingRibbon('Unavailable')} dock={null} onClose={jest.fn()} />
   </MutinyThemeProvider>
   const result = render(view())
   return { model, submit, renderModel: (blocked?: string) => result.rerender(view(blocked)) }
@@ -85,4 +85,20 @@ it('keeps an unsaved draft when another revision arrives and blocks stale writes
   expect(screen.getByTestId('apply-design')).toBeDisabled()
   expect(screen.getByLabelText('Easting (m)')).toHaveValue('2')
   expect(submit).not.toHaveBeenCalled()
+})
+
+it('opens a library preset in Civil and keeps its properties, section and quantities linked', () => {
+  const { model, renderModel } = fixture('bus-stop')
+  expect(screen.getByRole('button', { name: 'Library' })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByLabelText('Assembly or component')).toHaveValue('bus-stop')
+  set('Insertion Ch. (m)', '25')
+  click('Place on corridor')
+  expect(screen.getByLabelText('Chainage (m)')).toHaveValue('25')
+  click('Sections')
+  expect(screen.getByText('Component levels · m')).toBeInTheDocument()
+  click('Quantities')
+  expect(screen.getByText('Assembly quantities CSV')).toBeInTheDocument()
+  click('Apply')
+  renderModel()
+  expect(listCorridors(model.head)[0]?.design.assemblies?.[0]?.definition.id).toBe('bus-stop')
 })

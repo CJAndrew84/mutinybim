@@ -5713,6 +5713,27 @@ export default defineScript({
     searchPhrases: ["fit a tangent curve", "edit horizontal alignment", "change a vertical curve", "insert a PVI", "road section at chainage", "fit a transition spiral", "bank a curve", "superelevation transitions", "check highway design criteria", "check kerb radius", "check taper rate"],
   },
   {
+    name: "civil.assemblyLibrary",
+    summary: "Browse starter components and assemblies by id, name or category. Road-specific definitions are stored on design.assemblyLibrary.",
+    signature: "assemblyLibrary(ctx: ScriptContext, search?: string): readonly CivilAssemblyDefinition[]",
+    example: kitExampleSource("civil-assemblies"),
+    topics: ["civil", "component library", "drops", "bus stop", "civil assembly catalogue"],
+  },
+  {
+    name: "civil.placeAssembly",
+    summary: "Return a design with a pinned assembly revision at absolute chainage in mm. Adds a standard kerb when needed. Use saveCorridor to apply.",
+    signature: "placeAssembly(ctx: ScriptContext, design: CivilCorridorDesign, placement: CivilAssemblyPlacement): CivilCorridorDesign",
+    example: kitExampleSource("civil-assemblies"),
+    topics: ["civil", "assembly placement", "corridor", "dropped kerb", "crossing", "vehicle access"],
+  },
+  {
+    name: "civil.assemblySchedule",
+    summary: "Measure applied component runs, areas and volumes in ground metres. Replacements already contribute to the corridor kerb.",
+    signature: "assemblySchedule(ctx: ScriptContext, id: string): readonly CivilAssemblyItem[]",
+    example: kitExampleSource("civil-assemblies"),
+    topics: ["civil", "quantity takeoff", "component schedule", "civil components"],
+  },
+  {
     name: "civil.saveNetwork",
     summary: "Create a native pipe network in local mm with invert levels. Edit by id with expectedRevision from civil.networks. Explicit null design with the current revision removes the chain.",
     signature: "saveNetwork(ctx: ScriptContext, spec: CivilNetworkSpec): string",

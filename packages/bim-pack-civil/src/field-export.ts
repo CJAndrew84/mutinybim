@@ -2,7 +2,7 @@
 import type { CivilExchange } from "./civil-exchange";
 
 type Point = { x: number; y: number; z: number };
-function quote(cell: string | number | undefined) {
+export function quote(cell: string | number | undefined) {
   if (typeof cell === "number") return String(cell);
   const s = cell ?? "";
   return '"' + (/^\s*[=+@-]/u.test(s) ? "'" : "") + s.replaceAll('"', '""') + '"';
@@ -21,6 +21,8 @@ export function civilFieldCsv(view: CivilExchange) {
     }
     for (const [i, path] of r.offsets.entries()) for (const p of path.points)
       put(path.kind, r.id, r.id + "/" + i, path.name, p, p.stationM, undefined, p.bulge);
+    for (const a of r.assemblies ?? []) for (const c of a.components) for (const s of c.sections)
+      for (const p of s.points) put("assembly " + c.kind, r.id, c.id, a.sourceId + "/" + c.name, p, s.stationM, p.offsetM);
     for (const a of r.assets) {
       for (const [i, p] of a.points.entries()) put(a.Kind, r.id, a.AssetId, a.instance, p, i ? undefined : a.Parameters.stationM, a.Parameters.offsetM);
       for (const p of a.stopLine ?? []) put("stop", r.id, a.AssetId, a.instance, p);
@@ -42,7 +44,7 @@ export function civilFieldCsv(view: CivilExchange) {
 /** R12 entities on labelled layers. Sampled 3D polylines are for CAD coordination. */
 export function civilDxf(view: CivilExchange) {
   const data: (string | number)[] = [0, "SECTION", 2, "HEADER", 9, "$ACADVER", 1, "AC1009", 0, "ENDSEC"];
-  const layers = ["CENTRE", "EDGE", "RETURN", "OFFSET", "SIGN", "MARKING", "LIGHTING", "SIGNAL", "BARRIER", "STOP", "PIPE", "TERRAIN", "PAVEMENT"];
+  const layers = ["CENTRE", "EDGE", "RETURN", "OFFSET", "SIGN", "MARKING", "LIGHTING", "SIGNAL", "BARRIER", "STOP", "PIPE", "TERRAIN", "PAVEMENT", "ASSEMBLY"];
   data.push(0, "SECTION", 2, "TABLES", 0, "TABLE", 2, "LAYER", 70, layers.length + 1);
   for (const [i, name] of ["0", ...layers].entries()) data.push(0, "LAYER", 2, name, 70, 0, 62, i % 7 + 1, 6, "CONTINUOUS");
   data.push(0, "ENDTAB", 0, "ENDSEC", 0, "SECTION", 2, "ENTITIES");
@@ -72,6 +74,8 @@ export function civilDxf(view: CivilExchange) {
     }
   }
   for (const r of view.corridors) {
+    for (const a of r.assemblies ?? []) for (const c of a.components)
+      mesh("ASSEMBLY", c.sections.flatMap(s => s.points), c.faces);
     // Sections of a tied side road start at the edge. Include its actual axis origin.
     const first = r.alignment.Entities[0]?.StartPoint, profile = r.alignment.Profiles[0]?.Entities[0]?.StartPoint;
     const samples = r.alignment.SampleLines.map(({ CenterPoint: p }) => ({ x: p.X, y: p.Y, z: p.Z }));

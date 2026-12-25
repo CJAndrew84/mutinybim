@@ -3,6 +3,8 @@
 Open [MutinyBIM Civil Infrastructure](https://mutinybim-highways.netlify.app/) or choose **Civil → Civil workspace** on the MutinyBIM ribbon. In the menu layout, look under **Trades → Civil**. This workspace edits native Civil corridors in the current model. Each corridor holds its horizontal alignment, vertical alignment, section template and widening controls. **BIM model** returns to the ordinary editor for the coordinated model, drawings, schedules and IFC export. The earlier **Civil → Corridor** dialog remains available there.
 
 For drainage, utilities, street lighting, traffic signals, roadside assets and vehicle tracking, open the [coordination study](https://mutinybim-highways.netlify.app/?stage=coordination). See the [exchange guide](CIVIL-EXCHANGE.md) for the editable JSON contract, LandXML checks and desktop handover.
+Try the [civil component library](CIVIL-ASSEMBLIES.md) in the [Mill Lane assembly study](https://mutinybim-highways.netlify.app/?stage=assemblies). It includes bus stops, a crossing, a dropped kerb and two widths of vehicle access.
+
 
 ## Try Mill Lane R08
 

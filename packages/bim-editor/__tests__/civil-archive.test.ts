@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { strFromU8, unzipSync } from 'fflate'
 import { installFirstPartyAddOns } from '@permitzip/bim-first-party'
-import { civilExchange, corridorCommand, defaultRoadAsset, readCivilProject } from '@permitzip/bim-pack-civil/ui'
+import { civilAssemblies, readAssemblyLibrary, civilExchange, corridorCommand, defaultRoadAsset, readCivilProject } from '@permitzip/bim-pack-civil/ui'
 import { twoLevels } from '../../bim-kernel/__tests__/a13a-fixtures'
 import { toDesign, toDraft } from '../src/editor/civil/corridor-draft'
 import { civilArchive } from '../src/editor/civil/civil-archive'
@@ -34,4 +34,21 @@ test('exchange package inventory, timestamps and individual records refer to one
   expect(JSON.parse(read('alignments.json'))).toEqual(view.corridors.map(r => r.alignment))
   expect(JSON.parse(read('assets.json'))).toEqual(assets)
   for (const asset of assets) expect(JSON.parse(read('assets/' + asset.AssetId + '.json'))).toEqual(asset)
+})
+
+test('the exchange package includes placements and separately reusable custom definitions', () => {
+  const model = twoLevels('assembly-archive')
+  const base = civilAssemblies.find(a => a.id === 'vehicle-access')
+  if (!base) throw new Error('Missing assembly')
+  const definition = { ...base, id: 'local-access', name: 'Site driveway' }
+  const d = toDesign(toDraft())
+  model.ok(corridorCommand('road', 'L1', { ...d, kerb: { widthMm: 150, upstandMm: 125 },
+    assemblies: [{ id: 'Drive', stationMm: d.startStationMm + 8000, side: 'right', definition }],
+    assemblyLibrary: [definition] }))
+  const files = unzipSync(civilArchive(model.head))
+  const csv = files['assemblies/road-1.csv'], library = files['libraries/road-1.json']
+  if (!csv || !library) throw new Error('Missing civil library or quantities')
+  expect(strFromU8(csv).trim().split('\r\n')).toHaveLength(5)
+  expect(strFromU8(csv)).toContain('Site driveway')
+  expect(readAssemblyLibrary(strFromU8(library))).toEqual([definition])
 })

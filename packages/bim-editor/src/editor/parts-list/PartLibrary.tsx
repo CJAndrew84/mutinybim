@@ -2,7 +2,7 @@
 
 import { localShortcut } from '../escape-step'
 import { useMemo, useRef, useState, type ReactNode } from 'react'
-import { Box, Boxes, Check, CirclePlus, Layers, Library, Palette, PencilRuler, Search, X } from 'lucide-react'
+import { Blocks, Box, Boxes, Check, CirclePlus, Layers, Library, Palette, PencilRuler, Search, X } from 'lucide-react'
 import { partGroupName, serviceLabel, type PartTypeDefinition } from '@permitzip/bim-kernel'
 import { EditCatalogPart } from './EditCatalogPart'
 import type { AssetLibraryTab } from '../architecture/AssetLibraryPanel'
@@ -23,7 +23,13 @@ const sources = ['All', 'Products', 'Project', 'Starter', 'Firm'] as const
 const ALL = '__all__'
 const sourceOf = (entry: CatalogEntry) => entry.inModel ? 'Project' : entry.library === 'firm' ? 'Firm' : 'Starter'
 
-type LibrarySection = 'parts' | AssetLibraryTab
+/** The contributing workflow owns its component format and placement tools. */
+export interface ComponentLibraryPage {
+  readonly title: string
+  readonly render: (close: () => void) => ReactNode
+}
+
+export type LibrarySection = 'parts' | AssetLibraryTab | 'components'
 const sections = [
   ['parts', 'Parts', Boxes],
   ['materials', 'Materials', Palette],
@@ -34,6 +40,7 @@ const sections = [
 interface Props {
   section?: LibrarySection
   onSectionChange?: (tab: LibrarySection) => void
+  componentLibrary?: ComponentLibraryPage | null
   placementLabel?: string
   children?: ReactNode
   onOpenSketch?: (definition: PartTypeDefinition, action?: CatalogSketchAction) => void
@@ -51,7 +58,9 @@ interface Props {
   onPlace: (entry: CatalogEntry) => void
 }
 
-export default function PartLibrary({ section = 'parts', onSectionChange, placementLabel, children, onOpenSketch, onSaveCopy, entries, selectedId, title, canEdit, usePlan, firm, retry, onClose, onNew, onEdit, onPlace }: Props) {
+export default function PartLibrary({ section: requested = 'parts', onSectionChange, componentLibrary, placementLabel, children, onOpenSketch, onSaveCopy, entries, selectedId, title, canEdit, usePlan, firm, retry, onClose, onNew, onEdit, onPlace }: Props) {
+  const section = requested === 'components' && !componentLibrary ? 'parts' : requested
+  const tabs = componentLibrary ? [...sections, ['components', componentLibrary.title, Blocks] as const] : sections
   const [stage, setStage] = useState<HTMLDivElement | null>(null)
   const [focus, setFocus] = useState<boolean>()
   const [details, setDetails] = useState(false)
@@ -151,7 +160,7 @@ export default function PartLibrary({ section = 'parts', onSectionChange, placem
           <Library className="size-4" />Library
         </div>
         {onSectionChange && <nav aria-label="Library sections" className="flex h-11 gap-3 overflow-x-auto max-md:order-last max-md:w-full md:gap-5">
-          {sections.map(([id, name, Icon]) => (
+          {tabs.map(([id, name, Icon]) => (
             <Button key={id} type="button" variant="ghost" data-testid={'library-section-' + id} aria-pressed={section === id}
               className="h-full shrink-0 gap-1.5 rounded-none border-b-2 border-transparent px-0.5 text-xs font-medium text-muted-foreground hover:bg-transparent hover:text-foreground aria-pressed:border-(--mutiny-selection) aria-pressed:text-foreground md:text-sm"
               onClick={() => onSectionChange(id)}>
@@ -255,7 +264,7 @@ export default function PartLibrary({ section = 'parts', onSectionChange, placem
             <dt>Parameters</dt><dd>{selection.definition.typeParams.length + selection.definition.instanceParams.length}</dd>
           </dl>
         </aside>}
-      </div> : <div className="min-h-0 flex-1">{children}</div>}
+      </div> : section === 'components' ? componentLibrary?.render(onClose) : <div className="min-h-0 flex-1">{children}</div>}
     </section>
   )
 }

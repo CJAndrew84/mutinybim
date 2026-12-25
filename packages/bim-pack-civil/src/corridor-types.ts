@@ -1,3 +1,4 @@
+import { assemblyDefinitionsSchema, assemblyPlacementsSchema, type AssemblyDefinition, type AssemblyPlacement } from "./assembly-types";
 import { roadAssetSchema, type RoadAsset } from "./road-assets-rules";
 import { z } from "zod";
 
@@ -32,6 +33,8 @@ export interface CorridorDesign {
     /** Kerb return radius is independent of centreline radius. Taper = 100 × |change in half width| / run. */
     readonly minReturnRadiusMm?: number; readonly maxLeftTaperPct?: number; readonly maxRightTaperPct?: number;
   };
+  readonly assemblyLibrary?: readonly AssemblyDefinition[];
+  readonly assemblies?: readonly AssemblyPlacement[];
   readonly assets?: readonly RoadAsset[];
   readonly depthMm: number;
 }
@@ -68,6 +71,8 @@ export const corridorDesignSchema: z.ZodType<CorridorDesign> = z.strictObject({
     leftRadiusMm: z.number().min(100).max(1e6), rightRadiusMm: z.number().min(100).max(1e6) }).optional(),
   tie: z.strictObject({ setbackMm: halfWidth, grade: z.number(), backGrade: z.number().optional(), aheadGrade: z.number().optional(), levelMm: coordinate }).optional(),
   openings: z.array(z.strictObject({ side: z.enum(["left", "right"]), fromMm: coordinate, toMm: coordinate, stationMm: coordinate.optional() })).max(500).optional(),
+  assemblyLibrary: assemblyDefinitionsSchema.optional(),
+  assemblies: assemblyPlacementsSchema.optional(),
   assets: z.array(roadAssetSchema).max(256).optional(),
   depthMm: z.number().min(1).max(1e5),
 });

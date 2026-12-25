@@ -29,7 +29,7 @@ export function Exchange({ s }: {s: CivilSession}) {
     try {
       if (input.size > 8 * 1024 * 1024) throw new Error('Choose a LandXML file under 8 MiB.')
 
-      const defaults = { ...s.design, assets: undefined, widths: undefined, sectionDirectionDeg: undefined }
+      const defaults = { ...s.design, assets: undefined, assemblies: undefined, widths: undefined, sectionDirectionDeg: undefined }
       const next = corridorFromLandXml(await input.text(), defaults)
       s.choose(undefined, next)
       s.notify('New alignment from LandXML. Review the template before applying.')

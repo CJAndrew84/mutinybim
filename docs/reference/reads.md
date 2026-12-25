@@ -10,6 +10,8 @@ What the add-ons let a script read with `ctx.read("<id>", input)`. A read never 
 | `bim_propose_links_from_text` | Circuits proposed from typed circuit numbers |
 | `bim_read_panel` | A panel's slots |
 | `civil.alignment_records` | Read alignment transfer JSON |
+| `civil.assembly_library` | Browse civil components and assemblies |
+| `civil.assembly_schedule` | Measure corridor components |
 | `civil.corridor` | Corridor cross-sections, pavement quantities and cut and fill to formation |
 | `civil.corridor_from_landxml` | Read a LandXML alignment and profile into a corridor design |
 | `civil.corridor_landxml` | Export civil alignment, profile and finished surface to metric LandXML |

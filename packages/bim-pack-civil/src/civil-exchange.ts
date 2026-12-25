@@ -2,6 +2,7 @@
 import { readModelSnapshot, siteOf, type ModelState } from "@permitzip/bim-kernel";
 import { listCorridors, type CorridorSummary } from "./corridor-model";
 import { alignmentRecord, civilKey } from "./alignment-exchange";
+import { assemblyRecords } from "./assembly-exchange";
 import { gridFrame } from "./landxml-frame";
 import { offsetAlignments } from "./offset-alignments";
 import { readGradingSurfaces } from "./surfaces";
@@ -92,6 +93,7 @@ export function civilExchange(model: ModelState) {
       sections: g.sections.map(r => ({ stationM: r.stationMm * m, gradePct: r.gradePct,
         points: r.points.map(p => ({ ...f.toGrid(p), offsetM: p.offsetMm * m })) })),
       faces: g.faces, quantities: { lengthM: g.lengthMm / 1000, planAreaM2: g.planAreaM2, surfaceAreaM2: g.surfaceAreaM2, volumeM3: g.volumeM3 },
+      ...(d.assemblies?.length ? { assemblies: assemblyRecords(d, g, id, model.modelId, f) } : {}),
       assets: assets(road, g, model.modelId, f),
     };
   });
