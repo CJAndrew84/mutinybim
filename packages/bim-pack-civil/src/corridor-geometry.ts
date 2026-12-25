@@ -139,6 +139,34 @@ function verticalProfile(design: CorridorDesign, length: number, events: number[
   };
 }
 
+function widthProfile(design: CorridorDesign, length: number, events: number[], left: number, right: number) {
+  const { widths, startStationMm } = design;
+  if (!widths) return { at: () => ({ left, right }), controls: [] };
+  if (!widths.length || widths.length > 500) throw new Error("Supply between 1 and 500 width controls.");
+  if (left <= 0 || right <= 0) throw new Error("Width controls need template offsets on both sides of the centreline.");
+  let previous = -Infinity;
+  const controls = widths.map(({ stationMm, leftMm, rightMm }) => {
+    const s = stationMm - startStationMm;
+    if (!(s >= 0 && s <= length + 1)) throw new Error("Width stations must lie on the alignment.");
+    const distance = Math.min(s, length);
+    if (!(distance > previous + EPS_MM)) throw new Error("Width stations must increase strictly.");
+    if (!(leftMm > 0 && rightMm > 0)) throw new Error("Widths must be positive on both sides.");
+    events.push(distance);
+    previous = distance;
+    return { distance, left: leftMm, right: rightMm };
+  });
+  function at(s: number) {
+    const i = controls.findIndex(p => p.distance >= s);
+    if (i < 0) return item(controls, controls.length - 1);
+    const b = item(controls, i);
+    if (i === 0 || s === b.distance) return b;
+    const a = item(controls, i - 1);
+    const t = (s - a.distance) / (b.distance - a.distance);
+    return { left: a.left + (b.left - a.left) * t, right: a.right + (b.right - a.right) * t };
+  }
+  return { at, controls };
+}
+
 function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length: number): CorridorSection[] {
   const { template, intervalMm } = design;
   if (!(intervalMm > 0) || !Number.isFinite(intervalMm)) throw new Error("Section interval must be positive.");
@@ -153,16 +181,28 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
   const joins = new Map<number, Join>();
   const events = [0, length];
   const elevation = verticalProfile(design, length, events);
+  const widths = widthProfile(design, length, events, left, right);
+  const fixed = design.sectionDirectionDeg === undefined ? undefined : (design.sectionDirectionDeg - 90) * DEG;
   for (const [i, part] of pieces.entries()) {
     const { start, piece } = part;
     const previous = pieces[i - 1];
-    if (previous) joins.set(start, joint(previous, part, left, right));
+    const width = widths.at(start);
+    if (fixed !== undefined) {
+      // Both ends and the entire angular sweep must stay on the left side of the tangent.
+      const turn = position(part, start).directionDeg * DEG - fixed;
+      const from = Math.atan2(Math.sin(turn), Math.cos(turn));
+      const to = from + (piece.kind === "arc" ? piece.sweep : 0);
+      if (!(Math.max(Math.abs(from), Math.abs(to)) < Math.PI / 2 - 1e-10)) {
+        throw new Error("Fixed section direction must point left of the alignment along its entire length.");
+      }
+    } else if (previous) joins.set(start, joint(previous, part, width.left, width.right));
     events.push(start);
     if (piece.kind === "arc") {
-      const inside = piece.sweep > 0 ? left : right;
-      if (piece.radiusMm <= inside) throw new Error("Inside offset reaches the arc centre. Increase the radius or narrow the template.");
+      const spans = [width, widths.at(part.end), ...widths.controls.filter(c => c.distance > start && c.distance < part.end)];
+      const inside = Math.max(...spans.map(w => piece.sweep > 0 ? w.left : w.right));
+      if (fixed === undefined && piece.radiusMm <= inside) throw new Error("Inside offset reaches the arc centre. Increase the radius or narrow the template.");
       // Limit the outer chord error to 10 mm and the angular step to 5 degrees.
-      const outer = piece.radiusMm + (piece.sweep > 0 ? right : left);
+      const outer = piece.radiusMm + Math.max(...spans.map(w => piece.sweep > 0 ? w.right : w.left));
       const maxAngle = Math.min(5 * DEG, Math.sqrt(8 * 10 / outer));
       const parts = Math.ceil(Math.abs(piece.sweep) / maxAngle);
       if (parts > MAX_SECTIONS || events.length + parts > 7 * MAX_SECTIONS) limit();
@@ -194,13 +234,23 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
     const { point, directionDeg } = position(item(pieces, i), s);
     const join = joins.get(s);
     const angle = join?.angle ?? directionDeg * DEG;
+    const section = fixed ?? angle;
+    const width = widths.at(s);
     const scale = join?.multiplier ?? 1;
     const { z, gradePct } = elevation(s);
-    const points = template.map(({ offsetMm, deltaMm }) => ({
-      x: point.x - Math.sin(angle) * offsetMm * scale,
-      y: point.y + Math.cos(angle) * offsetMm * scale,
-      z: z + deltaMm,
-    }));
+    const points = template.map(({ offsetMm, deltaMm }) => {
+      const original = offsetMm > 0 ? left : right;
+      const target = offsetMm > 0 ? width.left : width.right;
+      const factor = offsetMm === 0 ? 1 : target / original;
+      // Preserve control widths exactly at the edges.
+      const offset = (Math.abs(offsetMm) === original ? Math.sign(offsetMm) * target : offsetMm * factor) * scale;
+      return {
+        x: point.x - Math.sin(section) * offset,
+        y: point.y + Math.cos(section) * offset,
+        z: z + deltaMm * factor,
+        offsetMm: offset,
+      };
+    });
     return { stationMm: design.startStationMm + s, directionDeg: Math.atan2(Math.sin(angle), Math.cos(angle)) / DEG, gradePct, points };
   });
 }

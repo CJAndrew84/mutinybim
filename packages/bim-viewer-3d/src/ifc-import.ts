@@ -17,7 +17,7 @@ import * as WEBIFC from "web-ifc";
 
 /** The parts of Fragments' IfcImporter this module touches (structural, so callers pass the real importer). */
 export interface ConfigurableIfcImporter {
-  readonly classes: { readonly abstract: { add(value: number): unknown } };
+  readonly classes: { readonly abstract: { add(value: number): unknown }; readonly elements?: { add(value: number): unknown } };
   readonly relations: Map<number, { forRelating: string; forRelated: string }>;
 }
 
@@ -72,7 +72,14 @@ export const EXTRA_IFC_RELATIONS: ReadonlyArray<readonly [number, { forRelating:
   [WEBIFC.IFCRELFILLSELEMENT, { forRelating: "HasFillings", forRelated: "FillsVoids" }],
 ];
 
+// IFC 4.3 infrastructure objects omitted by the default Fragments element list.
+// Retain them as renderable products with their own GlobalIds.
+export const CIVIL_IFC_ELEMENTS = [
+  WEBIFC.IFCKERB, WEBIFC.IFCSIGNAL, WEBIFC.IFCIMPACTPROTECTIONDEVICE, WEBIFC.IFCVEHICLE,
+] as const;
+
 export function configureIfcImporter<T extends ConfigurableIfcImporter>(importer: T): T {
+  for (const cls of CIVIL_IFC_ELEMENTS) importer.classes.elements?.add(cls);
   for (const cls of EXTRA_IFC_CLASSES) importer.classes.abstract.add(cls);
   for (const [rel, names] of EXTRA_IFC_RELATIONS) {
     if (!importer.relations.has(rel)) importer.relations.set(rel, { ...names });

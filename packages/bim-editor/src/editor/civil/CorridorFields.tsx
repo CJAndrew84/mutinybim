@@ -7,11 +7,13 @@ import { item, templates, type Draft, type Rows } from './corridor-draft'
 const columns = {
   alignment: ['Easting', 'Northing', 'Bulge'],
   profile: ['Chainage', 'Level', 'Curve length'],
+  widths: ['Chainage', 'Left width', 'Right width'],
   template: ['Offset (+ left)', 'Height from axis'],
 }
 const hints = {
   alignment: 'Enter project coordinates in metres. Use 0 for a line or tan(sweep ÷ 4) for the outgoing arc. Positive turns anticlockwise.',
   profile: 'Enter intersection levels above project zero. End chainages follow the alignment. A non-zero length inserts a symmetric vertical curve.',
+  widths: 'Set each half width in metres. Widths vary linearly between controls and hold beyond them. Template falls are preserved.',
   template: 'Enter points from right to left looking ahead. Include the axis at (0, 0). A negative height falls away from the axis.',
 }
 type Tab = keyof typeof columns
@@ -21,7 +23,7 @@ function insert(rows: Rows, index: number, tab: Tab): Rows {
   const current = item(rows, index)
   const next = rows[index + 1]
   const values = current.map((value, j) => {
-    if (j === 2) return '0'
+    if (j === 2 && tab !== 'widths') return '0'
     const a = Number(value)
     const b = next ? (a + Number(next[j])) / 2 : a + (j === 0 ? (tab === 'alignment' ? 10 : 1) : 0)
     return Number.isFinite(b) ? String(Number(b.toFixed(6))) : ''
@@ -47,7 +49,7 @@ function Grid({ tab, rows, onChange }: { tab: Tab, rows: Rows, onChange: (rows: 
           })}
           <Button variant="outline" size="icon-sm" disabled={(last && tab === 'profile') || rows.length >= (tab === 'template' ? 64 : 500)}
             onClick={() => onChange(insert(rows, i, tab))} aria-label={`Insert point after ${i + 1}`} title="Insert point after this row"><Plus /></Button>
-          <Button variant="ghost" size="icon-sm" disabled={end || rows.length <= (tab === 'template' ? 3 : 2)}
+          <Button variant="ghost" size="icon-sm" disabled={end || rows.length <= (tab === 'template' ? 3 : tab === 'widths' ? 0 : 2)}
             onClick={() => onChange(rows.filter((_, ri) => ri !== i))} aria-label={`Remove point ${i + 1}`} title="Remove point"><Trash2 /></Button>
         </div>
       })}
@@ -77,10 +79,11 @@ export function CorridorFields({ draft, change, onDraw, pickBlocked, endStation 
         </Field>)}
       </div>
       <ToggleGroup className="flex" type="single" value={tab} aria-label="Corridor definition"
-        onValueChange={v => { if (v === 'alignment' || v === 'profile' || v === 'template') setTab(v) }}>
+        onValueChange={v => { if (v === 'alignment' || v === 'profile' || v === 'template' || v === 'widths') setTab(v) }}>
         <ToggleGroupItem className="flex-1 text-sm" value="alignment">Alignment</ToggleGroupItem>
         <ToggleGroupItem className="flex-1 text-sm" value="profile">Profile</ToggleGroupItem>
         <ToggleGroupItem className="flex-1 text-sm" value="template">Template</ToggleGroupItem>
+        <ToggleGroupItem className="flex-1 text-sm" value="widths">Widths</ToggleGroupItem>
       </ToggleGroup>
       {tab === 'template' && <NativeSelect aria-label="Apply section template" value="" onChange={e => {
         const template = templates[e.target.value]
@@ -89,6 +92,20 @@ export function CorridorFields({ draft, change, onDraw, pickBlocked, endStation 
         <option value="" disabled>Apply a typical section…</option>
         {Object.keys(templates).map(name => <option key={name}>{name}</option>)}
       </NativeSelect>}
+      {tab === 'widths' && <>
+        <Field>
+          <Label htmlFor="section-angle">Direction towards left (° anticlockwise from east)</Label>
+          <Input id="section-angle" inputMode="decimal" placeholder="Normal to alignment" value={draft.sectionDirection}
+            onChange={e => change({ sectionDirection: e.target.value })} />
+        </Field>
+        {draft.widths.length === 0 ? <Button variant="outline" onClick={() => {
+          const left = draft.template.at(-1)?.[0] ?? ''
+          const right = String(Math.abs(Number(draft.template[0]?.[0])))
+          change({ widths: [[draft.start, left, right], [endStation, left, right]] })
+        }}>Add width controls</Button>
+          : <Button variant="outline" onClick={() => change({ widths: [] })}>Use template widths</Button>}
+      </>}
+      {tab === 'template' && draft.widths.length > 0 && <FieldHint>Width controls override the outer offsets. Edit them under Widths.</FieldHint>}
       <Grid tab={tab} rows={tab === 'profile' ? profile : draft[tab]} onChange={rows => change({ [tab]: rows })} />
       <FieldHint>{hints[tab]}</FieldHint>
       {tab === 'alignment' && <Button onClick={onDraw} variant="outline" disabled={!!pickBlocked} title={pickBlocked ?? 'Replace alignment by picking points in plan'}>

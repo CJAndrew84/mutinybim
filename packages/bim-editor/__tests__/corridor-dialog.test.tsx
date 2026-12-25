@@ -91,3 +91,27 @@ it('shows the higher left edge of a single-fall path on the left looking ahead',
   expect(Number(left.getAttribute('x'))).toBeLessThan(Number(right.getAttribute('x')))
   expect(Number(left.getAttribute('y'))).toBeLessThan(Number(right.getAttribute('y')))
 })
+
+it('keeps a variable width and section direction through reopening and exports actual offsets', () => {
+  const { log, services } = harness()
+  const design = {
+    ...toDesign(toDraft()), sectionDirectionDeg: 90,
+    widths: [{ stationMm: 0, leftMm: 3400, rightMm: 3400 }, { stationMm: 60000, leftMm: 3000, rightMm: 3100 }],
+  }
+  const restored = toDesign(toDraft(design))
+  expect(restored).toEqual(design)
+  const csv = sectionCsv(restored, previewCorridor(restored, log.head))
+  expect(csv).toContain('60.000000,-3.100000,')
+  expect(csv).toContain('60.000000,3.000000,')
+  render(<CorridorDialog services={services} model={log.head} onClose={jest.fn()} />)
+  fireEvent.click(screen.getByText('Widths'))
+  fireEvent.click(screen.getByText('Add width controls'))
+  fireEvent.change(screen.getByLabelText('Left width 2'), { target: { value: '3' } })
+  fireEvent.change(screen.getByLabelText('Right width 2'), { target: { value: '3' } })
+  fireEvent.change(screen.getByLabelText(/Direction towards left/), { target: { value: '90' } })
+  expect(screen.getByText('399.00 m²')).toBeInTheDocument()
+  fireEvent.click(screen.getByText('Create corridor'))
+  expect(listCorridors(log.head)[0]?.design).toMatchObject({
+    sectionDirectionDeg: 90, widths: [{ leftMm: 3650 }, { leftMm: 3000 }],
+  })
+})

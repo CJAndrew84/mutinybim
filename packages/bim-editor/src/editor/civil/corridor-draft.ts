@@ -11,6 +11,8 @@ export interface Draft {
   readonly alignment: Rows
   readonly profile: Rows
   readonly template: Rows
+  readonly widths: Rows
+  readonly sectionDirection: string
 }
 
 export function item<T>(items: readonly T[], index: number): T {
@@ -32,12 +34,14 @@ export function toDraft(design?: CorridorDesign): Draft {
     name: 'Access road', start: '0', interval: '5', depth: '0.35',
     alignment: [['0', '-8', '0'], ['60', '-8', '0']],
     profile: [['0', '-0.25', '0'], ['60', '0.35', '0']],
-    template: crown,
+    template: crown, widths: [], sectionDirection: '',
   }
   return {
     name: design.name, start: metres(design.startStationMm), interval: metres(design.intervalMm), depth: metres(design.depthMm),
     alignment: design.alignment.map(p => [metres(p.xMm), metres(p.yMm), String(p.bulge ?? 0)]),
     profile: design.profile.map(p => [metres(p.stationMm), metres(p.elevationMm), metres(p.curveLengthMm ?? 0)]),
+    widths: (design.widths ?? []).map(p => [metres(p.stationMm), metres(p.leftMm), metres(p.rightMm)]),
+    sectionDirection: design.sectionDirectionDeg === undefined ? '' : String(design.sectionDirectionDeg),
     template: design.template.map(p => [metres(p.offsetMm), metres(p.deltaMm)]),
   }
 }
@@ -60,6 +64,11 @@ export function toDesign(draft: Draft): CorridorDesign {
     name: draft.name.trim(), startStationMm, alignment,
     intervalMm: number(draft.interval, 'section interval') * 1000,
     depthMm: number(draft.depth, 'depth') * 1000,
+    ...(draft.sectionDirection.trim() ? { sectionDirectionDeg: number(draft.sectionDirection, 'section direction') } : {}),
+    ...(draft.widths.length ? { widths: draft.widths.map(([station, left, right], i) => ({
+      stationMm: number(station, `width chainage ${i + 1}`) * 1000,
+      leftMm: number(left, `left width ${i + 1}`) * 1000, rightMm: number(right, `right width ${i + 1}`) * 1000,
+    })) } : {}),
     template: draft.template.map(([offset, delta], i) => ({
       offsetMm: number(offset, `offset at vertex ${i + 1}`) * 1000,
       deltaMm: number(delta, `height at vertex ${i + 1}`) * 1000,
@@ -76,7 +85,7 @@ export function sectionCsv(design: CorridorDesign, report: CorridorReport): stri
   const rows = ['chainage_m,offset_left_m,easting_m,northing_m,design_level_m,formation_level_m,ground_level_m,grade_pct']
   report.sections.forEach((s, i) => s.points.forEach((p, j) => {
     const ground = report.groundMm?.[i]?.[j]
-    rows.push([s.stationMm, item(design.template, j).offsetMm, p.x, p.y, p.z, p.z - design.depthMm]
+    rows.push([s.stationMm, p.offsetMm ?? item(design.template, j).offsetMm, p.x, p.y, p.z, p.z - design.depthMm]
       .map(v => (v / 1000).toFixed(6)).concat(ground == null ? '' : (ground / 1000).toFixed(6), s.gradePct.toFixed(5)).join(','))
   }))
   return rows.join('\r\n') + '\r\n'

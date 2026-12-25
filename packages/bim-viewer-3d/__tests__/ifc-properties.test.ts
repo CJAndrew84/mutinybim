@@ -243,3 +243,10 @@ describe("the program that wrote a linked file survives conversion", () => {
     expect(await authoringTool(withSource(NO_HEADER, null), true)).toBeNull();
   }, 60_000);
 });
+
+it('keeps kerbs, signals, impact protection and vehicles in the linked 3D model', () => {
+  const importer = configureIfcImporter(new IfcImporter());
+  for (const type of [2696325953, 991950508, 2568555532, 840318589]) {
+    expect(importer.classes.elements.has(type)).toBe(true);
+  }
+});

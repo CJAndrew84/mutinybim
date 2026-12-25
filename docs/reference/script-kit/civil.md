@@ -52,7 +52,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 
 ## civil.saveCorridor
 
-Create or edit a 3D road corridor from a horizontal alignment, vertical profile and cross section template. Use millimetres relative to project zero. Set bulge on the outgoing arc vertex, positive anticlockwise. Profile stations span the full alignment from startStationMm. Increasing offsets go right to left through (0,0). Omit expectedVersion to create or pass the saved version to update. Returns the element id.
+Create or edit a 3D road corridor from a horizontal alignment, vertical profile and cross section template. Use millimetres relative to project zero. Set bulge on the outgoing arc vertex, positive anticlockwise. Profile stations span the full alignment from startStationMm. Increasing offsets go right to left through (0,0). Optional widths interpolate left and right half widths by station and preserve crossfall. Set sectionDirectionDeg for a fixed direction toward the left from positive X, measured anticlockwise in degrees. Omit expectedVersion to create or pass the saved version to update. Returns the element id.
 
 ```ts
 saveCorridor(ctx: ScriptContext, spec: CivilCorridorSpec): string
@@ -60,7 +60,7 @@ saveCorridor(ctx: ScriptContext, spec: CivilCorridorSpec): string
 
 Topics: civil, civil infrastructure, roads, road design, road corridor, highway, carriageway, horizontal alignment, vertical alignment, vertical profile, vertical curve, cross section template, chainage, stationing, crossfall, pavement
 
-Search phrases: create a road, design a highway, highway corridor, create a road corridor, edit a road corridor, road alignment and profile
+Search phrases: create a road, design a highway, highway corridor, create a road corridor, edit a road corridor, road alignment and profile, road widening, carriageway taper, variable road width
 
 <details><summary>Example script</summary>
 

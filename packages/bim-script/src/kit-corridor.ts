@@ -14,6 +14,10 @@ export interface CivilCorridorDesign {
   readonly intervalMm: number;
   /** Increasing offsets from right to left, including the origin (0,0). Heights are relative to the profile. */
   readonly template: readonly { readonly offsetMm: number; readonly deltaMm: number }[];
+  /** Optional station controls for left and right half widths in mm. Scale the template, preserving crossfall. */
+  readonly widths?: readonly { readonly stationMm: number; readonly leftMm: number; readonly rightMm: number }[];
+  /** Fixed section direction towards the left, degrees anticlockwise from east. Omit for normal sections. */
+  readonly sectionDirectionDeg?: number;
   readonly depthMm: number;
 }
 
@@ -41,8 +45,8 @@ export interface CivilCorridorReport extends CivilCorridorRecord {
     readonly stationMm: number;
     readonly directionDeg: number;
     readonly gradePct: number;
-    /** World coordinates in mm, ordered as in the template. */
-    readonly points: readonly { readonly x: number; readonly y: number; readonly z: number }[];
+    /** World coordinates in mm, ordered as in the template. Offset includes any width variation. */
+    readonly points: readonly { readonly x: number; readonly y: number; readonly z: number; readonly offsetMm: number }[];
   }[];
   /** Zero-based indices into the flattened section points. */
   readonly faces: readonly { readonly a: number; readonly b: number; readonly c: number }[];

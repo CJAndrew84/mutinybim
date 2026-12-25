@@ -30,7 +30,7 @@ function Plan({ report, index, axis }: PlotProps) {
 
 function Profile({ report, index, axis, design, cross }: PlotProps & { design: CorridorDesign, cross?: boolean }) {
   const xy = cross
-    ? item(report.sections, index).points.map((p, i) => ({ x: -item(design.template, i).offsetMm, z: p.z, ground: report.groundMm?.[index]?.[i] }))
+    ? item(report.sections, index).points.map((p, i) => ({ x: -p.offsetMm, z: p.z, ground: report.groundMm?.[index]?.[i] }))
     : report.sections.map((s, i) => ({ x: s.stationMm, z: item(s.points, axis).z, ground: report.groundMm?.[i]?.[axis] }))
   const levels = xy.flatMap(p => [p.z, p.z - design.depthMm, p.ground ?? p.z])
   const lo = Math.min(...levels)
@@ -81,6 +81,7 @@ export function CorridorReview({ report, design }: { report: CorridorReport, des
     </div>
     <div className="flex flex-wrap items-center justify-between gap-1">
       <span className="font-medium">Ch. {m(section.stationMm)} m</span>
+      {design.widths && <span>Width {m((section.points.at(-1)?.offsetMm ?? 0) - (section.points[0]?.offsetMm ?? 0))} m</span>}
       <Badge variant="secondary">{index + 1} of {last + 1}</Badge>
       <span>{m(item(section.points, axis).z)} m · {section.gradePct.toFixed(2)}%</span>
     </div>
@@ -89,7 +90,7 @@ export function CorridorReview({ report, design }: { report: CorridorReport, des
       <Slider aria-label="Section" min={0} max={last} value={[index]} onValueChange={v => setPicked(v[0] ?? 0)} />
       <Button size="icon-sm" variant="outline" aria-label="Next section" disabled={index === last} onClick={() => setPicked(index + 1)}><ChevronRight /></Button>
     </div>
-    <FieldHint>Cross section looking ahead · heights exaggerated in both plots</FieldHint>
+    <FieldHint>{design.sectionDirectionDeg === undefined ? 'Cross section looking ahead' : `Fixed section · ${design.sectionDirectionDeg}° towards left`} · heights exaggerated</FieldHint>
     <Profile {...plot} design={design} cross />
     {ew && <>
       <FieldHint>Dashed ground · axis {ground == null ? 'outside surface' : m(ground) + ' m'} · cut and fill to formation</FieldHint>

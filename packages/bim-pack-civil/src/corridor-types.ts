@@ -10,11 +10,16 @@ export interface CorridorDesign {
   readonly profile: readonly { readonly stationMm: number; readonly elevationMm: number; readonly curveLengthMm?: number }[];
   readonly intervalMm: number;
   readonly template: readonly { readonly offsetMm: number; readonly deltaMm: number }[];
+  /** Each side scales in offset and height. Interpolate by chainage and hold outside the control range. */
+  readonly widths?: readonly { readonly stationMm: number; readonly leftMm: number; readonly rightMm: number }[];
+  /** Optional fixed section ray toward the left, anticlockwise from world +X in degrees. */
+  readonly sectionDirectionDeg?: number;
   /** Constant vertical thickness from finished surface to formation. */
   readonly depthMm: number;
 }
 
 const coordinate = z.number().min(-1e10).max(1e10);
+const halfWidth = z.number().min(1).max(1e6);
 export const corridorDesignSchema: z.ZodType<CorridorDesign> = z.strictObject({
   name: z.string().trim().min(1).max(120).regex(/^[^\u0000-\u001f]+$/u, "Use a single-line corridor name."),
   startStationMm: coordinate,
@@ -26,6 +31,8 @@ export const corridorDesignSchema: z.ZodType<CorridorDesign> = z.strictObject({
   template: z.array(z.strictObject({
     offsetMm: z.number().min(-1e6).max(1e6), deltaMm: z.number().min(-1e6).max(1e6),
   })).min(3).max(64),
+  widths: z.array(z.strictObject({ stationMm: coordinate, leftMm: halfWidth, rightMm: halfWidth })).min(1).max(500).optional(),
+  sectionDirectionDeg: z.number().min(-360).max(360).optional(),
   depthMm: z.number().min(1).max(1e5),
 });
 
@@ -33,7 +40,8 @@ export interface CorridorSection {
   readonly stationMm: number;
   readonly directionDeg: number;
   readonly gradePct: number;
-  readonly points: readonly { readonly x: number; readonly y: number; readonly z: number }[];
+  /** Signed offset along the actual section, including taper and any mitre extension. */
+  readonly points: readonly { readonly x: number; readonly y: number; readonly z: number; readonly offsetMm: number }[];
 }
 
 export interface CorridorGeometry {
