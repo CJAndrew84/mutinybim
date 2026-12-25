@@ -125,6 +125,7 @@ describe("civil pack contract", () => {
       "civil.export_landxml",
       "civil.site_compliance",
       "civil.esc_summary",
+      "civil.design_alignment",
       "civil.corridor_from_landxml",
       "civil.corridors",
       "civil.corridor",

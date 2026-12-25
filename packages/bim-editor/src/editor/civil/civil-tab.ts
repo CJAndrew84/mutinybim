@@ -1,5 +1,6 @@
 import {
   Accessibility,
+  PanelsTopLeft,
   CircleDot,
   Construction,
   Droplets,
@@ -26,6 +27,7 @@ export interface CivilAction {
 
 /** What the Civil ribbon tab reads from its workflow host. */
 export interface CivilRibbon {
+  readonly workspace: CivilAction
   readonly corridor: CivilAction
   readonly routePipe: CivilAction
   readonly placePart: (typeId: string, label: string) => CivilAction
@@ -59,6 +61,7 @@ export function civilTab(c: CivilRibbon, select: RibbonGroup): RibbonTab {
     id: 'civil.infrastructure',
     label: 'Infrastructure',
     commands: [
+      cmd('workspace', 'Civil workspace', PanelsTopLeft, 'Open the civil infrastructure workspace to design horizontal and vertical alignments and review sections and quantities', c.workspace, ['alignment designer', 'highway', 'profile', 'terrain', 'chainage']),
       cmd('corridor', 'Corridor', Construction, 'Design a corridor, inspect its profile and cross sections, and measure cut and fill', c.corridor, ['road', 'alignment', 'chainage', 'highway', 'profile', 'section', 'earthworks', 'LandXML']),
     ],
   }
@@ -114,6 +117,7 @@ const NOTHING = (): void => undefined
 export function waitingRibbon(reason: string): CivilRibbon {
   const off: CivilAction = { run: NOTHING, blocked: reason }
   return {
+    workspace: off,
     corridor: off,
     routePipe: off,
     placePart: () => off,

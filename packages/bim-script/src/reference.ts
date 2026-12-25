@@ -8262,6 +8262,48 @@ export interface CivilCorridorDesign {
   readonly depthMm: number;
 }
 
+export interface CivilAlignmentOptions {
+  readonly startStationMm?: number;
+  /** Zero-based vertices and outgoing segments. Clockwise grid bearings from north. */
+  readonly horizontal?: readonly (
+    | { kind: "move"; index: number; xMm: number; yMm: number }
+    | { kind: "remove" | "line"; index: number }
+    | { kind: "split"; index: number; distanceMm: number }
+    | { kind: "fillet"; index: number; radiusMm: number }
+    | { kind: "arc"; index: number; radiusMm: number; turn: "left" | "right"; major?: boolean }
+    | { kind: "set"; index: number; bearingDeg: number; lengthMm: number }
+    | { kind: "append"; bearingDeg: number; lengthMm: number }
+    | { kind: "extendArc"; radiusMm: number; lengthMm: number; turn: "left" | "right" }
+  )[];
+  /** Apply after horizontal edits. Grades in percent, K in metres per percent. */
+  readonly vertical?: readonly (
+    | { kind: "insert"; stationMm: number; elevationMm?: number }
+    | { kind: "remove"; index: number }
+    | { kind: "edit"; index: number; patch: {
+        stationMm?: number; elevationMm?: number; inGradePct?: number; outGradePct?: number; curveLengthMm?: number; k?: number;
+      } }
+  )[];
+  /** Optional exact section at this absolute chainage, independent of the sampling interval. */
+  readonly stationMm?: number;
+}
+
+export interface CivilAlignmentResult {
+  readonly design: CivilCorridorDesign;
+  readonly lengthMm: number;
+  readonly horizontal: readonly {
+    readonly index: number; readonly startStationMm: number; readonly endStationMm: number; readonly lengthMm: number;
+    readonly startBearingDeg: number; readonly endBearingDeg: number; readonly deflectionDeg: number;
+    readonly sweepDeg: number; readonly radiusMm: number;
+  }[];
+  readonly vertical: readonly {
+    readonly stationMm: number; readonly elevationMm: number; readonly kind: "start" | "end" | "crest" | "sag" | "break" | "tangent";
+    readonly inGradePct: number | null; readonly outGradePct: number | null; readonly lengthMm: number; readonly k: number | null;
+    readonly beginMm: number; readonly endMm: number; readonly beginLevelMm: number; readonly endLevelMm: number;
+    readonly turningStationMm: number | null; readonly turningLevelMm: number | null;
+  }[];
+  readonly section?: CivilCorridorReport["sections"][number];
+}
+
 export interface CivilCorridorSpec {
   readonly id: string;
   readonly level: string;

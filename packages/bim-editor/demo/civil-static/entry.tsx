@@ -2,14 +2,17 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Toaster, toast } from 'sonner'
-import { Download, FileUp, HardDrive } from 'lucide-react'
-import { Button, Input, NativeSelect, MutinyThemeProvider, useMutinyPortalContainer } from '@permitzip/bim-ui'
+import { Download, FileUp, PanelsTopLeft } from 'lucide-react'
+import { Button, Input, NativeSelect, MutinyIcon, ThemeToggle, MutinyThemeProvider, useMutinyPortalContainer } from '@permitzip/bim-ui'
 import { EditorHostProvider } from '@permitzip/bim-editor/host'
 import { createLocalEditorHost } from '@permitzip/bim-editor/host/local'
 import { PortalContainerProvider } from '@permitzip/bim-editor/ui/overlay-boundary'
 import { TooltipProvider } from '@permitzip/bim-editor/ui/tooltip'
 import { BuildingModelSurface } from '@permitzip/bim-editor/editor/BuildingModelSurface'
 import { readLastOpenItem, writeLastOpenItem } from '../../src/editor/views-sheets/last-open-view'
+import { CivilDockContext, type CivilLayer } from '../../src/editor/civil/civil-dock'
+import { planLinks } from './plan-links'
+import { NewProject } from './NewProject'
 import { CorridorShortcut } from './shortcut'
 import { editorIfcExport } from '../browser-exports'
 import { mutinyToShadcnVars } from '../theme'
@@ -25,12 +28,16 @@ function Overlays({ children }: { children: ReactNode }) {
   return <PortalContainerProvider container={root}>{children}</PortalContainerProvider>
 }
 
-function Editor({ session, linked }: { session: Session, linked: Awaited<ReturnType<typeof staticLinks>> }) {
+function Editor({ session, linked, layers }: { session: Session, layers: readonly CivilLayer[], linked: Awaited<ReturnType<typeof staticLinks>> }) {
   const { model, slot, host } = session
   const userId = 'local-' + slot
   const file = useRef<HTMLInputElement>(null)
   const [branch, setBranch] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [enabled, setEnabled] = useState(() => new URLSearchParams(location.search).get('view') !== '3d')
+  const [dirty, setDirty] = useState(false)
+  const [mount, setMount] = useState<HTMLDivElement | null>(null)
+  const dock = useMemo(() => ({ enabled, setEnabled, mount, layers, setDirty }), [enabled, mount, layers])
   const editor = useMemo(() => createLocalEditorHost({
     authorityUrl, linked, userId, displayName: 'You', ifcExport: editorIfcExport('Local user'),
   }), [userId, linked])
@@ -41,7 +48,7 @@ function Editor({ session, linked }: { session: Session, linked: Awaited<ReturnT
       const params = new URLSearchParams()
       if (stage !== 'proposed') params.set('stage', stage)
       const saved = readLastOpenItem({ projectId: model.modelId, modelId: model.modelId, userId })
-      params.set('view', saved?.kind === 'model' ? saved.mode : initialMode)
+      if (!enabled) params.set('view', saved?.kind === 'model' ? saved.mode : initialMode)
       location.assign(params.size ? '/?' + params : '/')
     } catch (e) { toast.error(message(e)); setBusy(false) }
   }
@@ -72,32 +79,54 @@ function Editor({ session, linked }: { session: Session, linked: Awaited<ReturnT
   const stage = /^mill-lane-(existing|proposed|studies)$/.exec(model.modelId)?.[1]
   const title = model.modelId.replace(/[-_]+/g, ' ')
   return <EditorHostProvider host={editor}>
-    <div className="flex min-h-10 shrink-0 flex-wrap items-center gap-2 border-b border-(--mutiny-border) bg-(--mutiny-panel) px-3 py-1 text-xs text-(--mutiny-text)">
-      <HardDrive size={15} />
-      <strong className="max-w-52 truncate capitalize">{stage ? 'Mill Lane' : title}</strong>
-      {stage && slot.startsWith('seed:') && <NativeSelect className="h-7 w-32 text-xs" aria-label="Model stage" value={stage}
-        disabled={busy} onChange={e => void switchStage(e.target.value)}>
+    <header className="flex h-12 shrink-0 items-center gap-1 overflow-x-auto border-b border-(--mutiny-border) bg-(--mutiny-panel) px-2 text-xs text-(--mutiny-text) sm:gap-2 sm:px-3">
+      <div className="flex shrink-0 items-center gap-2 pr-1">
+        <MutinyIcon className="size-6" />
+        <strong className="hidden text-sm tracking-tight sm:inline">MutinyBIM</strong>
+        <span className="hidden border-l border-(--mutiny-border) pl-3 font-medium text-(--mutiny-muted) lg:inline">Civil Infrastructure</span>
+      </div>
+      <strong className="max-w-48 shrink-0 truncate border-l border-(--mutiny-border) pl-3 capitalize">{stage ? 'Mill Lane' : title}</strong>
+      {stage && slot.startsWith('seed:') && <NativeSelect className="h-7 w-28 shrink-0 text-xs" aria-label="Model stage" value={stage}
+        disabled={busy || dirty} onChange={e => void switchStage(e.target.value)}>
         <option value="existing">Existing</option>
         <option value="proposed">Proposed</option>
         <option value="studies">Studies</option>
       </NativeSelect>}
-      <span className="text-(--mutiny-muted)">Edits saved in this browser</span>
-      <div className="ml-auto"><CorridorShortcut /></div>
-      {!slot.startsWith('seed:') && <Button size="sm" variant="ghost" asChild><a href="/">Site model</a></Button>}
-      <Input hidden className="hidden" type="file" accept=".json,application/json" ref={file} aria-label="Local model JSON"
-        onChange={e => {
-          const picked = e.target.files?.[0]
-          if (picked) void open(picked)
-          e.target.value = ''
-        }} />
-      <Button size="sm" disabled={busy} variant="outline" onClick={() => file.current?.click()}><FileUp /> Open JSON</Button>
-      <Button size="sm" disabled={busy} variant="outline" onClick={() => void download()}><Download /> Save JSON</Button>
-    </div>
-    <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden">
-      <BuildingModelSurface projectId={model.modelId} projectName={title} userId={userId} userName="You"
-        onBranchChange={value => setBranch(value?.branchId ?? null)}
-        initialView={initialMode} />
-    </div>
+      <span className="ml-auto hidden shrink-0 pr-2 text-(--mutiny-muted) 2xl:block">{dirty ? 'Apply edits before saving' : 'Browser storage'}</span>
+      <div className="ml-auto flex shrink-0 items-center gap-1 2xl:ml-0">
+        {!enabled && <><Button size="sm" onClick={() => setEnabled(true)}><PanelsTopLeft /> Civil workspace</Button><CorridorShortcut /></>}
+        {!slot.startsWith('seed:') && <Button size="sm" variant="ghost" asChild><a href="/">Site model</a></Button>}
+        <NewProject disabled={busy || dirty} open={file => void open(file)} />
+        <Input hidden className="hidden" type="file" accept=".json,application/json" ref={file} aria-label="Local model JSON"
+          onChange={e => {
+            const picked = e.target.files?.[0]
+            if (picked) void open(picked)
+            e.target.value = ''
+          }} />
+        <Button size="sm" disabled={busy || dirty} variant="ghost" aria-label="Open JSON" title="Open JSON" onClick={() => file.current?.click()}>
+          <FileUp /><span className="hidden md:inline">Open JSON</span>
+        </Button>
+        <Button size="sm" disabled={busy || dirty} variant="outline" aria-label="Save JSON" title="Save applied model as JSON" onClick={() => void download()}>
+          <Download /><span className="hidden md:inline">Save JSON</span>
+        </Button>
+      </div>
+      <ThemeToggle className="hidden lg:inline-flex" />
+    </header>
+    <CivilDockContext.Provider value={dock}>
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <div className={enabled ? 'invisible absolute inset-0 flex flex-col' : 'absolute inset-0 flex flex-col'} inert={enabled} aria-hidden={enabled}>
+          <BuildingModelSurface projectId={model.modelId} projectName={title} userId={userId} userName="You"
+            onBranchChange={value => setBranch(value?.branchId ?? null)}
+            initialView={enabled ? 'plan' : initialMode} />
+        </div>
+        <div ref={setMount} hidden={!enabled} className="absolute inset-0 z-40 bg-(--mutiny-panel) has-[[data-testid=civil-workspace]]:[&>div:first-child]:hidden">
+          <div className="flex h-full flex-col items-center justify-center gap-3">
+            <strong>Opening civil workspace…</strong>
+            <Button variant="outline" onClick={() => setEnabled(false)}>Open BIM editor</Button>
+          </div>
+        </div>
+      </div>
+    </CivilDockContext.Provider>
   </EditorHostProvider>
 }
 
@@ -108,14 +137,14 @@ const root = createRoot(element)
 
 openLocal(error => toast.error('Could not save locally. ' + message(error), { duration: Infinity })).then(async session => {
   const linked = await staticLinks(session.model.modelId)
+  const layers = linked ? await planLinks(session.model.modelId).catch((e: unknown) => { toast.error(message(e)); return [] }) : []
   useHost(session.host)
-  if (new URLSearchParams(location.search).has('view')) {
-    const { modelId } = session.model
-    writeLastOpenItem({ projectId: modelId, modelId, userId: 'local-' + session.slot }, { kind: 'model', mode: initialMode })
-  }
+  const { modelId } = session.model
+  const mode = new URLSearchParams(location.search).get('view') === '3d' ? '3d' : 'plan'
+  writeLastOpenItem({ projectId: modelId, modelId, userId: 'local-' + session.slot }, { kind: 'model', mode })
   root.render(
     <MutinyThemeProvider presentation="standalone" initialStudioPreset="mutiny" hostVars={mutinyToShadcnVars} applyToDocument className="flex h-dvh min-h-0 w-full flex-col overflow-hidden bg-(--mutiny-surface)">
-      <TooltipProvider><Overlays><Editor session={session} linked={linked} /></Overlays></TooltipProvider>
+      <TooltipProvider><Overlays><Editor session={session} linked={linked} layers={layers} /></Overlays></TooltipProvider>
       <Toaster />
     </MutinyThemeProvider>,
   )

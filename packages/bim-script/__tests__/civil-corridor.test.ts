@@ -73,3 +73,18 @@ test.each([
 ])("finds %s in the first three kit hits", (query, expected) => {
   expect(searchReference(query, 3).map(hit => hit.name)).toContain(expected);
 });
+
+test("designer calculates a tangent arc, parabolic crest and exact section before committing", async () => {
+  const { run } = fixture("alignment-editor");
+  const result = await run(ctx => {
+    const layout = civil.designAlignment(ctx, design, {
+      horizontal: [{ kind: "append", bearingDeg: 0, lengthMm: 20000 }, { kind: "fillet", index: 1, radiusMm: 10000 }],
+      vertical: [{ kind: "insert", stationMm: 27000, elevationMm: 240 }, { kind: "edit", index: 1, patch: { curveLengthMm: 6000 } }],
+      stationMm: 27321,
+    });
+    expect(civil.corridors(ctx)).toHaveLength(0);
+    const id = civil.saveCorridor(ctx, { id: "designed", level: "Level 1", design: layout.design });
+    ctx.report("Alignment", [layout.horizontal[1]?.radiusMm, layout.vertical[1]?.kind, layout.section?.stationMm, civil.corridor(ctx, id).lengthMm]);
+  });
+  expect(result.report).toEqual([{ label: "Alignment", value: [10000, "crest", 27321, 20000 + Math.PI * 5000] }]);
+});

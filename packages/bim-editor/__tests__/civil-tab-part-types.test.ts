@@ -22,6 +22,7 @@ const idle: CivilAction = { run: () => undefined, blocked: null }
 function placeToolTypes(): { readonly label: string; readonly typeId: string }[] {
   const asked: { label: string; typeId: string }[] = []
   const ribbon: CivilRibbon = {
+    workspace: idle,
     corridor: idle,
     routePipe: idle,
     placePart: (typeId, label) => {

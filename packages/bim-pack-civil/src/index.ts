@@ -52,3 +52,6 @@ export * from "./corridor-graphics";
 export * from "./corridor-geometry";
 export * from "./corridor-report";
 export * from "./corridor-landxml";
+export * from "./horizontal-design";
+export * from "./vertical-design";
+export * from "./alignment-design";

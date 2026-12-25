@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: Apache-2.0
+import { z } from "zod";
+import type { PackReadDef } from "@permitzip/bim-pack/runtime";
+import { buildCorridor, corridorLengthMm, corridorSectionAt } from "./corridor-geometry";
+import { corridorDesignSchema, type CorridorDesign } from "./corridor-types";
+import { horizontalElements, editHorizontal, horizontalEditSchema } from "./horizontal-design";
+import { verticalElements, editVertical, verticalEditSchema, insertVertical } from "./vertical-design";
+
+/** Keep endpoint controls attached. Interior chainages are measured from the original datum. */
+export function updateAlignment(design: CorridorDesign, patch: Partial<CorridorDesign>): CorridorDesign {
+  const next = { ...design, ...patch };
+  if (!patch.alignment && patch.startStationMm === undefined) return next;
+  const delta = next.startStationMm - design.startStationMm;
+  const oldEnd = design.startStationMm + corridorLengthMm(design.alignment);
+  const end = next.startStationMm + corridorLengthMm(next.alignment);
+  const profile = next.profile.map((point, i) => ({
+    ...point, stationMm: i === 0 ? next.startStationMm : i === next.profile.length - 1 ? end :
+      point.stationMm + (patch.profile ? 0 : delta),
+  }));
+  const widths = "widths" in patch ? patch.widths : design.widths?.map(point => ({
+    ...point, stationMm: Math.abs(point.stationMm - oldEnd) < 0.001 ? end : point.stationMm + delta,
+  }));
+  verticalElements(profile);
+  return { ...next, profile, ...(widths ? { widths } : {}) };
+}
+
+const index = z.number().int().min(0).max(499);
+const edit = z.strictObject({
+  design: corridorDesignSchema,
+  options: z.strictObject({
+    startStationMm: z.number().optional(),
+    horizontal: z.array(horizontalEditSchema).max(500).optional(),
+    vertical: z.array(z.discriminatedUnion("kind", [
+      z.strictObject({ kind: z.literal("edit"), index, patch: verticalEditSchema }),
+      z.strictObject({ kind: z.literal("insert"), stationMm: z.number(), elevationMm: z.number().optional() }),
+      z.strictObject({ kind: z.literal("remove"), index }),
+    ])).max(500).optional(),
+    stationMm: z.number().optional(),
+  }),
+});
+
+/** A stateless design calculation. Saving still requires the version-checked Civil command. */
+export function designAlignment(input: unknown) {
+  const { design, options } = edit.parse(input);
+  const alignment = (options.horizontal ?? []).reduce((points, op) => editHorizontal(points, op), design.alignment);
+  const next = updateAlignment(design, { alignment, startStationMm: options.startStationMm ?? design.startStationMm });
+  let profile = next.profile;
+  for (const op of options.vertical ?? []) {
+    if (op.kind === "insert") profile = insertVertical(profile, op.stationMm, op.elevationMm);
+    if (op.kind === "edit") profile = editVertical(profile, op.index, op.patch);
+    if (op.kind === "remove") {
+      if (op.index === 0 || op.index >= profile.length - 1) throw new Error("Select an interior profile point to remove.");
+      profile = profile.filter((_, i) => i !== op.index);
+    }
+  }
+  const result = corridorDesignSchema.parse({ ...next, profile });
+  const geometry = buildCorridor(result);
+  return {
+    design: result, lengthMm: geometry.lengthMm, horizontal: horizontalElements(alignment, next.startStationMm),
+    vertical: verticalElements(profile),
+    ...(options.stationMm === undefined ? {} : { section: corridorSectionAt(result, options.stationMm) }),
+  };
+}
+
+export const ALIGNMENT_DESIGN_READ: PackReadDef = {
+  id: "civil.design_alignment", label: "Design highway tangents, arcs and vertical curves or query a section at chainage",
+  run: (_model, input) => designAlignment(input),
+};

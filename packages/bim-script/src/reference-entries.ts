@@ -5705,6 +5705,14 @@ export default defineScript({
     searchPhrases: ["create a road", "design a highway", "highway corridor", "create a road corridor", "edit a road corridor", "road alignment and profile", "road widening", "carriageway taper", "variable road width"],
   },
   {
+    name: "civil.designAlignment",
+    summary: "Inspect or edit a horizontal and vertical alignment. Apply ordered plan edits then edit PVIs and parabolic curves. Bearings are clockwise from grid north. Use zero-based indices, millimetres, percent grades and K in metres per percent. Read horizontal elements, curve data and an optional exact section. Save the returned design with civil.saveCorridor to commit it.",
+    signature: "designAlignment(ctx: ScriptContext, design: CivilCorridorDesign, options?: CivilAlignmentOptions): CivilAlignmentResult",
+    example: kitExampleSource("civil-corridor"),
+    topics: ["civil", "horizontal alignment designer", "vertical alignment designer", "PI fillet", "tangent", "arc radius", "PVI", "vertical curve", "road grade", "K value", "chainage"],
+    searchPhrases: ["fit a tangent curve", "edit horizontal alignment", "change a vertical curve", "insert a PVI", "road section at chainage"],
+  },
+  {
     name: "civil.corridors",
     summary: "List the saved civil corridors in the script's model slice. Each record includes its design, level id and current version for use with civil.saveCorridor.",
     signature: "corridors(ctx: ScriptContext): readonly CivilCorridorRecord[]",

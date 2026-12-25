@@ -2,6 +2,7 @@
 import { areaRingsProblem, asElementId } from "@permitzip/bim-kernel";
 import { pathLength, pathPieces, pointAtStation, type PathPlacement, type PathSegment } from "@permitzip/bim-pack/runtime";
 import type { CorridorDesign, CorridorGeometry, CorridorSection } from "./corridor-types";
+import { sampleVertical } from "./vertical-design";
 import { MAX_TIN_FACES } from "./landxml";
 import { DEGENERATE_AREA_MM2 } from "./surfaces";
 
@@ -84,61 +85,6 @@ function joint(before: Piece, after: Piece, left: number, right: number): Join {
   };
 }
 
-function verticalProfile(design: CorridorDesign, length: number, events: number[]) {
-  const { profile, startStationMm } = design;
-  if (profile.length < 2) throw new Error("A profile needs at least two points.");
-  if (profile.length > MAX_SECTIONS) limit();
-  const last = profile.length - 1;
-  const points = profile.map((p, i) => {
-    let distance = p.stationMm - startStationMm;
-    const curve = p.curveLengthMm ?? 0;
-    if (i === 0 || i === last) {
-      const expected = i === 0 ? 0 : length;
-      if (Math.abs(distance - expected) > 1) {
-        throw new Error(`Profile must span stations (mm) ${startStationMm} to ${(startStationMm + length).toFixed(3)} within ±1 mm.`);
-      }
-      if (curve !== 0) throw new Error("Only interior profile points can have vertical curves.");
-      distance = expected;
-    }
-    if (curve < 0) throw new Error("Vertical curve lengths cannot be negative.");
-    return { distance, z: p.elevationMm, curve };
-  });
-  const slopes = points.slice(1).map((b, i) => {
-    const a = item(points, i);
-    const run = b.distance - a.distance;
-    if (!(run > EPS_MM)) throw new Error("Profile stations must increase strictly along the alignment.");
-    if ((a.curve + b.curve) / 2 > run + EPS_MM) throw new Error("Vertical curves overlap or extend beyond the alignment.");
-    return (b.z - a.z) / run;
-  });
-  const curves = points.map(({ distance, z, curve }, i) => {
-    const grade = slopes[i - 1] ?? item(slopes, 0);
-    const outgoing = slopes[i] ?? grade;
-    const begin = distance - curve / 2, end = distance + curve / 2;
-    events.push(distance);
-    if (curve > 0) {
-      // Constant grade change per unit run. Chord error = |dg/ds| * span² / 8.
-      const rate = (outgoing - grade) / curve;
-      const parts = Math.max(1, Math.ceil(Math.sqrt(Math.abs(rate) / (8 * 5)) * curve));
-      if (parts > MAX_SECTIONS || events.length + parts > 5 * MAX_SECTIONS) limit();
-      for (let j = 0; j <= parts; j++) events.push(begin + curve * j / parts);
-      if (grade * outgoing < 0) events.push(begin - grade / rate);
-    }
-    return { begin, end, z, distance, grade, outgoing };
-  });
-  // Sections are sampled in ascending order. Each profile point is visited once.
-  let i = 0;
-  return (s: number) => {
-    while (i < last && s >= item(curves, i + 1).begin) i++;
-    const p = item(curves, i);
-    if (s < p.end) {
-      const x = s - p.begin;
-      const change = (p.outgoing - p.grade) * x / (p.end - p.begin);
-      return { z: p.z + p.grade * (s - p.distance) + change * x / 2, gradePct: (p.grade + change) * 100 };
-    }
-    return { z: p.z + p.outgoing * (s - p.distance), gradePct: p.outgoing * 100 };
-  };
-}
-
 function widthProfile(design: CorridorDesign, length: number, events: number[], left: number, right: number) {
   const { widths, startStationMm } = design;
   if (!widths) return { at: () => ({ left, right }), controls: [] };
@@ -167,7 +113,18 @@ function widthProfile(design: CorridorDesign, length: number, events: number[], 
   return { at, controls };
 }
 
-function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length: number): CorridorSection[] {
+/** Width controls are measured before any corner mitre, so inserting a control preserves the design. */
+export function corridorWidthsAt(design: CorridorDesign, stationMm: number) {
+  const length = corridorLengthMm(design.alignment);
+  const s = stationMm - design.startStationMm;
+  if (!(s >= -EPS_MM && s <= length + EPS_MM)) throw new Error("Chainage is outside this alignment.");
+  const left = item(design.template, design.template.length - 1).offsetMm;
+  const right = -item(design.template, 0).offsetMm;
+  const widths = widthProfile(design, length, [], left, right).at(Math.min(length, Math.max(0, s)));
+  return { stationMm, leftMm: widths.left, rightMm: widths.right };
+}
+
+function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length: number, query?: number): CorridorSection[] {
   const { template, intervalMm } = design;
   if (!(intervalMm > 0) || !Number.isFinite(intervalMm)) throw new Error("Section interval must be positive.");
   if (length / intervalMm >= MAX_SECTIONS) limit();
@@ -180,7 +137,7 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
   const right = -item(template, 0).offsetMm, left = item(template, template.length - 1).offsetMm;
   const joins = new Map<number, Join>();
   const events = [0, length];
-  const elevation = verticalProfile(design, length, events);
+  const elevation = sampleVertical(design, length, events, MAX_SECTIONS, limit);
   const widths = widthProfile(design, length, events, left, right);
   const fixed = design.sectionDirectionDeg === undefined ? undefined : (design.sectionDirectionDeg - 90) * DEG;
   for (const [i, part] of pieces.entries()) {
@@ -229,7 +186,7 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
   }
   if (stations.length > MAX_SECTIONS || (stations.length - 1) * (template.length - 1) * 2 > MAX_TIN_FACES) limit();
   i = 0;
-  return stations.map((s) => {
+  return (query === undefined ? stations : [query]).map((s) => {
     while (i < pieces.length - 1 && s > item(pieces, i).end) i++;
     const { point, directionDeg } = position(item(pieces, i), s);
     const join = joins.get(s);
@@ -253,6 +210,17 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
     });
     return { stationMm: design.startStationMm + s, directionDeg: Math.atan2(Math.sin(angle), Math.cos(angle)) / DEG, gradePct, points };
   });
+}
+
+/** Evaluate a section directly on the design without inserting a mesh vertex or changing quantities. */
+export function corridorSectionAt(design: CorridorDesign, stationMm: number): CorridorSection {
+  const pieces = piecesOf(design.alignment);
+  const length = item(pieces, pieces.length - 1).end;
+  const distance = stationMm - design.startStationMm;
+  if (!(distance >= -EPS_MM && distance <= length + EPS_MM)) throw new Error("Chainage is outside this alignment.");
+  const atJoin = pieces.find(p => Math.abs(p.start - distance) < EPS_MM);
+  const query = atJoin?.start ?? Math.min(length, Math.max(0, distance));
+  return item(sampleSections(design, pieces, length, query), 0);
 }
 
 /** One triangulation for drawing, terrain queries and takeoff. Thickness is vertical. */
