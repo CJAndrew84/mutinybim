@@ -275,9 +275,9 @@ function centroidMm(el: BimElement): Vec2 | null {
 }
 
 const TERRAIN_BASE_DEPTH_MM = 300;
-const DEGENERATE_AREA_MM2 = 1;
+export const DEGENERATE_AREA_MM2 = 1;
 
-function trianglePlane(a: PointMm, b: PointMm, c: PointMm): { readonly z1: number; readonly tilt1: Tilt } | null {
+export function trianglePlane(a: PointMm, b: PointMm, c: PointMm): { readonly z1: number; readonly tilt1: Tilt } | null {
   const ux = b.x - a.x;
   const uy = b.y - a.y;
   const vx = c.x - a.x;

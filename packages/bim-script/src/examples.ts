@@ -1222,6 +1222,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["precast connection details", "structural details sheet", "structural detail", "double tee", "inverted tee", "ledge bearing", "bearing pad", "embed plate", "headed stud", "weld symbol", "fillet weld", "rebar hook", "standard hook", "strand pattern", "component options", "drafting", "parking garage"],
   },
   {
+    name: "civil-corridor",
+    title: "Curved road corridor and earthworks",
+    builds: "Creates a crowned road with a circular arc and a parabolic vertical curve. Changes the pavement depth, reads cross sections and quantities, compares against a synthetic survey and generates a LandXML surface.",
+    topics: ["civil.saveCorridor", "civil.corridor", "civil.corridorLandXml", "road corridor", "highway", "horizontal alignment", "vertical profile", "chainage", "cross sections", "pavement quantities", "earthworks"],
+  },
+  {
     name: "civil-swept-terrain",
     title: "Truck terrain on C-107 and C-108",
     fixture: "showcase",

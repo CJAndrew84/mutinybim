@@ -1,18 +1,26 @@
 'use client'
 
-import { useMemo, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { usePublishWorkflow } from '../contributions/host-slots'
 import type { WorkflowHostProps } from '../contributions/types'
+import { CorridorDialog } from './CorridorDialog'
 import type { CivilAction, CivilRibbon } from './civil-tab'
 
 const NOTHING = (): void => undefined
 
 /** Civil add-on workflow host: bridges Civil ribbon commands onto the shared placement, pipe routing, and live schedule services. */
 export function WorkflowHost({ services, outlet }: WorkflowHostProps): ReactNode {
+  const [corridorOpen, setCorridorOpen] = useState(false)
   const { editBlocked, modelToolsOff, routeAs, placeType, choosePlace, openNewSchedule, notify } = services
 
   const ribbon = useMemo<CivilRibbon>(() => {
     const modelBlocked = editBlocked ?? (modelToolsOff ? 'Open a site plan or the 3D view from Views and sheets to place civil elements.' : null)
+    const corridor: CivilAction = {
+      blocked: modelBlocked,
+      run: () => {
+        if (!modelBlocked) setCorridorOpen(true)
+      },
+    }
     const routePipe: CivilAction = {
       blocked: modelBlocked,
       run: () => {
@@ -39,9 +47,9 @@ export function WorkflowHost({ services, outlet }: WorkflowHostProps): ReactNode
       blocked: editBlocked ?? (openNewSchedule ? null : 'Open Schedules from the Views and sheets panel.'),
       run: openNewSchedule ? () => openNewSchedule(pick) : NOTHING,
     })
-    return { routePipe, placePart, browseCatalog, openSchedule }
+    return { corridor, routePipe, placePart, browseCatalog, openSchedule }
   }, [editBlocked, modelToolsOff, routeAs, placeType, choosePlace, openNewSchedule, notify])
 
   usePublishWorkflow(outlet, { data: { ribbon, autoTab: null, shared: {} } })
-  return null
+  return corridorOpen && services.model ? <CorridorDialog key={services.model.modelId} model={services.model} services={services} onClose={() => setCorridorOpen(false)} /> : null
 }

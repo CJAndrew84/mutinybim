@@ -1,6 +1,7 @@
 import {
   Accessibility,
   CircleDot,
+  Construction,
   Droplets,
   Flame,
   Gauge,
@@ -25,6 +26,7 @@ export interface CivilAction {
 
 /** What the Civil ribbon tab reads from its workflow host. */
 export interface CivilRibbon {
+  readonly corridor: CivilAction
   readonly routePipe: CivilAction
   readonly placePart: (typeId: string, label: string) => CivilAction
   readonly browseCatalog: CivilAction
@@ -53,6 +55,13 @@ function cmd(
 
 /** Civil ribbon tab: Storm & Utilities, Site Layout, E&SC & Landscape, and Live Compliance Schedules. */
 export function civilTab(c: CivilRibbon, select: RibbonGroup): RibbonTab {
+  const infrastructure: RibbonGroup = {
+    id: 'civil.infrastructure',
+    label: 'Infrastructure',
+    commands: [
+      cmd('corridor', 'Corridor', Construction, 'Design a corridor, inspect its profile and cross sections, and measure cut and fill', c.corridor, ['road', 'alignment', 'chainage', 'highway', 'profile', 'section', 'earthworks', 'LandXML']),
+    ],
+  }
   const utilities: RibbonGroup = {
     id: 'civil.utilities',
     label: 'Storm & Utilities',
@@ -94,7 +103,7 @@ export function civilTab(c: CivilRibbon, select: RibbonGroup): RibbonTab {
     id: 'civil',
     label: 'Civil',
     select,
-    create: [utilities, siteLayout],
+    create: [infrastructure, utilities, siteLayout],
     documents: [deliverables],
   })
 }
@@ -105,6 +114,7 @@ const NOTHING = (): void => undefined
 export function waitingRibbon(reason: string): CivilRibbon {
   const off: CivilAction = { run: NOTHING, blocked: reason }
   return {
+    corridor: off,
     routePipe: off,
     placePart: () => off,
     browseCatalog: off,

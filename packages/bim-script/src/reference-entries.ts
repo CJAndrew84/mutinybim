@@ -5697,6 +5697,55 @@ export default defineScript({
   },
   // ---- Civil site engineering, grading authoring, and FHWA HEC-22 storm hydraulics ----
   {
+    name: "civil.saveCorridor",
+    summary: "Create or edit a 3D road corridor from a horizontal alignment, vertical profile and cross section template. Use millimetres relative to project zero. Set bulge on the outgoing arc vertex, positive anticlockwise. Profile stations span the full alignment from startStationMm. Increasing offsets go right to left through (0,0). Omit expectedVersion to create or pass the saved version to update. Returns the element id.",
+    signature: "saveCorridor(ctx: ScriptContext, spec: CivilCorridorSpec): string",
+    example: kitExampleSource("civil-corridor"),
+    topics: ["civil", "civil infrastructure", "roads", "road design", "road corridor", "highway", "carriageway", "horizontal alignment", "vertical alignment", "vertical profile", "vertical curve", "cross section template", "chainage", "stationing", "crossfall", "pavement"],
+    searchPhrases: ["create a road", "design a highway", "highway corridor", "create a road corridor", "edit a road corridor", "road alignment and profile"],
+  },
+  {
+    name: "civil.corridors",
+    summary: "List the saved civil corridors in the script's model slice. Each record includes its design, level id and current version for use with civil.saveCorridor.",
+    signature: "corridors(ctx: ScriptContext): readonly CivilCorridorRecord[]",
+    example: layout(`    ctx.report("Roads", civil.corridors(ctx).map(c => ({ id: c.id, name: c.design.name, version: c.version })));`, '{ kinds: ["civil.corridor"] }'),
+    topics: ["civil", "list corridors", "list roads", "road inventory", "alignment list", "road corridors"],
+  },
+  {
+    name: "civil.corridor",
+    summary: "Report a road corridor's chainage, section points (mm), grade, plan and surface areas (m²) and pavement volume (m³). Include civil.grading_surface in reads.kinds and give the TIN id as groundId for ground elevations and cut and fill to formation over the shared area. Inspect overlapM2 and issues for partial coverage.",
+    signature: "corridor(ctx: ScriptContext, id: string, groundId?: string): CivilCorridorReport",
+    example: layout(`    const roads = civil.corridors(ctx).slice(0, 10);
+    ctx.report("Road quantities", roads.map(road => {
+      const r = civil.corridor(ctx, road.id);
+      return { name: r.design.name, lengthM: r.lengthMm / 1000, pavementM3: r.volumeM3, firstSection: r.sections[0] };
+    }));`, '{ kinds: ["civil.corridor"] }'),
+    topics: ["civil", "road quantities", "road cross sections", "corridor sections", "pavement volume", "chainage", "road profile", "long section", "road earthworks", "cut and fill", "existing ground", "terrain", "setting out"],
+    searchPhrases: ["road cross sections", "calculate road quantities", "corridor cut and fill", "pavement quantities"],
+  },
+  {
+    name: "civil.corridorFromLandXml",
+    summary: "Read a LandXML centreline and design profile into a corridor design, keeping the template, section spacing and thickness from defaults. Requires one continuous alignment and one profile. Inspect the result before calling civil.saveCorridor to store it.",
+    signature: "corridorFromLandXml(ctx: ScriptContext, xml: string, defaults: CivilCorridorDesign): CivilCorridorDesign",
+    example: layout(`    const first = civil.corridors(ctx)[0];
+    if (first) {
+      const xml = civil.corridorLandXml(ctx, first.id);
+      const design = civil.corridorFromLandXml(ctx, xml, first.design);
+      ctx.report("Road alignment", { name: design.name, stationMm: design.startStationMm, profile: design.profile });
+    } else ctx.report("Road alignment", "No corridor in this model slice.");`, '{ kinds: ["civil.corridor"] }'),
+    topics: ["civil", "import road alignment", "landxml alignment", "import road profile", "import corridor", "read road geometry"],
+    searchPhrases: ["import landxml alignment", "import road corridor"],
+  },
+  {
+    name: "civil.corridorLandXml",
+    summary: "Export the alignment, vertical profile and finished surface TIN of a saved road corridor to a metric LandXML string. The template, section interval and pavement depth stay in the model.",
+    signature: "corridorLandXml(ctx: ScriptContext, id: string): string",
+    example: layout(`    const first = civil.corridors(ctx)[0];
+    ctx.report("Road surface", first ? { id: first.id, characters: civil.corridorLandXml(ctx, first.id).length } : "No corridor in this model slice.");`, '{ kinds: ["civil.corridor"] }'),
+    topics: ["civil", "road surface", "landxml", "corridor landxml", "export road surface", "proposed tin", "highway surface"],
+    searchPhrases: ["export road corridor", "export corridor landxml"],
+  },
+  {
     name: "civil.importLandXml",
     summary: "Imports LandXML 1.2 TIN surfaces into the model as `civil.grading_surface` elements (`civil.import_landxml_surfaces`).",
     signature: "importLandXml(ctx: ScriptContext, spec: CivilImportLandXmlSpec): void",

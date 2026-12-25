@@ -22,3 +22,9 @@ export const ADDON_UI = {
     { key: "civil_plant_schedule", name: "Plant schedule" },
   ],
 } as const;
+
+export type { CorridorDesign, CorridorReport, CorridorSection } from "./corridor-types";
+export { corridorLengthMm } from "./corridor-geometry";
+export { listCorridors, corridorCommand, type CorridorSummary } from "./corridor-model";
+export { corridorGrounds, previewCorridor } from "./corridor-report";
+export { corridorLandXml, corridorFromLandXml } from "./corridor-landxml";

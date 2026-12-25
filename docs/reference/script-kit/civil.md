@@ -6,6 +6,11 @@ Pack-decoupled civil site engineering: LandXML TIN import, feature lines, Constr
 
 Every example below is a complete script that passes the kit's checks; the kit's tests run each one.
 
+- [`civil.saveCorridor`](#civilsavecorridor): Create or edit a 3D road corridor from a horizontal alignment, vertical profile and cross section template.
+- [`civil.corridors`](#civilcorridors): List the saved civil corridors in the script's model slice.
+- [`civil.corridor`](#civilcorridor): Report a road corridor's chainage, section points (mm), grade, plan and surface areas (m²) and pavement volume (m³).
+- [`civil.corridorFromLandXml`](#civilcorridorfromlandxml): Read a LandXML centreline and design profile into a corridor design, keeping the template, section spacing and thickness from defaults.
+- [`civil.corridorLandXml`](#civilcorridorlandxml): Export the alignment, vertical profile and finished surface TIN of a saved road corridor to a metric LandXML string.
 - [`civil.importLandXml`](#civilimportlandxml): Imports LandXML 1.2 TIN surfaces into the model as `civil.grading_surface` elements (`civil.import_landxml_surfaces`).
 - [`civil.featureLine`](#civilfeatureline): Authors a 3D grading feature line (`civil.feature_line`) with absolute elevations, grade-from-previous vertices, or surface-relative offsets.
 - [`civil.spotElevation`](#civilspotelevation): Places a spot elevation (`civil.spot_elevation`): finished grade, meet existing or top of curb, with its elevation, where it came from (survey shot or design) and a label (FG, ME or TC by default).
@@ -44,6 +49,204 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`civil.siteConstraints`](#civilsiteconstraints): Compare exact site evidence to authored criteria.
 - [`civil.setSitePlanGraphics`](#civilsetsiteplangraphics): Sets a floor plan's civil graphics (site_plan, grading, esc, landscaping, utilities, photometrics or off).
 - [`civil.siteCompliance`](#civilsitecompliance): Combined live commercial site compliance read (zoning, E&SC, landscaping) via `civil.site_compliance`.
+
+## civil.saveCorridor
+
+Create or edit a 3D road corridor from a horizontal alignment, vertical profile and cross section template. Use millimetres relative to project zero. Set bulge on the outgoing arc vertex, positive anticlockwise. Profile stations span the full alignment from startStationMm. Increasing offsets go right to left through (0,0). Omit expectedVersion to create or pass the saved version to update. Returns the element id.
+
+```ts
+saveCorridor(ctx: ScriptContext, spec: CivilCorridorSpec): string
+```
+
+Topics: civil, civil infrastructure, roads, road design, road corridor, highway, carriageway, horizontal alignment, vertical alignment, vertical profile, vertical curve, cross section template, chainage, stationing, crossfall, pavement
+
+Search phrases: create a road, design a highway, highway corridor, create a road corridor, edit a road corridor, road alignment and profile
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Create a road with a 20 m tangent followed by a 30 m radius quarter circle.
+ * Compare two pavement depths and check the formation against synthetic ground.
+ * Run with npm run example -- civil-corridor.
+ */
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+// LandXML lists northing before easting. The design below uses x east, y north.
+const ground = `<LandXML version="1.2"><Units><Metric linearUnit="meter"/></Units>
+  <Surfaces><Surface name="Corridor survey"><Definition surfType="TIN"><Pnts>
+    <P id="1">-10 90 0</P><P id="2">-10 160 0</P><P id="3">40 160 0</P><P id="4">40 90 0</P>
+  </Pnts><Faces><F>1 2 3</F><F>1 3 4</F></Faces></Definition></Surface></Surfaces></LandXML>`;
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["civil.corridor", "civil.grading_surface"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Create a curved access road and compare pavement quantities");
+    ctx.note({ publicNote: "Use a flat synthetic survey and a crowned carriageway to compare two pavement depths." });
+    const level = building.level(ctx, { id: "corridor-datum", name: "Access road datum", elevation: units.mm(0) });
+    civil.importLandXml(ctx, { landXml: ground, level, roles: { "Corridor survey": "existing" } });
+    const startStationMm = 100000;
+    const endStationMm = startStationMm + 20000 + 30000 * Math.PI / 2;
+    const id = civil.saveCorridor(ctx, {
+      id: "sample-access-road", level,
+      design: {
+        name: "Access road", startStationMm, intervalMm: 5000, depthMm: 250,
+        alignment: [
+          { xMm: 100000, yMm: 0 },
+          { xMm: 120000, yMm: 0, bulge: Math.tan(Math.PI / 8) },
+          { xMm: 150000, yMm: 30000 },
+        ],
+        profile: [
+          { stationMm: startStationMm, elevationMm: 100 },
+          { stationMm: 130000, elevationMm: 700, curveLengthMm: 12000 },
+          { stationMm: endStationMm, elevationMm: 200 },
+        ],
+        template: [
+          { offsetMm: -3500, deltaMm: -87.5 },
+          { offsetMm: 0, deltaMm: 0 },
+          { offsetMm: 3500, deltaMm: -87.5 },
+        ],
+      },
+    });
+    const original = civil.corridor(ctx, id);
+    civil.saveCorridor(ctx, { id, level, expectedVersion: original.version, design: { ...original.design, depthMm: 300 } });
+    const revised = civil.corridor(ctx, id, "gs-corridor-survey");
+    const xml = civil.corridorLandXml(ctx, id);
+    const imported = civil.corridorFromLandXml(ctx, xml, revised.design);
+    ctx.report("Access road", {
+      id, lengthM: revised.lengthMm / 1000, sections: revised.sections.length,
+      planAreaM2: revised.planAreaM2, surfaceAreaM2: revised.surfaceAreaM2,
+      pavementM3: revised.volumeM3, extraM3: revised.volumeM3 - original.volumeM3,
+      earthwork: revised.earthwork, landXmlAlignment: imported.name,
+    });
+  },
+});
+```
+
+</details>
+
+## civil.corridors
+
+List the saved civil corridors in the script's model slice. Each record includes its design, level id and current version for use with civil.saveCorridor.
+
+```ts
+corridors(ctx: ScriptContext): readonly CivilCorridorRecord[]
+```
+
+Topics: civil, list corridors, list roads, road inventory, alignment list, road corridors
+
+<details><summary>Example script</summary>
+
+```ts
+import { defineScript, units, routes, parts, building, equipment, documents, markups, drafting, checks, electrical, plumbing, mechanical, civil, rendering, branches } from "@permitzip/bim-script";
+export default defineScript({
+  kind: "layout",
+  reads: { kinds: ["civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    ctx.report("Roads", civil.corridors(ctx).map(c => ({ id: c.id, name: c.design.name, version: c.version })));
+  },
+});
+```
+
+</details>
+
+## civil.corridor
+
+Report a road corridor's chainage, section points (mm), grade, plan and surface areas (m²) and pavement volume (m³). Include civil.grading_surface in reads.kinds and give the TIN id as groundId for ground elevations and cut and fill to formation over the shared area. Inspect overlapM2 and issues for partial coverage.
+
+```ts
+corridor(ctx: ScriptContext, id: string, groundId?: string): CivilCorridorReport
+```
+
+Topics: civil, road quantities, road cross sections, corridor sections, pavement volume, chainage, road profile, long section, road earthworks, cut and fill, existing ground, terrain, setting out
+
+Search phrases: road cross sections, calculate road quantities, corridor cut and fill, pavement quantities
+
+<details><summary>Example script</summary>
+
+```ts
+import { defineScript, units, routes, parts, building, equipment, documents, markups, drafting, checks, electrical, plumbing, mechanical, civil, rendering, branches } from "@permitzip/bim-script";
+export default defineScript({
+  kind: "layout",
+  reads: { kinds: ["civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    const roads = civil.corridors(ctx).slice(0, 10);
+    ctx.report("Road quantities", roads.map(road => {
+      const r = civil.corridor(ctx, road.id);
+      return { name: r.design.name, lengthM: r.lengthMm / 1000, pavementM3: r.volumeM3, firstSection: r.sections[0] };
+    }));
+  },
+});
+```
+
+</details>
+
+## civil.corridorFromLandXml
+
+Read a LandXML centreline and design profile into a corridor design, keeping the template, section spacing and thickness from defaults. Requires one continuous alignment and one profile. Inspect the result before calling civil.saveCorridor to store it.
+
+```ts
+corridorFromLandXml(ctx: ScriptContext, xml: string, defaults: CivilCorridorDesign): CivilCorridorDesign
+```
+
+Topics: civil, import road alignment, landxml alignment, import road profile, import corridor, read road geometry
+
+Search phrases: import landxml alignment, import road corridor
+
+<details><summary>Example script</summary>
+
+```ts
+import { defineScript, units, routes, parts, building, equipment, documents, markups, drafting, checks, electrical, plumbing, mechanical, civil, rendering, branches } from "@permitzip/bim-script";
+export default defineScript({
+  kind: "layout",
+  reads: { kinds: ["civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    const first = civil.corridors(ctx)[0];
+    if (first) {
+      const xml = civil.corridorLandXml(ctx, first.id);
+      const design = civil.corridorFromLandXml(ctx, xml, first.design);
+      ctx.report("Road alignment", { name: design.name, stationMm: design.startStationMm, profile: design.profile });
+    } else ctx.report("Road alignment", "No corridor in this model slice.");
+  },
+});
+```
+
+</details>
+
+## civil.corridorLandXml
+
+Export the alignment, vertical profile and finished surface TIN of a saved road corridor to a metric LandXML string. The template, section interval and pavement depth stay in the model.
+
+```ts
+corridorLandXml(ctx: ScriptContext, id: string): string
+```
+
+Topics: civil, road surface, landxml, corridor landxml, export road surface, proposed tin, highway surface
+
+Search phrases: export road corridor, export corridor landxml
+
+<details><summary>Example script</summary>
+
+```ts
+import { defineScript, units, routes, parts, building, equipment, documents, markups, drafting, checks, electrical, plumbing, mechanical, civil, rendering, branches } from "@permitzip/bim-script";
+export default defineScript({
+  kind: "layout",
+  reads: { kinds: ["civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    const first = civil.corridors(ctx)[0];
+    ctx.report("Road surface", first ? { id: first.id, characters: civil.corridorLandXml(ctx, first.id).length } : "No corridor in this model slice.");
+  },
+});
+```
+
+</details>
 
 ## civil.importLandXml
 

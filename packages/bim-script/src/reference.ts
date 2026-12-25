@@ -8244,6 +8244,59 @@ export type CivilFeatureLineRole =
   | "ada_route" | "ada_stall" | "ada_ramp" | "parcel_boundary"
   | "setback_line" | "easement_line" | "silt_fence" | "super_silt_fence"
   | "diversion_dike" | "swept_path" | "fire_lane" | "parking_striping" | "site_fence";
+/** Numeric millimetres throughout. East is +x, north is +y and elevations use project zero. */
+export interface CivilCorridorDesign {
+  readonly name: string;
+  readonly startStationMm: number;
+  /** An outgoing circular arc has bulge = tan(signed sweep / 4), positive anticlockwise. */
+  readonly alignment: readonly { readonly xMm: number; readonly yMm: number; readonly bulge?: number }[];
+  /** Absolute chainages from start to end. Optional parabolic curve lengths at interior grade intersections. */
+  readonly profile: readonly { readonly stationMm: number; readonly elevationMm: number; readonly curveLengthMm?: number }[];
+  readonly intervalMm: number;
+  /** Increasing offsets from right to left, including the origin (0,0). Heights are relative to the profile. */
+  readonly template: readonly { readonly offsetMm: number; readonly deltaMm: number }[];
+  readonly depthMm: number;
+}
+
+export interface CivilCorridorSpec {
+  readonly id: string;
+  readonly level: string;
+  readonly design: CivilCorridorDesign;
+  /** Omit to create. Supply the version you read to replace an existing design. */
+  readonly expectedVersion?: number;
+}
+
+export interface CivilCorridorRecord {
+  readonly id: string;
+  readonly levelId: string;
+  readonly version: number;
+  readonly design: CivilCorridorDesign;
+}
+
+export interface CivilCorridorReport extends CivilCorridorRecord {
+  readonly lengthMm: number;
+  readonly planAreaM2: number;
+  readonly surfaceAreaM2: number;
+  readonly volumeM3: number;
+  readonly sections: readonly {
+    readonly stationMm: number;
+    readonly directionDeg: number;
+    readonly gradePct: number;
+    /** World coordinates in mm, ordered as in the template. */
+    readonly points: readonly { readonly x: number; readonly y: number; readonly z: number }[];
+  }[];
+  /** Zero-based indices into the flattened section points. */
+  readonly faces: readonly { readonly a: number; readonly b: number; readonly c: number }[];
+  readonly earthwork?: {
+    readonly cutM3: number;
+    readonly fillM3: number;
+    readonly overlapM2: number;
+    readonly issues: readonly string[];
+  };
+  /** Ground by section and template point. A null sample lies outside the TIN. */
+  readonly groundMm?: readonly (readonly (number | null)[])[];
+}
+
 export interface CivilImportLandXmlSpec {
   readonly landXml: string; readonly level?: string;
   readonly roles?: Readonly<Record<string, "existing" | "proposed" | "unassigned">>;

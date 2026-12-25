@@ -36,6 +36,12 @@ export const CIVIL_CLASSES: readonly PackClass[] = [
   { id: CIVIL_CLASS.outfall, label: "Outfall", discipline: "civil", ifc: { entity: "IfcDistributionChamberElement", predefinedType: "USERDEFINED", objectType: "OUTFALL" }, recognize: byClassId("part", CIVIL_CLASS.outfall), description: "Where the storm network discharges, at a fixed invert" },
   { id: CIVIL_CLASS.stormPipe, label: "Storm pipe", discipline: "civil", ifc: { entity: "IfcPipeSegment", predefinedType: "CULVERT" }, recognize: { elementKinds: ["run_segment"], where: [{ path: "system.systemKind", op: "equals", value: CIVIL_STORM_SERVICE }] }, description: "A pipe run segment on a storm system" },
   { id: CIVIL_CLASS.stormSystem, label: "Storm system", discipline: "civil", ifc: { entity: "IfcDistributionSystem", predefinedType: "STORMWATER" }, recognize: byClassId("mep_system", CIVIL_CLASS.stormSystem), description: "A site storm network: its design storm and minimum slope" },
+  {
+    id: CIVIL_CLASS.corridor, label: "Civil corridor", discipline: "civil",
+    ifc: { entity: "IfcGeographicElement", predefinedType: "USERDEFINED", objectType: "CIVIL_CORRIDOR", exportOnly: true },
+    recognize: { elementKinds: [CIVIL_CLASS.corridor], where: [{ path: "classId", op: "equals", value: CIVIL_CLASS.corridor }] },
+    description: "A profile and cross-section swept along a stationed alignment",
+  },
   { id: CIVIL_CLASS.alignment, label: "Alignment", discipline: "civil", ifc: { entity: "IfcAlignment" }, recognize: byClassId("component", CIVIL_CLASS.alignment), description: "A stationed centreline with a vertical profile (a road, a swale, a utility run)" },
   { id: CIVIL_CLASS.catchment, label: "Catchment", discipline: "civil", ifc: { entity: "IfcSpatialZone", predefinedType: "USERDEFINED", objectType: "CATCHMENT" }, recognize: byClassId("zone", CIVIL_CLASS.catchment), description: "An outlined area whose runoff drains to one inlet" },
   {

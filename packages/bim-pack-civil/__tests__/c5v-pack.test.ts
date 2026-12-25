@@ -125,6 +125,10 @@ describe("civil pack contract", () => {
       "civil.export_landxml",
       "civil.site_compliance",
       "civil.esc_summary",
+      "civil.corridor_from_landxml",
+      "civil.corridors",
+      "civil.corridor",
+      "civil.corridor_landxml",
     ]);
     expect(inside.charts).toEqual(["civil.inlet_capacity_curve"]);
 
@@ -151,7 +155,7 @@ describe("civil pack contract", () => {
       { packId: "mechanical", packName: "Mechanical", version: "1.0.0", count: classesIn("mechanical").length },
       { packId: "architecture", packName: "Architecture", version: "1.0.0", count: classesIn("arch").length },
       { packId: "struct", packName: "Structural", version: "0.1.0", count: classesIn("struct").length },
-      { packId: "civil", packName: "Civil", version: "0.1.0", count: 48 },
+      { packId: "civil", packName: "Civil", version: "0.1.0", count: 49 },
     ]);
   });
 

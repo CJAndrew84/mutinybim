@@ -81,6 +81,7 @@ import { EXCLUDE_FRAMING_STUDIES, EXCLUDE_SHOWCASE_STUDIES, isShowcaseStudyGroup
 import { AVATAR_PART_TYPE_ID, sectionalDoorCommands, DOOR_SCHEDULE, encodeGlazingDividers, GLAZING_DIVIDERS_KEY, WALL_TYPES_SCHEDULE, WINDOW_SCHEDULE, evaluateExitWidth, sprinkleredDecision, sprinkleredEvidence } from "@permitzip/bim-pack-architecture";
 import {
   BUILD_GRADING_SURFACE,
+  corridorCommand,
   CIVIL_CLASS,
   CIVIL_MATERIAL,
   CIVIL_PARAM,
@@ -5925,6 +5926,18 @@ function buildShowcase(modelId: string): ModelState {
     { type: "set_element_values", elementIds: ["st-101-s1"], values: { [START_INVERT_KEY]: Math.round(-4.40 * FT), [END_INVERT_KEY]: Math.round(-4.85 * FT) } },
     { type: "set_element_values", elementIds: ["st-102-s1"], values: { [START_INVERT_KEY]: Math.round(-4.45 * FT), [END_INVERT_KEY]: Math.round(-4.75 * FT) } },
     { type: "set_element_values", elementIds: ["st-103-s1"], values: { [START_INVERT_KEY]: Math.round(-4.95 * FT), [END_INVERT_KEY]: Math.round(-5.25 * FT) } },
+    // C-101: continue the south asphalt apron east, clear of the parking slabs.
+    // Elevations are project Z, independent of the drawing's vertical datum.
+    corridorCommand("campus-access-road", "L1", {
+      name: "South access road", startStationMm: 0, intervalMm: 5000, depthMm: 350,
+      alignment: [{ xMm: 84 * FT, yMm: -20 * FT }, { xMm: 84 * FT + 48000, yMm: -20 * FT }],
+      profile: [
+        { stationMm: 0, elevationMm: -130 },
+        { stationMm: 24000, elevationMm: 90, curveLengthMm: 14000 },
+        { stationMm: 48000, elevationMm: -180 },
+      ],
+      template: [{ offsetMm: -3000, deltaMm: -75 }, { offsetMm: 0, deltaMm: 0 }, { offsetMm: 3000, deltaMm: -75 }],
+    }),
     // Authored 3D grading feature lines (Issue #315): building pad FFE, north curb, south drainage swale, and ADA entry walk.
     {
       type: CREATE_FEATURE_LINE,

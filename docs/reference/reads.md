@@ -9,6 +9,10 @@ What the add-ons let a script read with `ctx.read("<id>", input)`. A read never 
 | `bim_plumbing_catalog` | Pipe types, pipe systems' looks and sizing |
 | `bim_propose_links_from_text` | Circuits proposed from typed circuit numbers |
 | `bim_read_panel` | A panel's slots |
+| `civil.corridor` | Corridor cross-sections, pavement quantities and cut and fill to formation |
+| `civil.corridor_from_landxml` | Read a LandXML alignment and profile into a corridor design |
+| `civil.corridor_landxml` | Export civil alignment, profile and finished surface to metric LandXML |
+| `civil.corridors` | Civil corridors with alignments, profiles and version numbers |
 | `civil.esc_summary` | Phased Erosion & Sediment Control (E&SC) BMP quantities, USDA soils summary, and inlet/perimeter checks |
 | `civil.export_landxml` | Export civil pipe networks, structures, grading TIN surfaces, and alignments to LandXML 1.2 XML |
 | `civil.grading_diagnostics` | Civil feature lines, live grading spot/slope annotations, and ADA/drainage slope findings |

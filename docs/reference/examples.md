@@ -18507,6 +18507,74 @@ export default defineScript({
 });
 ```
 
+## Curved road corridor and earthworks
+
+Creates a crowned road with a circular arc and a parabolic vertical curve. Changes the pavement depth, reads cross sections and quantities, compares against a synthetic survey and generates a LandXML surface.
+
+Run it: `npm run example -- civil-corridor`, or paste it to an assistant connected to the tool server. Source: [`packages/bim-script/examples/civil-corridor.ts`](../../packages/bim-script/examples/civil-corridor.ts).
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Create a road with a 20 m tangent followed by a 30 m radius quarter circle.
+ * Compare two pavement depths and check the formation against synthetic ground.
+ * Run with npm run example -- civil-corridor.
+ */
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+// LandXML lists northing before easting. The design below uses x east, y north.
+const ground = `<LandXML version="1.2"><Units><Metric linearUnit="meter"/></Units>
+  <Surfaces><Surface name="Corridor survey"><Definition surfType="TIN"><Pnts>
+    <P id="1">-10 90 0</P><P id="2">-10 160 0</P><P id="3">40 160 0</P><P id="4">40 90 0</P>
+  </Pnts><Faces><F>1 2 3</F><F>1 3 4</F></Faces></Definition></Surface></Surfaces></LandXML>`;
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["civil.corridor", "civil.grading_surface"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Create a curved access road and compare pavement quantities");
+    ctx.note({ publicNote: "Use a flat synthetic survey and a crowned carriageway to compare two pavement depths." });
+    const level = building.level(ctx, { id: "corridor-datum", name: "Access road datum", elevation: units.mm(0) });
+    civil.importLandXml(ctx, { landXml: ground, level, roles: { "Corridor survey": "existing" } });
+    const startStationMm = 100000;
+    const endStationMm = startStationMm + 20000 + 30000 * Math.PI / 2;
+    const id = civil.saveCorridor(ctx, {
+      id: "sample-access-road", level,
+      design: {
+        name: "Access road", startStationMm, intervalMm: 5000, depthMm: 250,
+        alignment: [
+          { xMm: 100000, yMm: 0 },
+          { xMm: 120000, yMm: 0, bulge: Math.tan(Math.PI / 8) },
+          { xMm: 150000, yMm: 30000 },
+        ],
+        profile: [
+          { stationMm: startStationMm, elevationMm: 100 },
+          { stationMm: 130000, elevationMm: 700, curveLengthMm: 12000 },
+          { stationMm: endStationMm, elevationMm: 200 },
+        ],
+        template: [
+          { offsetMm: -3500, deltaMm: -87.5 },
+          { offsetMm: 0, deltaMm: 0 },
+          { offsetMm: 3500, deltaMm: -87.5 },
+        ],
+      },
+    });
+    const original = civil.corridor(ctx, id);
+    civil.saveCorridor(ctx, { id, level, expectedVersion: original.version, design: { ...original.design, depthMm: 300 } });
+    const revised = civil.corridor(ctx, id, "gs-corridor-survey");
+    const xml = civil.corridorLandXml(ctx, id);
+    const imported = civil.corridorFromLandXml(ctx, xml, revised.design);
+    ctx.report("Access road", {
+      id, lengthM: revised.lengthMm / 1000, sections: revised.sections.length,
+      planAreaM2: revised.planAreaM2, surfaceAreaM2: revised.surfaceAreaM2,
+      pavementM3: revised.volumeM3, extraM3: revised.volumeM3 - original.volumeM3,
+      earthwork: revised.earthwork, landXmlAlignment: imported.name,
+    });
+  },
+});
+```
+
 ## Truck terrain on C-107 and C-108
 
 Reads six SU-30 paths and checks a custom yard truck on ramp B, without saving a vehicle to the feature line. Reports first conflicts for grade, cross slope, crest and overhangs.
