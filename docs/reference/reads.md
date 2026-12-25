@@ -9,15 +9,19 @@ What the add-ons let a script read with `ctx.read("<id>", input)`. A read never 
 | `bim_plumbing_catalog` | Pipe types, pipe systems' looks and sizing |
 | `bim_propose_links_from_text` | Circuits proposed from typed circuit numbers |
 | `bim_read_panel` | A panel's slots |
+| `civil.alignment_records` | Read alignment transfer JSON |
 | `civil.corridor` | Corridor cross-sections, pavement quantities and cut and fill to formation |
 | `civil.corridor_from_landxml` | Read a LandXML alignment and profile into a corridor design |
 | `civil.corridor_landxml` | Export civil alignment, profile and finished surface to metric LandXML |
 | `civil.corridors` | Civil corridors with alignments, profiles and version numbers |
 | `civil.design_alignment` | Design highway tangents, arcs and vertical curves or query a section at chainage |
 | `civil.esc_summary` | Phased Erosion & Sediment Control (E&SC) BMP quantities, USDA soils summary, and inlet/perimeter checks |
+| `civil.exchange` | Export applied civil design in shared metres |
 | `civil.export_landxml` | Export civil pipe networks, structures, grading TIN surfaces, and alignments to LandXML 1.2 XML |
 | `civil.grading_diagnostics` | Civil feature lines, live grading spot/slope annotations, and ADA/drainage slope findings |
 | `civil.grading_surfaces` | Civil LandXML grading TIN surfaces (metadata, bounds, plan area) |
+| `civil.networks` | Read site networks, capacities and crossing clearances |
+| `civil.road_tracking` | Vehicle swept path along a road or into a connected branch |
 | `civil.site_compliance` | Live commercial site compliance summary (zoning/FAR/open-space/parking/ADA/ITE trips, phased E&SC takeoffs, and landscaping) |
 | `civil.site_constraints` | Compare exact site evidence to authored criteria without approving a design |
 | `civil.site_diagnostics` | Civil site CRS, terrain cover depth along runs, 3D utility crossings, and cross-service handoffs |

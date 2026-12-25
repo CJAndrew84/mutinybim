@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { CorridorDesign, CorridorSection } from "./corridor-types";
 import { corridorPieces, corridorSectionAt, corridorWidthsAt } from "./corridor-geometry";
+import { validateRoadSignals } from "./road-assets-rules";
 import { verticalAt } from "./vertical-design";
 
 type Road = { id: string; design: CorridorDesign };
@@ -95,6 +96,7 @@ export function resolveJunctions(roads: readonly Road[], id: string, draft: Corr
   const previous = all.get(id);
   const { openings: _openings, tie: _tie, ...clean } = draft;
   all.set(id, draft.junction ? draft : clean);
+  validateRoadSignals(all.values());
   const changed = new Map<string, CorridorDesign>([[id, clean]]);
   const parents = new Set([previous?.junction?.mainId, draft.junction?.mainId, id]);
   for (const key of parents) {

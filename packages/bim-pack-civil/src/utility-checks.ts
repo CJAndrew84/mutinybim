@@ -256,7 +256,7 @@ function segmentNominalMm(seg: RunSegment): number {
   return s.height;
 }
 
-function segmentOuterDiamMm(seg: RunSegment): number {
+export function segmentOuterDiamMm(seg: RunSegment): number {
   const override = finiteNumber(seg.values?.[OUTER_DIAMETER_KEY]);
   if (override !== null && override > 0) return override;
   return segmentNominalMm(seg);
@@ -281,7 +281,7 @@ function linkedPartInvertMm(elements: Elements, elementId: string | undefined): 
   return finiteNumber(el.values[CIVIL_PARAM.invertElevation]);
 }
 
-function segmentEndInvertsMm(
+export function segmentEndInvertsMm(
   seg: RunSegment,
   elements: Elements,
   odMm: number,

@@ -28,7 +28,8 @@ export function Exchange({ s }: {s: CivilSession}) {
     setBusy(true)
     try {
       if (input.size > 8 * 1024 * 1024) throw new Error('Choose a LandXML file under 8 MiB.')
-      const defaults = { ...s.design, widths: undefined, sectionDirectionDeg: undefined }
+
+      const defaults = { ...s.design, assets: undefined, widths: undefined, sectionDirectionDeg: undefined }
       const next = corridorFromLandXml(await input.text(), defaults)
       s.choose(undefined, next)
       s.notify('New alignment from LandXML. Review the template before applying.')
@@ -84,6 +85,7 @@ export function Terrain({ s, services }: { s: CivilSession, services: CivilServi
       if (f.size > 2_000_000) throw new Error('Choose a LandXML TIN file up to 2 MB.')
       const command = importLandXmlCommandSchema.parse({ type: 'civil.import_landxml_surfaces', levelId: s.levelId, landXml: await f.text() })
       const result = importLandXml(command.landXml)
+      if (result.placement?.coordinates === 'shared' || result.placement?.epsgCode) throw new Error('Use Browse XML in Exchange to import terrain in shared coordinates.')
       const surface = result.surfaces[0]
       if (result.problems.length || !surface) throw new Error(result.problems.join(' ') || 'No triangulated surface found.')
       const names = result.surfaces.map(t => t.name).join(', ')

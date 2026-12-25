@@ -5930,6 +5930,10 @@ function buildShowcase(modelId: string): ModelState {
     // Elevations are project Z, independent of the drawing's vertical datum.
     corridorCommand("campus-access-road", "L1", {
       name: "South access road", startStationMm: 0, intervalMm: 5000, depthMm: 350,
+      assets: [
+        { kind: "lighting", id: "LC01", stage: "proposed", stationMm: 4000, endStationMm: 46000, offsetMm: -3650, spacingMm: 20000, heightMm: 6500, armMm: 900, powerW: 60 },
+        { kind: "marking", id: "CL01", stage: "proposed", stationMm: 0, endStationMm: 48000, offsetMm: 0, widthMm: 100, dashMm: 2000, gapMm: 4000 },
+      ],
       offsets: [{ name: "Left setting out", controls: [{ stationMm: 0, offsetMm: 3000 }, { stationMm: 24000, offsetMm: 3500 }, { stationMm: 48000, offsetMm: 3000 }] }],
       alignment: [{ xMm: 84 * FT, yMm: -20 * FT }, { xMm: 84 * FT + 48000, yMm: -20 * FT }],
       profile: [

@@ -71,14 +71,15 @@ function put(db: IDBDatabase, slot: string, expected: number, content: string): 
 
 async function startupModel() {
   const stage = new URLSearchParams(location.search).get('stage')
-  const filename = stage === 'existing' || stage === 'studies' ? stage + '.json' : 'model.json'
+  const filename = stage === 'existing' || stage === 'studies' || stage === 'coordination' ? stage + '.json' : 'model.json'
   const response = await fetch('/' + filename, { cache: 'no-store' })
   if (!response.ok) throw new Error('Could not open ' + filename + '. Check the site build.')
   return readModelSnapshot(await response.text(), filename)
 }
 
 export async function importLocal(file: File): Promise<string> {
-  const model = readModelSnapshot(await file.text(), file.name)
+  const { readCivilProject } = await import('@permitzip/bim-pack-civil/ui')
+  const model = readCivilProject(await file.text(), file.name)
   if (!model.modelId.trim() || model.modelId.includes('~')) throw new Error('Open a main model with a valid model ID.')
   bindPinnedPacks(model)
   const slot = crypto.randomUUID()

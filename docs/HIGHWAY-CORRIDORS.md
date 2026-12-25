@@ -2,6 +2,8 @@
 
 Open [MutinyBIM Civil Infrastructure](https://mutinybim-highways.netlify.app/) or choose **Civil → Civil workspace** on the MutinyBIM ribbon. In the menu layout, look under **Trades → Civil**. This workspace edits native Civil corridors in the current model. Each corridor holds its horizontal alignment, vertical alignment, section template and widening controls. **BIM model** returns to the ordinary editor for the coordinated model, drawings, schedules and IFC export. The earlier **Civil → Corridor** dialog remains available there.
 
+For drainage, utilities, street lighting, traffic signals, roadside assets and vehicle tracking, open the [coordination study](https://mutinybim-highways.netlify.app/?stage=coordination). See the [exchange guide](CIVIL-EXCHANGE.md) for the editable JSON contract, LandXML checks and desktop handover.
+
 ## Try Mill Lane R08
 
 Use [Proposed](https://mutinybim-highways.netlify.app/), [Existing](https://mutinybim-highways.netlify.app/?stage=existing) or [Studies](https://mutinybim-highways.netlify.app/?stage=studies). The [3D model](https://mutinybim-highways.netlify.app/?view=3d) opens the coordinated BIM editor. These are synthetic training models. If a device struggles with the 3D model, open the [plan-first workspace](https://mutinybim-highways.netlify.app/?view=plan).
@@ -45,6 +47,10 @@ Choose **New project** on the web to create a blank metric project and bookmark 
 | Terrain | Import a LandXML TIN up to 2 MB or select a model grading surface. Inspect the TIN on plan, ground samples along the profile, cut and fill to formation, and the actual coverage. |
 | Sections | Check offsets, surface levels, formation levels and width at the linked station. Positive offsets are left looking forward. |
 | Quantities | Check current length, plan area, finished area, thickness, pavement volume and project totals. Sum only non-overlapping corridors for a net take-off. |
+| Networks | Edit a service route and inspect its profile, cover and crossing clearances. |
+| Assets | Place and schedule signs, markings, lighting, signals and barriers. |
+| Tracking | Review the vehicle path along a road or into a connected side road. |
+| Exchange | Review the grid and save or import geometry, or download a package for the current revision. |
 | Site | Open pipe routing, the part catalogue or schedules in the BIM editor. Available parts depend on the current project catalogue. |
 
 ### Alignment controls
@@ -65,7 +71,7 @@ Use [civil-junction](../packages/bim-script/examples/civil-junction.ts) on a bla
 
 Run `npm ci` and `node --import tsx scripts/build-civil-static.ts` to create a blank metric project under `dist/civil-static`. Serve this directory at the root of an HTTPS site or on localhost. The root Netlify configuration uses this build. To preload a project, pass a model JSON path or a dedicated public data directory as the final argument, or set `CIVIL_MODEL_PATH`. Use the connected data files for this release if rebuilding the hosted example.
 
-The directory requires `model.json`. It can contain `existing.json`, `studies.json`, `references.json` and the named Fragments files. Keep unrelated files out of this directory. The build copies JSON and Fragments into the public deployment. Each model ID gets its own browser storage slot. Use a new ID to publish a new baseline without overwriting local work.
+The directory requires `model.json`. It can contain `existing.json`, `studies.json`, `coordination.json`, `references.json` and the named Fragments files. Keep unrelated files out of this directory. The build copies JSON and Fragments into the public deployment. Each model ID gets its own browser storage slot. Use a new ID to publish a new baseline without overwriting local work.
 
 The browser build runs the MutinyBIM editor and model synchronisation in one tab. Shared projects, server-backed collaboration and remote MCP connections require a separate model server. The current Civil script kit works through the standard MCP check, preview and apply tools. It is not exposed as a public write endpoint on this site.
 
@@ -107,9 +113,10 @@ Cut and fill use the Civil TIN overlay between the selected ground and **formati
 ## Exchange and automation
 
 - **Sections CSV** gives one row per template point per sampled station, including projected coordinates, finished levels, formation, optional ground level and centreline grade. Offsets follow each actual section, including taper and mitre extensions.
-- **LandXML** exchanges the horizontal and vertical design and finished TIN in local metres, northing first. Clothoids are supported. Superelevation controls use a MutinyBIM feature property. A generic recipient may ignore that extension. Import reads a single alignment and profile on the project datum. Reconnect junctions and review the template, widths and offsets after import.
+- **Exchange → Project XML** exports a shared or local project with multiple alignments. **Browse XML** offers individual designs, surfaces and supported networks.
+- The single-road **LandXML** command exchanges the horizontal and vertical design and finished TIN in local metres, northing first. Clothoids are supported. Superelevation controls use a MutinyBIM feature property. A generic recipient may ignore that extension. Import reads a single alignment and profile on the project datum. Reconnect junctions and review the template, widths and offsets after import.
 - **IFC** writes IFC4X3_ADD2 with IfcRoad, IfcAlignment, horizontal and vertical layout segments, 3D centreline geometry, exact circular return plans with sampled vertical levels and sampled offset curves. Road and kerb solids share a physical product for each corridor. Crossfall is reflected in geometry. IFC reimport does not restore editable corridor parameters. Retain JSON for authoring.
-- Run `npm run example -- civil-corridor` to build a crowned road with a tangent, a 30 m radius bend and a parabolic crest. The [working example](../packages/bim-script/examples/civil-corridor.ts) creates and revises the road, compares it with a synthetic ground model and reads back the exported alignment. [Civil script reference](reference/script-kit/civil.md) covers all six corridor functions. Script coordinates, levels, offsets, lengths and depths use **millimetres**.
+- Run `npm run example -- civil-corridor` to build a crowned road with a tangent, a 30 m radius bend and a parabolic crest. The [working example](../packages/bim-script/examples/civil-corridor.ts) creates and revises the road, compares it with a synthetic ground model and reads back the exported alignment. [Civil script reference](reference/script-kit/civil.md) covers the corridor and exchange functions. Script coordinates, levels, offsets, lengths and depths use **millimetres**.
 
 ## Scope and limits
 

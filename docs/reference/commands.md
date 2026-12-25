@@ -33,6 +33,7 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 | [`civil.import_landxml_pipe_networks`](#civilimport_landxml_pipe_networks) | add-on |
 | [`civil.import_landxml_surfaces`](#civilimport_landxml_surfaces) | add-on |
 | [`civil.save_corridor`](#civilsave_corridor) | add-on |
+| [`civil.save_network`](#civilsave_network) | add-on |
 | [`clear_classification`](#clear_classification) | kernel |
 | [`clear_group_typical`](#clear_group_typical) | kernel |
 | [`clear_sheet_markups`](#clear_sheet_markups) | kernel |
@@ -508,8 +509,15 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 
 - id: string
 - levelId: string
-- design: { name: string; startStationMm: number; alignment: { xMm: number; yMm: number; bulge?: number; transition?: {…} }[]; profile: { stationMm: number; elevationMm: number; curveLengthMm?: number }[]; intervalMm: number; template: { offsetMm: number; deltaMm: number }[]; widths?: { stationMm: number; leftMm: number; rightMm: number }[]; sectionDirectionDeg?: number; superelevation?: { stationMm: number; leftPct: number; rightPct: number }[]; criteria?: { minRadiusMm: number; maxGradePct: number; minCrestK: number; minSagK: number; maxCrossfallPct: number; maxRunoffPct: number; maxKinkDeg: number; minReturnRadiusMm?: number; maxLeftTaperPct?: number; maxRightTaperPct?: number }; offsets?: { name: string; controls: {…}[] }[]; kerb?: { widthMm: number; upstandMm: number }; junction?: { mainId: string; side: "left"|"right"; stationMm: number; leftRadiusMm: number; rightRadiusMm: number }; tie?: { setbackMm: number; grade: number; backGrade?: number; aheadGrade?: number; levelMm: number }; openings?: { side: "left"|"right"; fromMm: number; toMm: number; stationMm?: number }[]; depthMm: number }
+- design: { name: string; startStationMm: number; alignment: { xMm: number; yMm: number; bulge?: number; transition?: {…} }[]; profile: { stationMm: number; elevationMm: number; curveLengthMm?: number }[]; intervalMm: number; template: { offsetMm: number; deltaMm: number }[]; widths?: { stationMm: number; leftMm: number; rightMm: number }[]; sectionDirectionDeg?: number; superelevation?: { stationMm: number; leftPct: number; rightPct: number }[]; criteria?: { minRadiusMm: number; maxGradePct: number; minCrestK: number; minSagK: number; maxCrossfallPct: number; maxRunoffPct: number; maxKinkDeg: number; minReturnRadiusMm?: number; maxLeftTaperPct?: number; maxRightTaperPct?: number }; offsets?: { name: string; controls: {…}[] }[]; kerb?: { widthMm: number; upstandMm: number }; junction?: { mainId: string; side: "left"|"right"; stationMm: number; leftRadiusMm: number; rightRadiusMm: number }; tie?: { setbackMm: number; grade: number; backGrade?: number; aheadGrade?: number; levelMm: number }; openings?: { side: "left"|"right"; fromMm: number; toMm: number; stationMm?: number }[]; assets?: { id: string; stage: "existing"|"proposed"|"remove"|"as-built"; stationMm: number; offsetMm: number; kind: "lighting"; foundation?: {…}; endStationMm: number; spacingMm: number; heightMm: number; armMm: number; powerW: number } | { id: string; stage: "existing"|"proposed"|"remove"|"as-built"; stationMm: number; offsetMm: number; kind: "signal"; foundation?: {…}; controller: string; phase: string; heightMm: number; cycleSeconds: number; greenStartSeconds: number; greenSeconds: number; amberSeconds: number; stopStationMm: number } | { id: string; stage: "existing"|"proposed"|"remove"|"as-built"; stationMm: number; offsetMm: number; kind: "sign"; foundation?: {…}; legend: string; heightMm: number; widthMm: number; clearanceMm: number } | { id: string; stage: "existing"|"proposed"|"remove"|"as-built"; stationMm: number; offsetMm: number; kind: "marking"; endStationMm: number; widthMm: number; dashMm: number; gapMm: number } | { id: string; stage: "existing"|"proposed"|"remove"|"as-built"; stationMm: number; offsetMm: number; kind: "barrier"; endStationMm: number; widthMm: number; heightMm: number }[]; depthMm: number }
 - expectedVersion?: number
+
+## civil.save_network
+
+- id: string
+- levelId: string
+- design: { name: string; service: "storm"|"sanitary"|"water"|"fire_water"|"gas"|"electric"|"telecom"; material: "concrete"|"pvc"|"hdpe"|"ductile"; diameterMm: number; nodes: { name: string; xMm: number; yMm: number; rimMm: number; invertMm: number }[]; flowLps?: number; minCoverMm?: number } | null
+- expectedRevision?: number
 
 ## clear_classification
 

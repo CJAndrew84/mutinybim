@@ -11,6 +11,7 @@ import { GRADING_SURFACE_KIND, decodeGradingRecord, gradingSurfaceQuery, type Gr
 import { cutFillBetween } from "./tin-volume";
 import { kerbStrips } from "./kerb-solids";
 import { offsetAlignments } from "./offset-alignments";
+import { EXCHANGE_READS } from "./exchange-reads";
 import { ALIGNMENT_DESIGN_READ } from "./alignment-design";
 
 export function corridorGrounds(model: ModelState): readonly { id: string; name: string }[] {
@@ -71,7 +72,7 @@ function target(model: ModelState, input: unknown) {
 }
 
 export const CORRIDOR_READS: readonly PackReadDef[] = [
-  ALIGNMENT_DESIGN_READ,
+  ALIGNMENT_DESIGN_READ, ...EXCHANGE_READS,
   {
     id: "civil.corridor_from_landxml", label: "Read a LandXML alignment and profile into a corridor design",
     run(_model, input) {

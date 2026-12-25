@@ -8244,8 +8244,43 @@ export type CivilFeatureLineRole =
   | "ada_route" | "ada_stall" | "ada_ramp" | "parcel_boundary"
   | "setback_line" | "easement_line" | "silt_fence" | "super_silt_fence"
   | "diversion_dike" | "swept_path" | "fire_lane" | "parking_striping" | "site_fence";
+export type CivilAsset = {
+  id: string; stage: "existing" | "proposed" | "remove" | "as-built"; stationMm: number; offsetMm: number;
+} & (
+  | { kind: "lighting"; heightMm: number; endStationMm: number; spacingMm: number; armMm: number; powerW: number; foundation?: CivilBase }
+  | { kind: "signal"; controller: string; phase: string; cycleSeconds: number; greenStartSeconds: number; greenSeconds: number; amberSeconds: number; stopStationMm: number; heightMm: number; foundation?: CivilBase }
+  | { kind: "sign"; legend: string; widthMm: number; heightMm: number; clearanceMm: number; foundation?: CivilBase }
+  | { kind: "barrier"; heightMm: number; endStationMm: number; widthMm: number }
+  | { kind: "marking"; widthMm: number; endStationMm: number; dashMm: number; gapMm: number }
+);
+export interface CivilBase { widthMm: number; lengthMm: number; depthMm: number }
+export interface CivilNetworkDesign {
+  name: string; service: "storm" | "sanitary" | "water" | "fire_water" | "gas" | "electric" | "telecom";
+  material: "concrete" | "pvc" | "hdpe" | "ductile"; diameterMm: number; minCoverMm?: number; flowLps?: number;
+  nodes: { name: string; xMm: number; yMm: number; rimMm: number; invertMm: number }[];
+}
+export interface CivilNetworkSpec { id: string; level: string; design: CivilNetworkDesign | null; expectedRevision?: number }
+export interface CivilSystems {
+  revision: number;
+  networks: { id: string; name: string; version: number; design?: CivilNetworkDesign; serviceKind: string;
+    nodes: { id: string; name: string; xMm: number; yMm: number; invertMm?: number; rimMm?: number }[];
+    pipes: { id: string; name: string; diameterMm: number; capacityLps?: number; gradientPct?: number; lengthMm: number }[] }[];
+  crossings: { systemAId: string; systemBId: string; status: string; verticalClearanceMm: number; horizontalClearanceMm: number; requiredMm: number }[];
+}
+export interface CivilVehicleOptions {
+  vehicle: "car" | "su_30" | "refuse_truck" | "fire_apparatus" | "wb_50" | "wb_67";
+  offsetMm: number; clearanceMm: number; reverseRoute: boolean; turnRadiusMm?: number;
+}
+export interface CivilTrackingReport {
+  steerSaturated: boolean; maxSteerAngleUsedDeg: number; conflicts: { message: string }[];
+  bodyEnvelopeMm: { x: number; y: number }[]; clearanceEnvelopeMm: { x: number; y: number }[];
+}
+export type CivilExchangeFormat = "json" | "alignments" | "assets" | "landxml" | "csv" | "dxf";
+export interface CivilImportedRoad { design: CivilCorridorDesign; profileName: string; declaredGrid: boolean }
+
 /** Numeric millimetres throughout. East is +x, north is +y and elevations use project zero. */
 export interface CivilCorridorDesign {
+  readonly assets?: readonly CivilAsset[];
   readonly name: string;
   readonly startStationMm: number;
   /** Set bulge = tan(signed sweep / 4) for an arc or transition for a clothoid on the outgoing segment.

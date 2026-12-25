@@ -1,0 +1,41 @@
+// SPDX-License-Identifier: Apache-2.0
+import { z } from "zod";
+import { siteOf } from "@permitzip/bim-kernel";
+import type { PackReadDef } from "@permitzip/bim-pack/runtime";
+import { projectLandXml } from "./project-landxml";
+import { alignmentRecords } from "./alignment-exchange";
+import { readAlignmentRecords } from "./alignment-reader";
+import { civilExchange, finiteJson } from "./civil-exchange";
+import { civilDxf, civilFieldCsv } from "./field-export";
+import { readCorridor } from "./corridor-model";
+import { listCivilNetworks } from "./network-design";
+import { networkClearances } from "./network-clearances";
+import { roadTracking, trackingSchema } from "./road-review";
+import { corridorDesignSchema } from "./corridor-types";
+
+export const EXCHANGE_READS: readonly PackReadDef[] = [
+  { id: "civil.exchange", label: "Export applied civil design in shared metres", run(model, input) {
+    const { format } = z.strictObject({ format: z.enum(["json", "alignments", "assets", "landxml", "dxf", "csv"]) }).parse(input);
+    if (format === "landxml") return projectLandXml(model);
+    if (format === "alignments") return finiteJson(alignmentRecords(model));
+    const view = civilExchange(model);
+    if (format === "dxf") return civilDxf(view);
+    if (format === "csv") return civilFieldCsv(view);
+    return finiteJson(format === "assets" ? view.corridors.flatMap(c => c.assets) : view);
+  } },
+  { id: "civil.alignment_records", label: "Read alignment transfer JSON", run(model, input) {
+    const { text, defaults } = z.strictObject({ text: z.string(), defaults: corridorDesignSchema }).parse(input);
+    return readAlignmentRecords(text, defaults, siteOf(model));
+  } },
+  { id: "civil.networks", label: "Read site networks, capacities and crossing clearances", run(model, input) {
+    const limits = z.strictObject({ verticalMm: z.number().optional(), horizontalMm: z.number().optional() }).parse(input);
+    return { revision: model.revision, networks: listCivilNetworks(model), crossings: networkClearances(model, limits.verticalMm, limits.horizontalMm) };
+  } },
+  { id: "civil.road_tracking", label: "Vehicle swept path along a road or into a connected branch", run(model, input) {
+    const { id, options, branchId } = z.strictObject({ id: z.string(), branchId: z.string().optional(), options: trackingSchema }).parse(input);
+    const road = readCorridor(model.elements[id]);
+    const branch = branchId ? readCorridor(model.elements[branchId]) : undefined;
+    if (branch && branch.design.junction?.mainId !== road.id) throw new Error("Select a side road connected to the approach.");
+    return roadTracking(road.design, options, model, branch?.design);
+  } },
+];

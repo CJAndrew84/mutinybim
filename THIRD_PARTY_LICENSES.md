@@ -218,7 +218,7 @@ Everything the shipped code (the packages' `src/` and `bin/`, and the model serv
 | fast-uri | 3.1.9 | BSD-3-Clause | https://github.com/fastify/fast-uri |
 | fast-xml-builder | 1.3.2 | MIT | https://github.com/NaturalIntelligence/fast-xml-builder |
 | fast-xml-parser | 5.12.1 | MIT | https://github.com/NaturalIntelligence/fast-xml-parser |
-| fflate | 0.8.3 | MIT | https://github.com/101arrowz/fflate |
+| fflate | 0.8.4 | MIT | https://github.com/101arrowz/fflate |
 | finalhandler | 2.1.1 | MIT | https://github.com/pillarjs/finalhandler |
 | flatbuffers | 25.2.10 | Apache-2.0 | https://github.com/google/flatbuffers |
 | forwarded | 0.2.0 | MIT | https://github.com/jshttp/forwarded |

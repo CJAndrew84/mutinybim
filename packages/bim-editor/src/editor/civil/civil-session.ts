@@ -5,12 +5,13 @@ import {
   corridorCommand, corridorDesignSchema, corridorGrounds, corridorLengthMm, corridorSectionAt, horizontalElements, listCorridors, previewCorridor,
   updateAlignment, resolveJunctions, offsetAlignments, buildCorridor, kerbStrips, type CorridorDesign, type CorridorSummary,
 } from '@permitzip/bim-pack-civil/ui'
+import type { NetworkDraft } from './NetworkDesigner'
 import type { WorkflowServices } from '../contributions/types'
 import { newId } from '../views-sheets/types'
 import { toDesign, toDraft } from './corridor-draft'
 
 export type CivilServices = Pick<WorkflowServices, 'selectedIds' | 'editBlocked' | 'modelToolsOff' | 'submit' | 'select' | 'levelId'>
-export type Mode = 'Horizontal' | 'Vertical' | 'Corridor' | 'Sections' | 'Quantities' | 'Terrain' | 'Site' | 'Junction' | 'Offsets' | 'Checks'
+export type Mode = 'Horizontal' | 'Vertical' | 'Corridor' | 'Sections' | 'Quantities' | 'Terrain' | 'Site' | 'Junction' | 'Offsets' | 'Checks' | 'Networks' | 'Assets' | 'Exchange' | 'Tracking'
 export type Change = (patch: Partial<CorridorDesign>) => void
 export const metres = (n: number) => (n / 1000).toFixed(3)
 export const reason = (e: unknown) => e instanceof Error ? e.message : 'Check the design parameters.'
@@ -37,6 +38,9 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     roads.find(r => r.design.openings?.length) ?? roads.find(r => r.design.widths?.length) ?? roads.find(r => r.design.alignment.some(p => !!p.bulge)) ?? roads[0]))
   const { road, past, future } = state
   const draftId = road?.id ?? '__civil_draft__'
+  const [networkLimits, setNetworkLimits] = useState({ vertical: 300, horizontal: 500, selection: '' })
+  const [networkDraft, setNetworkDraft] = useState<NetworkDraft | null>(null)
+  const [signalSeconds, setSignalSeconds] = useState(0)
   const [highlight, selectOffset] = useState('')
   const family = useMemo(() => {
     try {
@@ -79,12 +83,12 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     design: d, paths: offsetAlignments(d, buildCorridor(d)),
   })), [otherDesigns])
   useEffect(() => {
-    publish?.(dirty || !!saving)
-    if (!dirty && !saving) return
+    publish?.(dirty || !!saving || !!networkDraft)
+    if (!dirty && !saving && !networkDraft) return
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty, saving, publish])
+  }, [dirty, saving, networkDraft, publish])
   useEffect(() => {
     if (!saving) return
     const saved = roads.find(r => r.id === saving.id && r.version > saving.version)
@@ -104,7 +108,11 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
   }, [saving, roads, design])
 
   function reset() { fail(''); notify('') }
-  function allow() { return !saving && (!dirty || window.confirm('Discard unapplied alignment edits?')) }
+  function allow() {
+    if (saving || ((dirty || networkDraft) && !window.confirm('Discard unapplied civil edits?'))) return false
+    setNetworkDraft(null)
+    return true
+  }
   function choose(target?: CorridorSummary, copy?: CorridorDesign) {
     if (!allow()) return
     const next = start(target, copy)
@@ -154,7 +162,8 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     } catch (e) { fail(reason(e)) }
   }
   return {
-    strings, highlight, selectOffset, labelled, roads, grounds, ground, setGround, road, current, design, report, section, stationMm, seek, end,
+    signalSeconds, setSignalSeconds,
+    networkLimits, setNetworkLimits, networkDraft, setNetworkDraft, strings, highlight, selectOffset, labelled, roads, grounds, ground, setGround, road, current, design, report, section, stationMm, seek, end,
     dirty, saving, blocked, notice, problem, fail, notify, issue, reset, levelId,
     mode, modeTo, others, otherDesigns, change, record, choose, allow, apply, undo, redo, past, future,
     h: Math.min(h, design.alignment.length - 1), hPoint, v: Math.min(v, design.profile.length - 1), vPoint,

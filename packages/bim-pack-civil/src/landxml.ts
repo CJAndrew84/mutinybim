@@ -26,6 +26,14 @@ export const MAX_TIN_POINTS = 16000;
 /** Maximum XML element nesting depth allowed during LandXML parsing. */
 export const MAX_XML_DEPTH = 64;
 
+/** Roadway refs in LandXML 1.2 are xs:list, so each referenced name must be a single token. */
+export const roadwayRef = (name: string) => name.replace(/\s/g, "_");
+
+export function roadwayLabel(name: string, desc?: string) {
+  const label = desc?.startsWith("MutinyBIM label: ") ? desc.slice("MutinyBIM label: ".length) : "";
+  return label && roadwayRef(label) === name ? label : name;
+}
+
 const LINEAR_UNITS: ReadonlyMap<string, UnitFor<"length"> | "ussurveyfoot"> = new Map([
   ["millimeter", "mm"],
   ["centimeter", "cm"],
@@ -42,7 +50,15 @@ export interface LandXmlOptions {
   readonly roles?: Readonly<Record<string, SurfaceRole>>;
 }
 
+export interface LandXmlPlacement {
+  readonly epsgCode?: string;
+  readonly verticalDatum?: string;
+  readonly horizontalDatum?: string;
+  readonly coordinates?: string;
+}
+
 export interface LandXmlImport {
+  readonly placement?: LandXmlPlacement;
   readonly surfaces: readonly GradingSurface[];
   /** Why a surface or the file could not be used. The command imports nothing when this is non-empty. */
   readonly problems: readonly string[];
@@ -206,6 +222,17 @@ function childrenNamed(node: XmlNode, name: string): XmlNode[] {
   return node.children.filter((child) => child.name === name);
 }
 
+export function xmlPlacement(root: XmlNode, problems: string[]): LandXmlPlacement | undefined {
+  const systems = childrenNamed(root, "CoordinateSystem");
+  const system = systems[0];
+  if (systems.length > 1) problems.push("Several coordinate systems are defined. Supply a single project grid.");
+  const frame = system?.children.find(f => f.name === "Feature" && f.attrs.code === "MutinyBIM.Frame.v1");
+  const coordinates = frame?.children.find(c => c.name === "Property" && c.attrs.label === "coordinates")?.attrs.value;
+  const placement = system && { epsgCode: system.attrs.epsgCode, verticalDatum: system.attrs.verticalDatum,
+    horizontalDatum: system.attrs.horizontalDatum, coordinates };
+  return placement;
+}
+
 function inferRole(name: string): SurfaceRole {
   const n = name.toLowerCase();
   if (/\b(existing|exist|original)\b/.test(n) || /\beg\b/.test(n)) return "existing";
@@ -287,7 +314,7 @@ function planArea(points: readonly TinVertex[], faces: readonly TinFace[]): numb
 }
 
 function readSurface(node: XmlNode, unit: FileUnit, roles: LandXmlOptions["roles"], taken: Set<string>, problems: string[], notes: string[]): GradingSurface | null {
-  const name = node.attrs.name?.trim() || "Surface";
+  const name = roadwayLabel(node.attrs.name?.trim() || "Surface", node.attrs.desc);
   const definitions = childrenNamed(node, "Definition");
   if (definitions.length === 0) {
     problems.push(`${name} has no Definition. A TIN needs Pnts and Faces.`);
@@ -422,9 +449,9 @@ export function importLandXml(xml: string, options: LandXmlOptions = {}): LandXm
   const unit = fileUnit(token);
   if (typeof unit === "string") return { surfaces: [], problems: [unit], notes };
   if (unit.note) notes.push(unit.note);
-  const group = childrenNamed(root, "Surfaces")[0];
-  if (!group) return { surfaces: [], problems: ["This LandXML file has no Surfaces element."], notes };
-  const nodes = childrenNamed(group, "Surface");
+  const groups = childrenNamed(root, "Surfaces");
+  if (!groups.length) return { surfaces: [], problems: ["This LandXML file has no Surfaces element."], notes };
+  const nodes = groups.flatMap(group => childrenNamed(group, "Surface"));
   if (nodes.length === 0) return { surfaces: [], problems: ["This LandXML file has no surface."], notes };
   const taken = new Set<string>();
   const surfaces: GradingSurface[] = [];
@@ -433,5 +460,6 @@ export function importLandXml(xml: string, options: LandXmlOptions = {}): LandXm
     if (surface) surfaces.push(surface);
   }
   if (surfaces.length === 0 && problems.length === 0) problems.push("This LandXML file has no TIN surface (Pnts and Faces).");
-  return { surfaces, problems, notes };
+  const placement = xmlPlacement(root, problems);
+  return { surfaces, problems, notes, ...(placement ? { placement } : {}) };
 }

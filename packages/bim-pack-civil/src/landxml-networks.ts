@@ -38,7 +38,7 @@ import {
   type ProfilePoint,
 } from "@permitzip/bim-pack/runtime";
 import { CIVIL_CLASS, CIVIL_PARAM, CIVIL_RCP, CIVIL_STORM_SERVICE } from "./ids";
-import { MAX_XML_DEPTH, US_SURVEY_FOOT_METRES } from "./landxml";
+import { MAX_XML_DEPTH, US_SURVEY_FOOT_METRES, roadwayLabel, xmlPlacement, type LandXmlPlacement } from "./landxml";
 import { readGradingSurfaces } from "./surfaces";
 import { landXmlSpiral, spiralChords } from "./clothoid";
 
@@ -174,6 +174,8 @@ export interface LandXmlPipe {
 }
 
 export interface LandXmlPipeNetwork {
+  readonly settingsJson?: string;
+  readonly hasCurvedPipes?: boolean;
   readonly name: string;
   readonly pipeNetType: string;
   readonly networkType: LandXmlNetworkType;
@@ -213,6 +215,7 @@ export interface LandXmlPipeImportOptions {
 }
 
 export interface LandXmlPipeImportResult {
+  readonly placement?: LandXmlPlacement;
   readonly networks: readonly LandXmlPipeNetwork[];
   readonly linearUnit: string;
   readonly diameterUnit: string;
@@ -275,9 +278,12 @@ export interface LandXmlAlignment {
   readonly coordGeom: readonly LandXmlCoordGeomElement[];
   readonly profiles: readonly LandXmlProfile[];
   readonly superelevationJson?: string;
+  readonly offsetParent?: string;
+  readonly sectionJson?: string;
 }
 
 export interface LandXmlAlignmentImportResult {
+  readonly placement?: LandXmlPlacement;
   readonly alignments: readonly LandXmlAlignment[];
   readonly linearUnit: string;
   readonly problems: readonly string[];
@@ -1000,7 +1006,7 @@ function parsePipeNode(
     rawMaterial = circNode.attrs.material?.trim() || undefined;
     const t = optionalAttrNumber(circNode, "thickness");
     if (t !== undefined && t > 0) thicknessMm = t * units.diameterFactorMm;
-    manning = optionalAttrNumber(circNode, "manning");
+    manning = optionalAttrNumber(circNode, "mannings") ?? optionalAttrNumber(circNode, "manning");
     hazenWilliams = optionalAttrNumber(circNode, "hazenWilliams");
   } else if (rectNode) {
     const w = optionalAttrNumber(rectNode, "width");
@@ -1196,7 +1202,12 @@ export function parseLandXmlPipeNetworks(
       pipes.push(parsedPipe);
     }
 
+    const meta = childrenNamed(netNode, "Feature").filter(f => f.attrs.code === "MutinyBIM.Network.v1");
+    const props = meta.flatMap(f => childrenNamed(f, "Property")).filter(p => p.attrs.label === "settings");
+    if (meta.length && (meta.length !== 1 || props.length !== 1 || !props[0]?.attrs.value)) problems.push("Malformed network settings.");
     networks.push({
+      ...(props[0]?.attrs.value ? { settingsJson: props[0].attrs.value } : {}),
+      ...(pipeNodes.some(p => childrenNamed(p, "Center").length) ? { hasCurvedPipes: true } : {}),
       name: netName,
       pipeNetType: rawPipeNetType || mapped.networkType,
       networkType: mapped.networkType,
@@ -1210,6 +1221,7 @@ export function parseLandXmlPipeNetworks(
   const quantities = computePipeNetworkQuantities(networks);
   return {
     networks,
+    placement: xmlPlacement(root, problems),
     linearUnit: units.linearToken,
     diameterUnit: units.diameterToken,
     quantities,
@@ -1252,7 +1264,16 @@ function parseAlignmentNode(
   problems: string[],
   notes: string[],
 ): LandXmlAlignment | null {
-  const name = node.attrs.name?.trim() || `Alignment ${index + 1}`;
+  const name = roadwayLabel(node.attrs.name?.trim() || `Alignment ${index + 1}`, node.attrs.desc);
+  if (node.attrs.staStart !== undefined && optionalAttrNumber(node, "staStart") === undefined) {
+    problems.push(`Alignment "${name}": invalid start station.`);
+  }
+  if (node.attrs.length !== undefined && !((optionalAttrNumber(node, "length") ?? 0) > 0)) {
+    problems.push(`Alignment "${name}": invalid length.`);
+  }
+  if (childrenNamed(node, "StaEquation").length) problems.push(`Alignment "${name}": station equations are unsupported.`);
+  if (childrenNamed(node, "CoordGeom").length > 1) problems.push(`Alignment "${name}": multiple CoordGeom groups are unsupported.`);
+  if (childrenNamed(node, "Superelevation").length) notes.push(`Alignment "${name}": standard Superelevation records require a separate review of the bank controls.`);
   const rawStaStart = optionalAttrNumber(node, "staStart") ?? 0;
   const staStartMm = rawStaStart * units.linearFactorMm;
   const rawLength = optionalAttrNumber(node, "length");
@@ -1263,6 +1284,9 @@ function parseAlignmentNode(
 
   if (coordGeomNode) {
     for (const child of coordGeomNode.children) {
+      if (child.attrs.length !== undefined && !((optionalAttrNumber(child, "length") ?? 0) > 0)) {
+        problems.push(`Alignment "${name}": <${child.name}> has an invalid length.`);
+      }
       if (child.name === "Line") {
         const start = parsePlanPoint(childrenNamed(child, "Start")[0], units.linearFactorMm);
         const end = parsePlanPoint(childrenNamed(child, "End")[0], units.linearFactorMm);
@@ -1282,7 +1306,15 @@ function parseAlignmentNode(
           problems.push(`Alignment "${name}": <Curve> requires valid <Start>, <Center>, and <End> coordinates.`);
           continue;
         }
-        const rawRot = (child.attrs.rot ?? "ccw").trim().toLowerCase();
+        const rawRot = (child.attrs.rot ?? "").trim().toLowerCase();
+        if (rawRot !== "cw" && rawRot !== "ccw") {
+          problems.push(`Alignment "${name}": <Curve> requires rot="cw" or rot="ccw".`);
+          continue;
+        }
+        if (child.attrs.radius !== undefined && !((optionalAttrNumber(child, "radius") ?? 0) > 0)) {
+          problems.push(`Alignment "${name}": <Curve> has an invalid radius.`);
+          continue;
+        }
         const rot: "cw" | "ccw" = rawRot === "cw" ? "cw" : "ccw";
         const geom = computeCurveSweepAndBulge(start, center, end, rot);
         const attrRadius = optionalAttrNumber(child, "radius");
@@ -1345,6 +1377,7 @@ function parseAlignmentNode(
 
   const profiles: LandXmlProfile[] = [];
   for (const profNode of childrenNamed(node, "Profile")) {
+    if (childrenNamed(profNode, "ProfSurf").length) notes.push(`Alignment "${name}": terrain profiles are references, only ProfAlign designs can be imported.`);
     const profName = profNode.attrs.name?.trim() || `${name} Profile`;
     for (const profAlignNode of childrenNamed(profNode, "ProfAlign")) {
       const paName = profAlignNode.attrs.name?.trim() || profName;
@@ -1374,6 +1407,8 @@ function parseAlignmentNode(
             elevationMm: nums[1]! * units.linearFactorMm,
             lengthMm: len * units.linearFactorMm,
           });
+        } else if (child.name !== "Feature") {
+          problems.push(`Alignment "${name}", profile "${paName}": unsupported vertical geometry <${child.name}>.`);
         }
       }
       if (elements.length > 0) {
@@ -1382,6 +1417,13 @@ function parseAlignmentNode(
     }
   }
 
+  const offset = childrenNamed(node, "Feature").find(f => f.attrs.code === "MutinyBIM.Offset.v1");
+  const offsetParent = offset?.children.find(c => c.name === "Property" && c.attrs.label === "parent")?.attrs.value;
+  const section = childrenNamed(node, "Feature").filter(f => f.attrs.code === "MutinyBIM.Section.v1");
+  const settings = section.flatMap(f => childrenNamed(f, "Property")).filter(p => p.attrs.label === "section-mm");
+  if (section.length && (section.length !== 1 || settings.length !== 1 || !settings[0]?.attrs.value)) {
+    problems.push("Invalid section feature in alignment " + name + ".");
+  }
   const cant = childrenNamed(node, "Feature").filter(f => f.attrs.code === "MutinyBIM.Superelevation.v1");
   const control = cant.flatMap(f => childrenNamed(f, "Property")).filter(p => p.attrs.label === "controls-mm-pct");
   if (cant.length && (cant.length !== 1 || control.length !== 1 || !control[0]?.attrs.value)) {
@@ -1394,6 +1436,8 @@ function parseAlignmentNode(
     lengthMm,
     coordGeom,
     profiles,
+    ...(offsetParent ? { offsetParent } : {}),
+    ...(settings[0]?.attrs.value ? { sectionJson: settings[0].attrs.value } : {}),
     ...(control[0]?.attrs.value ? { superelevationJson: control[0].attrs.value } : {}),
   };
 }
@@ -1462,7 +1506,8 @@ export function parseLandXmlAlignments(xml: string): LandXmlAlignmentImportResul
     if (parsed) alignments.push(parsed);
   }
 
-  return { alignments, linearUnit: units.linearToken, problems, notes };
+  const placement = xmlPlacement(root, problems);
+  return { alignments, linearUnit: units.linearToken, problems, notes, ...(placement ? { placement } : {}) };
 }
 
 /** Convert a parsed `LandXmlProfile` into ascending `ProfilePoint[]`, sampling parabolic vertical curves smoothly. */

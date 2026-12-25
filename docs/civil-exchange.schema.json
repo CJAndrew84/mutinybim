@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "MutinyBIM Civil exchange 1.0",
+  "description": "Validate the civilExchange member of a project or the direct civil.exchange JSON response. Native records are retained in the parent project file.",
+  "type": "object",
+  "required": ["format", "version", "projectId", "revision", "coordinates", "corridors", "networks", "surfaces", "clearanceReview"],
+  "properties": {
+    "format": { "const": "MutinyBIM.Civil" },
+    "version": { "const": "1.0.0" },
+    "projectId": { "$ref": "#/$defs/name" },
+    "revision": { "$ref": "#/$defs/index" },
+    "coordinates": {
+      "type": "object",
+      "required": ["units", "axes", "origin", "rotationDeg", "gridScale", "crs", "offsetPositive", "faceIndexBase"],
+      "properties": {
+        "units": { "const": "m" },
+        "axes": { "const": ["east", "north", "up"] },
+        "origin": { "$ref": "#/$defs/position" },
+        "rotationDeg": { "type": "number" },
+        "gridScale": { "$ref": "#/$defs/positive" },
+        "crs": { "type": ["object", "null"] },
+        "offsetPositive": { "const": "left" },
+        "faceIndexBase": { "const": 0 }
+      }
+    },
+    "corridors": { "type": "array", "items": { "$ref": "#/$defs/corridor" } },
+    "networks": { "type": "array", "items": { "$ref": "#/$defs/network" } },
+    "surfaces": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "name", "role", "points", "faces"],
+        "properties": { "points": { "$ref": "#/$defs/points" }, "faces": { "$ref": "#/$defs/faces" } }
+      }
+    },
+    "clearanceReview": {
+      "type": "object",
+      "required": ["verticalM", "horizontalM", "crossings"],
+      "properties": {
+        "verticalM": { "type": "number" },
+        "horizontalM": { "type": "number" },
+        "crossings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["x", "y", "a", "b", "kind", "status", "requiredM", "verticalM", "horizontalM"],
+            "properties": { "status": { "enum": ["clear", "clash", "vertical_clearance", "horizontal_clearance"] } }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "name": { "type": "string", "minLength": 1 },
+    "index": { "type": "integer", "minimum": 0 },
+    "positive": { "type": "number", "exclusiveMinimum": 0 },
+    "guid": { "type": "string", "format": "uuid" },
+    "position": {
+      "type": "object", "required": ["x", "y", "z"],
+      "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "z": { "type": "number" } }
+    },
+    "point": {
+      "type": "object", "required": ["X", "Y", "Z"],
+      "properties": { "X": { "type": "number" }, "Y": { "type": "number" }, "Z": { "type": "number" } }
+    },
+    "points": { "type": "array", "items": { "$ref": "#/$defs/position" } },
+    "faces": {
+      "type": "array",
+      "items": {
+        "type": "object", "required": ["a", "b", "c"],
+        "properties": { "a": { "$ref": "#/$defs/index" }, "b": { "$ref": "#/$defs/index" }, "c": { "$ref": "#/$defs/index" } }
+      }
+    },
+    "entity": {
+      "type": "object", "required": ["Id", "EntityType", "StartStation", "EndStation", "StartPoint", "EndPoint", "Length"],
+      "properties": {
+        "Id": { "$ref": "#/$defs/guid" },
+        "EntityType": { "enum": ["Tangent", "Arc", "Spiral", "ParabolaSymmetric"] },
+        "StartPoint": { "$ref": "#/$defs/point" }, "EndPoint": { "$ref": "#/$defs/point" },
+        "StartStation": { "type": "number" }, "EndStation": { "type": "number" },
+        "Length": { "$ref": "#/$defs/positive" }, "MidPoint": { "$ref": "#/$defs/point" },
+        "PVI": { "$ref": "#/$defs/point" }, "CenterPoint": { "$ref": "#/$defs/point" }
+      },
+      "allOf": [
+        { "if": { "properties": { "EntityType": { "const": "Arc" } } }, "then": { "required": ["Radius", "CenterPoint", "Clockwise", "SweepAngle"] } },
+        { "if": { "properties": { "EntityType": { "const": "Spiral" } } }, "then": { "required": ["RadiusStart", "RadiusEnd", "SpiralDefinition", "SpiralDirection"] } },
+        { "if": { "properties": { "EntityType": { "const": "ParabolaSymmetric" } } }, "then": { "required": ["PVI", "MidPoint", "GradeIn", "GradeOut"] } }
+      ]
+    },
+    "axis": {
+      "type": "object", "required": ["Id", "Name", "StartStation", "EndStation", "Length", "Entities"],
+      "properties": {
+        "Id": { "$ref": "#/$defs/guid" }, "Name": { "$ref": "#/$defs/name" },
+        "Entities": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/entity" } }
+      }
+    },
+    "alignment": {
+      "allOf": [{ "$ref": "#/$defs/axis" }],
+      "type": "object", "required": ["Profiles", "SampleLines", "CustomData"],
+      "properties": {
+        "Profiles": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/axis" } },
+        "SampleLines": { "type": "array", "items": { "type": "object", "required": ["Station", "LeftPoint", "RightPoint", "CenterPoint"] } }
+      }
+    },
+    "asset": {
+      "type": "object",
+      "required": ["SchemaVersion", "AssetId", "Kind", "Units", "CatalogueId", "CatalogueVersion", "Parameters", "Sources", "points", "stage"],
+      "properties": {
+        "SchemaVersion": { "const": 1 }, "AssetId": { "$ref": "#/$defs/guid" },
+        "Kind": { "enum": ["lighting", "signal", "sign", "barrier", "marking"] },
+        "Units": { "const": "m" }, "CatalogueId": { "$ref": "#/$defs/name" },
+        "CatalogueVersion": { "$ref": "#/$defs/name" }, "points": { "$ref": "#/$defs/points" },
+        "Parameters": { "type": "object", "additionalProperties": { "type": "number" } },
+        "Sources": { "type": "array", "minItems": 1, "items": { "type": "object", "required": ["FileId", "ModelId", "ElementId", "SourceRevision"] } }
+      }
+    },
+    "corridor": {
+      "type": "object",
+      "required": ["id", "name", "revision", "levelId", "alignment", "depthM", "template", "sections", "faces", "offsets", "assets", "quantities"],
+      "properties": {
+        "id": { "$ref": "#/$defs/name" }, "revision": { "$ref": "#/$defs/index" }, "alignment": { "$ref": "#/$defs/alignment" },
+        "depthM": { "$ref": "#/$defs/positive" }, "faces": { "$ref": "#/$defs/faces" },
+        "assets": { "type": "array", "items": { "$ref": "#/$defs/asset" } },
+        "template": { "type": "array", "minItems": 3, "items": { "type": "object", "required": ["offsetM", "deltaM"] } },
+        "sections": { "type": "array", "minItems": 2, "items": { "type": "object", "required": ["stationM", "gradePct", "points"], "properties": { "points": { "$ref": "#/$defs/points" } } } },
+        "offsets": { "type": "array", "items": { "type": "object", "required": ["name", "kind", "points"], "properties": { "points": { "$ref": "#/$defs/points" } } } }
+      }
+    },
+    "network": {
+      "type": "object", "required": ["id", "name", "serviceKind", "version", "nodes", "pipes"],
+      "properties": {
+        "nodes": { "type": "array", "items": { "type": "object", "required": ["id", "x", "y"] } },
+        "pipes": { "type": "array", "items": {
+          "type": "object", "required": ["id", "start", "end", "diameterM", "lengthM", "material"],
+          "properties": { "start": { "$ref": "#/$defs/position" }, "end": { "$ref": "#/$defs/position" }, "diameterM": { "$ref": "#/$defs/positive" } }
+        } }
+      }
+    }
+  }
+}

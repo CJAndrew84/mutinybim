@@ -91,7 +91,8 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
         else toast.success('IFC 4.3 · Applied model exported without linked references.')
         return
       }
-      const href = URL.createObjectURL(new Blob([JSON.stringify({ ...head, modelId: model.modelId })], { type: 'application/json' }))
+      const { civilProjectJson } = await import('@permitzip/bim-pack-civil/ui')
+      const href = URL.createObjectURL(new Blob([civilProjectJson({ ...head, modelId: model.modelId })], { type: 'application/json' }))
       const link = document.createElement('a')
       link.download = head.modelId.replace(/[^a-z0-9_-]/gi, '-') + '-r' + head.revision + '.json'
       link.href = href
@@ -100,7 +101,7 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
     } catch (e) { toast.error(message(e)) }
     finally { setBusy(false) }
   }
-  const stage = /^mill-lane-(existing|proposed|studies)$/.exec(model.modelId)?.[1]
+  const stage = /^mill-lane-(existing|proposed|studies|coordination)$/.exec(model.modelId)?.[1]
   const title = model.modelId.replace(/[-_]+/g, ' ')
   return <EditorHostProvider host={editor}>
     <header className="flex h-12 shrink-0 items-center gap-1 overflow-x-auto border-b border-(--mutiny-border) bg-(--mutiny-panel) px-2 text-xs text-(--mutiny-text) sm:gap-2 sm:px-3">
@@ -109,12 +110,13 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
         <strong className="hidden text-sm tracking-tight sm:inline">MutinyBIM</strong>
         <span className="hidden border-l border-(--mutiny-border) pl-3 font-medium text-(--mutiny-muted) lg:inline">Civil Infrastructure</span>
       </div>
-      <strong className="max-w-48 shrink-0 truncate border-l border-(--mutiny-border) pl-3 capitalize">{stage ? 'Mill Lane' : title}</strong>
-      {stage && slot.startsWith('seed:') && <NativeSelect className="h-7 w-28 shrink-0 text-xs" aria-label="Model stage" value={stage}
+      <strong className="max-w-48 shrink-0 truncate border-l border-(--mutiny-border) pl-3 capitalize">{stage === 'coordination' ? 'Mill Lane · Example' : stage ? 'Mill Lane' : title}</strong>
+      {stage && slot.startsWith('seed:') && <NativeSelect className="h-7 w-48 shrink-0 text-xs" aria-label="Model stage" value={stage}
         disabled={busy || dirty} onChange={e => void switchStage(e.target.value)}>
         <option value="existing">Existing</option>
         <option value="proposed">Proposed</option>
         <option value="studies">Studies</option>
+        <option value="coordination">Coordination study</option>
       </NativeSelect>}
       <span className="ml-auto hidden shrink-0 pr-2 text-(--mutiny-muted) 2xl:block">{dirty ? 'Apply edits before saving' : 'Browser storage'}</span>
       <div className="ml-auto flex shrink-0 items-center gap-1 2xl:ml-0">
@@ -131,7 +133,7 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
         <Button size="sm" disabled={busy || dirty} variant="ghost" aria-label="Open JSON" title="Open JSON" onClick={() => file.current?.click()}>
           <FileUp /><span className="hidden md:inline">Open JSON</span>
         </Button>
-        <Button size="sm" disabled={busy || dirty} variant="outline" aria-label="Save JSON" title="Save applied model as JSON" onClick={() => void download()}>
+        <Button size="sm" disabled={busy || dirty} variant="outline" aria-label="Save JSON" title="Save editable project and shared civil data" onClick={() => void download()}>
           <Download /><span className="hidden md:inline">Save JSON</span>
         </Button>
         {enabled && <Button size="sm" disabled={busy || dirty} aria-label="Export IFC 4.3"

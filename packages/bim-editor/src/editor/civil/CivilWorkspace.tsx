@@ -9,7 +9,11 @@ import {
 } from 'lucide-react'
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, Input, NativeSelect, cn } from '@permitzip/bim-ui'
 import type { ModelState } from '@permitzip/bim-kernel'
-import { GitMerge, ListChecks, Waypoints } from 'lucide-react'
+import { NetworkDesigner, NetworkOverlay } from './NetworkDesigner'
+import { RoadAssets, RoadAssetsOverlay } from './RoadAssets'
+import { ProjectExchange } from './ProjectExchange'
+import { RoadReview, ReviewOverlay, useRoadReview } from './RoadReview'
+import { GitMerge, ListChecks, Waypoints, Cable, TrafficCone, Truck, ArrowRightLeft } from 'lucide-react'
 import { JunctionDesigner, OffsetDesigner, OffsetOverlay } from './JunctionDesigner'
 import { CriteriaDesigner } from './CriteriaDesigner'
 import { AlignmentTable } from './AlignmentTable'
@@ -29,7 +33,9 @@ const modes = [
   ['Horizontal', Spline, 'Horizontal alignment'], ['Vertical', ChartSpline, 'Vertical alignment'],
   ['Junction', GitMerge, 'Road junction'], ['Offsets', Waypoints, 'Offset alignments'],
   ['Corridor', Construction, 'Corridor template'], ['Sections', ScanLine, 'Cross sections'],
-  ['Terrain', Mountain, 'Terrain & earthworks'], ['Quantities', Calculator, 'Quantities'], ['Checks', ListChecks, 'Design checks'], ['Site', HardHat, 'Site & utilities'],
+  ['Terrain', Mountain, 'Terrain & earthworks'], ['Quantities', Calculator, 'Quantities'], ['Checks', ListChecks, 'Design checks'],
+  ['Networks', Cable, 'Drainage & utilities'], ['Assets', TrafficCone, 'Road assets & signals'],
+  ['Tracking', Truck, 'Vehicle tracking'], ['Site', HardHat, 'Site & utilities'], ['Exchange', ArrowRightLeft, 'Civil data exchange'],
 ] as const
 const headings = { plan: 'Plan', profile: 'Long section', section: 'Cross section' }
 type Panel = keyof typeof headings
@@ -51,7 +57,8 @@ function Plot({ panel, expanded, toggle, choose, summary, children }: {
   </section>
 }
 
-function Inspector({ s, services, actions, exit, close }: Pick<Props, 'actions' | 'services'> & {
+function Inspector({ s, services, model, review, actions, exit, close }: Pick<Props, 'actions' | 'services' | 'model'> & {
+  review: ReturnType<typeof useRoadReview>
   s: CivilSession, exit: () => boolean, close: () => void
 }) {
   const { design, mode, change, seek, stationMm } = s
@@ -93,7 +100,11 @@ function Inspector({ s, services, actions, exit, close }: Pick<Props, 'actions' 
       {mode === 'Terrain' && <Terrain s={s} services={services} />}
       {mode === 'Quantities' && <Quantities s={s} />}
       {mode === 'Site' && <SiteTools actions={actions} exit={exit} />}
-      <Exchange s={s} />
+      {mode === 'Networks' && <NetworkDesigner s={s} services={services} model={model} />}
+      {mode === 'Assets' && <RoadAssets s={s} />}
+      {mode === 'Tracking' && <RoadReview review={review} />}
+      {mode === 'Exchange' && <ProjectExchange s={s} model={model} services={services} />}
+      {mode !== 'Exchange' && mode !== 'Networks' && mode !== 'Assets' && mode !== 'Tracking' && <Exchange s={s} />}
     </div>
   </aside>
 }
@@ -101,6 +112,7 @@ function Inspector({ s, services, actions, exit, close }: Pick<Props, 'actions' 
 export function CivilWorkspace({ model, services, actions, dock, onClose }: Props) {
   const s = useCivilSession(model, services, dock?.setDirty)
   const { design, seek, stationMm, report, mode } = s
+  const review = useRoadReview(s, model)
   const [showTable, setTable] = useState(false)
   const [left, toggleLeft] = useState(() => window.innerWidth >= 1200)
   const [right, toggleRight] = useState(() => window.innerWidth >= 900)
@@ -141,15 +153,15 @@ export function CivilWorkspace({ model, services, actions, dock, onClose }: Prop
       if (e.target instanceof HTMLInputElement) return
       if (key === 'z' || key === 'y') { e.preventDefault(); if (key === 'y' || e.shiftKey) s.redo(); else s.undo() }
     }}>
-    <div className={cn('flex h-12 shrink-0 items-center gap-1 border-b border-(--mutiny-border) px-2', !dock && 'pr-12')}>
+    <div className={cn('flex shrink-0 flex-wrap items-center gap-1 border-b py-1 md:py-1.5 border-(--mutiny-border) px-2', !dock && 'pr-12')}>
       <Button variant="ghost" size="icon-sm" title="Project explorer" aria-label="Project explorer" aria-pressed={left}
         onClick={() => { toggleLeft(!left); if (window.innerWidth < 1200) toggleRight(false) }}><PanelLeft /></Button>
-      <nav aria-label="Civil design" className="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto">
+      <nav aria-label="Civil design" className="grid min-w-0 flex-[1_1_740px] grid-cols-3 items-center gap-0.5 sm:grid-cols-5 md:grid-cols-7 min-[1800px]:flex">
         {modes.map(([name, Icon, title]) => <Button variant="ghost" size="sm" key={name} title={title} aria-pressed={mode === name}
-          className={cn('h-8 px-2 text-xs', mode === name && 'border-(--mutiny-selection) bg-(--mutiny-accent-subtle) font-semibold')}
+          className={cn('h-8 min-w-0 justify-start px-1.5 text-xs', mode === name && 'border-(--mutiny-selection) bg-(--mutiny-accent-subtle) font-semibold')}
           onClick={() => show(name)}><Icon />{name}</Button>)}
       </nav>
-      <div className="flex shrink-0 items-center gap-1 border-l border-(--mutiny-border) pl-1">
+      <div className="ml-auto flex shrink-0 items-center gap-1 border-l border-(--mutiny-border) pl-1">
         <Button size="icon-sm" variant="ghost" title="Alignment geometry table" aria-label="Alignment geometry table" aria-pressed={table}
           disabled={!report} onClick={() => {
             if (mode !== 'Vertical' && mode !== 'Horizontal') s.modeTo('Horizontal')
@@ -182,7 +194,7 @@ export function CivilWorkspace({ model, services, actions, dock, onClose }: Prop
           table ? 'grid-rows-[3fr_2fr]' : mode === 'Vertical' ? 'grid-rows-[2fr_3fr]' : 'grid-rows-[3fr_2fr]')}>
           {((!full && (!table || mode !== 'Vertical')) || full === 'plan') && <Plot {...focus('plan')} summary={design.name}>
             <PlanDrawing key={s.road?.id ?? 'new'} {...controls} index={s.h} select={s.hPoint}
-              overlay={<OffsetOverlay s={s} />} others={s.otherDesigns} onChoose={i => s.choose(s.others[i])}
+              overlay={<><OffsetOverlay s={s} /><NetworkOverlay s={s} model={model} /><RoadAssetsOverlay s={s} /><ReviewOverlay review={review} /></>} others={s.otherDesigns} onChoose={i => s.choose(s.others[i])}
               underlay={<><PlanReferences layers={layers} hidden={hidden} /><SurfacePlan id={s.ground} model={model} /></>} />
           </Plot>}
           {(full === 'profile' || (!full && !section && (!table || mode === 'Vertical'))) && <Plot {...focus('profile')} summary={metres(design.startStationMm) + ' – ' + metres(s.end) + ' m'}>
@@ -196,11 +208,11 @@ export function CivilWorkspace({ model, services, actions, dock, onClose }: Prop
         <StationBar s={s} />
       </div>
       {right && <div className="absolute inset-y-0 right-0 z-10 max-w-full shadow-md md:static md:shadow-none">
-        <Inspector services={services} actions={actions} s={s} exit={exit} close={() => toggleRight(false)} />
+        <Inspector model={model} review={review} services={services} actions={actions} s={s} exit={exit} close={() => toggleRight(false)} />
       </div>}
     </div>
     <div className="flex h-7 shrink-0 items-center gap-4 overflow-hidden border-t border-(--mutiny-border) bg-(--mutiny-surface) px-3 text-[11px] whitespace-nowrap tabular-nums">
-      <span className="flex items-center gap-1 font-medium"><Route size={13} />{s.saving ? 'Applying' : s.dirty ? 'Unapplied edits' : s.notice || (s.road ? 'Saved design' : 'New alignment')}</span>
+      <span className="flex items-center gap-1 font-medium"><Route size={13} />{s.saving ? 'Applying' : s.networkDraft ? 'Network draft' : s.dirty ? 'Unapplied edits' : s.notice || (s.road ? 'Saved design' : 'New alignment')}</span>
       {report && <><span>{metres(report.lengthMm)} m</span><span>{report.sections.length} sections</span><span>{report.volumeM3.toFixed(2)} m³ pavement</span></>}
       <span className="ml-auto inline-flex items-center gap-1 text-(--mutiny-muted)"><Layers3 size={13} />Local grid · metres · revision {model.revision}</span>
     </div>

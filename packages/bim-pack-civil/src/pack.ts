@@ -4,6 +4,7 @@ import { FORM_SCHEDULE_POINT, MATERIAL_POINT, PART_TYPE_POINT, MEASURE_RULE_POIN
 import { CIVIL_MANIFEST } from "@permitzip/bim-kernel/packs";
 import { IMPORT_LANDXML_SURFACES_COMMAND, SURFACE_CUT_FILL_CALC } from "./grading-command";
 import { SAVE_CORRIDOR_COMMAND } from "./corridor-model";
+import { SAVE_NETWORK_COMMAND } from "./network-design-command";
 import { CORRIDOR_IFC } from "./corridor-ifc";
 import { CORRIDOR_KIND_ROW } from "./corridor-graphics";
 import { CORRIDOR_READS } from "./corridor-report";
@@ -233,6 +234,7 @@ export const CIVIL_PACK: Pack = definePack(CIVIL_MANIFEST, [
     BUILD_GRADING_SURFACE_COMMAND,
     CREATE_TERRAIN_WALL_CONTACT_COMMAND,
     SAVE_CORRIDOR_COMMAND,
+    SAVE_NETWORK_COMMAND,
   ]),
   contribute(CHART_KIND_POINT, [INLET_CAPACITY_CHART_KIND]),
   contribute(LIBRARY_ROWS_POINT, CIVIL_SCHEDULE_TEMPLATES),

@@ -5,6 +5,7 @@ export { corridorLengthMm, corridorPath, corridorPieces, corridorHit, pointAlong
 import type { CorridorDesign, CorridorGeometry, CorridorSection } from "./corridor-types";
 import { sampleSuperelevation } from "./superelevation";
 import { addJunctionEvents, closeOpeningSeams, flareSection, openingSamples } from "./junction-section";
+import { projectRoadAssets, type RoadAssetInstance } from "./road-assets-projection";
 import { validateOffsetRuns } from "./offset-alignments";
 import { sampleVertical } from "./vertical-design";
 import { MAX_TIN_FACES } from "./landxml";
@@ -99,7 +100,7 @@ export function corridorWidthsAt(design: CorridorDesign, stationMm: number) {
   return { stationMm, leftMm: widths.left, rightMm: widths.right };
 }
 
-function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length: number, query?: number): CorridorSection[] {
+function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length: number, query?: readonly number[]): CorridorSection[] {
   const { template, intervalMm } = design;
   if (!(intervalMm > 0) || !Number.isFinite(intervalMm)) throw new Error("Section interval must be positive.");
   if (length / intervalMm >= MAX_SECTIONS) limit();
@@ -168,7 +169,7 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
   }
   if (stations.length > MAX_SECTIONS || (stations.length - 1) * (template.length - 1) * 2 > MAX_TIN_FACES) limit();
   i = 0;
-  const samples = query === undefined ? stations : openingSamples(design, query);
+  const samples = !query ? stations : [...new Set(query.flatMap(q => openingSamples(design, q)))].sort((a, b) => a - b);
   const rows = samples.map((s) => {
     while (i < pieces.length - 1 && s > item(pieces, i).end) i++;
     const { point, directionDeg } = position(item(pieces, i), s);
@@ -195,7 +196,9 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
     return flareSection(design, s, { stationMm: design.startStationMm + s, directionDeg: Math.atan2(Math.sin(angle), Math.cos(angle)) / DEG, gradePct, points });
   });
   closeOpeningSeams(design, rows);
-  return query === undefined ? rows : [item(rows, samples.indexOf(query))];
+  if (!query) return rows;
+  const indices = new Map(samples.map((s, idx) => [s, idx]));
+  return query.map(q => item(rows, indices.get(q) ?? -1));
 }
 
 /** Evaluate a section directly on the design without inserting a mesh vertex or changing quantities. */
@@ -206,7 +209,7 @@ export function corridorSectionAt(design: CorridorDesign, stationMm: number): Co
   if (!(distance >= -EPS_MM && distance <= length + EPS_MM)) throw new Error("Chainage is outside this alignment.");
   const atJoin = pieces.find(p => Math.abs(p.start - distance) < EPS_MM);
   const query = atJoin?.start ?? Math.min(length, Math.max(0, distance));
-  return item(sampleSections(design, pieces, length, query), 0);
+  return item(sampleSections(design, pieces, length, [query]), 0);
 }
 
 /** One triangulation for drawing, terrain queries and takeoff. Thickness is vertical. */
@@ -243,5 +246,22 @@ export function buildCorridor(design: CorridorDesign): CorridorGeometry {
   const ring = [...sections.map((s) => item(s.points, 0)), ...sections.map((s) => item(s.points, width - 1)).reverse()];
   const problem = areaRingsProblem(ring);
   if (problem) throw new Error(`Invalid corridor footprint: ${problem}`);
-  return { lengthMm, planAreaM2, surfaceAreaM2, volumeM3: planAreaM2 * design.depthMm / 1000, sections, faces };
+  const result = { lengthMm, planAreaM2, surfaceAreaM2, volumeM3: planAreaM2 * design.depthMm / 1000, sections, faces };
+  if (design.assets?.length) {
+    const rows = projectRoadAssets(design, sections, q => sampleSections(design, pieces, lengthMm, q));
+    placementCache.set(sections, { design, rows });
+  }
+  return result;
+}
+
+const placementCache = new WeakMap<CorridorGeometry["sections"], { design: CorridorDesign; rows: RoadAssetInstance[] }>();
+
+/** Reuse the validated corridor surface. Extra placement stations leave the triangulation and quantities untouched. */
+export function roadAssetSchedule(design: CorridorDesign, geometry?: CorridorGeometry): readonly RoadAssetInstance[] {
+  if (!design.assets?.length) return [];
+  const found = geometry && placementCache.get(geometry.sections);
+  if (found?.design === design) return found.rows;
+  const result = placementCache.get(buildCorridor(design).sections);
+  if (!result) throw new Error("Could not project the road assets.");
+  return result.rows;
 }

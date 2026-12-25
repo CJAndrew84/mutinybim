@@ -43,7 +43,7 @@ function download(file: string, type: string, text: string) {
 // for read-only reports and exports, and never save a lossy table conversion.
 function needsWorkspace(d: CorridorDesign) {
   return !!(d.junction || d.openings || d.offsets || d.kerb || d.tie || d.superelevation ||
-    d.criteria || d.alignment.some(p => p.transition))
+    d.assets || d.criteria || d.alignment.some(p => p.transition))
 }
 
 function inspect(draft: Draft, model: ModelState, ground: string, readOnly?: CorridorDesign) {

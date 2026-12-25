@@ -6,6 +6,7 @@ import { CIVIL_MATERIAL } from "./materials";
 import { corridorTin } from "./corridor-report";
 import { gradingSurfaceQuery, gradingSurfaceRecord, trianglePlane } from "./surfaces";
 import { combineRoadParts, kerbStrips } from "./kerb-solids";
+import { roadAssetPlan, roadAssetSolids } from "./road-assets-solids";
 import { civilStationText } from "./stationing";
 
 function boundary(g: CorridorGeometry): number[] {
@@ -126,6 +127,7 @@ export const CORRIDOR_KIND_ROW: ElementKindItem = {
     for (const k of kerbStrips(design, r.geometry)) {
       graphics.push({ form: "polyline", closed: true, pen: "thin", points: footprint(k) });
     }
+    graphics.push(...roadAssetPlan(design, r.geometry, ctx.discipline === "civil" && ctx.detail !== "coarse"));
     return graphics;
   },
   solid(el, ctx) {
@@ -134,7 +136,8 @@ export const CORRIDOR_KIND_ROW: ElementKindItem = {
     const d = r.item.design;
     const whole = ctx.whole === true;
     return combineRoadParts(corridorSolid(r.geometry, d.depthMm, whole),
-      kerbStrips(d, r.geometry).map(k => corridorSolid(k, (d.kerb?.upstandMm ?? 0) + 160, whole)));
+      [...kerbStrips(d, r.geometry).map(k => corridorSolid(k, (d.kerb?.upstandMm ?? 0) + 160, whole)),
+        ...roadAssetSolids(d, r.geometry, whole)]);
   },
   surfaceQuery(el) {
     const cached = surfaceCache.get(el);
