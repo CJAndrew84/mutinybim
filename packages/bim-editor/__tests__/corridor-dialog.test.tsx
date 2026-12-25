@@ -115,3 +115,14 @@ it('keeps a variable width and section direction through reopening and exports a
     sectionDirectionDeg: 90, widths: [{ leftMm: 3650 }, { leftMm: 3000 }],
   })
 })
+
+it('keeps advanced corridor controls intact when opening the compact dialog', () => {
+  const { log, services, close } = harness()
+  const design = { ...toDesign(toDraft()), superelevation: [{ stationMm: 10000, leftPct: 5, rightPct: -5 }] }
+  expect(services.submit({ type: 'civil.save_corridor', id: 'banked', levelId: 'L1', design })).toBeNull()
+  render(<CorridorDialog services={{ ...services, selectedIds: ['banked'] }} model={log.head} onClose={close} />)
+  expect(screen.getByText(/Open Civil workspace/)).toBeInTheDocument()
+  expect(screen.getByTestId('civil-corridor-save')).toBeDisabled()
+  expect(screen.getByText('Sections CSV')).not.toBeDisabled()
+  expect(listCorridors(log.head)[0]?.design.superelevation).toEqual(design.superelevation)
+})

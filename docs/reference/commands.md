@@ -508,7 +508,7 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 
 - id: string
 - levelId: string
-- design: { name: string; startStationMm: number; alignment: { xMm: number; yMm: number; bulge?: number }[]; profile: { stationMm: number; elevationMm: number; curveLengthMm?: number }[]; intervalMm: number; template: { offsetMm: number; deltaMm: number }[]; widths?: { stationMm: number; leftMm: number; rightMm: number }[]; sectionDirectionDeg?: number; depthMm: number }
+- design: { name: string; startStationMm: number; alignment: { xMm: number; yMm: number; bulge?: number; transition?: {…} }[]; profile: { stationMm: number; elevationMm: number; curveLengthMm?: number }[]; intervalMm: number; template: { offsetMm: number; deltaMm: number }[]; widths?: { stationMm: number; leftMm: number; rightMm: number }[]; sectionDirectionDeg?: number; superelevation?: { stationMm: number; leftPct: number; rightPct: number }[]; criteria?: { minRadiusMm: number; maxGradePct: number; minCrestK: number; minSagK: number; maxCrossfallPct: number; maxRunoffPct: number; maxKinkDeg: number; minReturnRadiusMm?: number; maxLeftTaperPct?: number; maxRightTaperPct?: number }; offsets?: { name: string; controls: {…}[] }[]; kerb?: { widthMm: number; upstandMm: number }; junction?: { mainId: string; side: "left"|"right"; stationMm: number; leftRadiusMm: number; rightRadiusMm: number }; tie?: { setbackMm: number; grade: number; backGrade?: number; aheadGrade?: number; levelMm: number }; openings?: { side: "left"|"right"; fromMm: number; toMm: number; stationMm?: number }[]; depthMm: number }
 - expectedVersion?: number
 
 ## clear_classification

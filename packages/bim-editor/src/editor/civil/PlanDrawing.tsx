@@ -19,6 +19,7 @@ interface Props {
   others: readonly CorridorDesign[]
   expanded: boolean
   underlay?: ReactNode
+  overlay?: ReactNode
   onChoose?: (otherIndex: number) => void
 }
 
@@ -38,7 +39,7 @@ function pixel(el: SVGSVGElement, e: { clientX: number; clientY: number }) {
 const vertex = (p: Vec2) => ({ xMm: p.x, yMm: p.y })
 const pointLabel = (p: Vec2) => 'E ' + (p.x / 1000).toFixed(3) + '   N ' + (p.y / 1000).toFixed(3)
 
-export function PlanDrawing({ design, index, select, change, seek, stationMm, report, others, expanded, underlay, onChoose }: Props) {
+export function PlanDrawing({ design, index, select, change, seek, stationMm, report, others, expanded, underlay, overlay, onChoose }: Props) {
   const plot = useRef<SVGSVGElement>(null)
   const reference = useRef<SVGGElement>(null)
   const [size, setSize] = useState({ width: 780, height: 320 })
@@ -131,7 +132,8 @@ export function PlanDrawing({ design, index, select, change, seek, stationMm, re
     if (tool === 'Draw') {
       const initial = design.profile[0], final = design.profile.at(-1)
       if (!initial || !final) throw new Error('The alignment needs a profile with two levels.')
-      apply({ alignment: [vertex(pen), vertex(p)], profile: [initial, final], widths: undefined, sectionDirectionDeg: undefined }, 1)
+      apply({ alignment: [vertex(pen), vertex(p)], profile: [initial, final], widths: undefined, sectionDirectionDeg: undefined,
+        superelevation: undefined, offsets: undefined, openings: undefined, junction: undefined, tie: undefined }, 1)
       pick('Extend')
     } else {
       if (design.alignment.length >= 500) throw new Error('An alignment can have up to 500 points.')
@@ -177,7 +179,14 @@ export function PlanDrawing({ design, index, select, change, seek, stationMm, re
     }
   }
 
-  const ghost = node < 0 ? null : design.alignment.map((p, i) => i === node && cursor ? { ...p, ...vertex(cursor) } : p)
+  function dragPreview() {
+    if (node < 0 || !cursor) return null
+    try {
+      const alignment = editHorizontal(design.alignment, { kind: 'move', index: node, ...vertex(cursor) })
+      return planRoad({ ...design, alignment }, null).d
+    } catch { return null }
+  }
+  const ghost = dragPreview()
   const inspect = cursor && (tool === 'Split' || tool === 'Select') ? planHit(road, cursor) : null
   const bearing = pen && cursor ? (360 + Math.atan2(cursor.x - pen.x, cursor.y - pen.y) * 180 / Math.PI) % 360 : 0
   const readout = cursor && pen ? bearing.toFixed(3) + '°  ' + metres(distance(pen, cursor)) + ' m' :
@@ -196,7 +205,7 @@ export function PlanDrawing({ design, index, select, change, seek, stationMm, re
         onKeyDown={e => {
           if (e.key === 'Escape' || e.key === 'Enter') { e.stopPropagation(); pick('Select') }
         }}>
-        <PlanLayers frame={frame} road={road} others={context} index={index} stationMm={stationMm} underlay={annotation} />
+        <PlanLayers frame={frame} road={road} others={context} index={index} stationMm={stationMm} underlay={annotation} overlay={overlay} />
         <g pointerEvents="none" stroke="var(--mutiny-viewer-hover)" strokeWidth={2} fill="none">
           {cursor && inspect && !drag && !hover && tool === 'Select' && Math.abs(inspect.offsetMm) * frame.scale < 32 &&
             <g strokeWidth={1.5}>
@@ -205,7 +214,7 @@ export function PlanDrawing({ design, index, select, change, seek, stationMm, re
             </g>}
           {pen && <circle cx={frame.screen(pen).x} cy={frame.screen(pen).y} r={5} />}
           {cursor && pen && <path d={'M' + coords(frame.screen(pen)) + 'L' + coords(frame.screen(cursor))} strokeDasharray="5 3" />}
-          {ghost && cursor && <path transform={frame.transform} d={planRoad({ ...design, alignment: ghost }, null).d}
+          {ghost && cursor && <path transform={frame.transform} d={ghost}
             vectorEffect="non-scaling-stroke" strokeDasharray="6 3" />}
           {cursor && (tool === 'Draw' || tool === 'Extend' || tool === 'Split' || node >= 0) &&
             <circle cx={frame.screen(cursor).x} cy={frame.screen(cursor).y} r={4} fill="var(--mutiny-canvas)" />}

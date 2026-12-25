@@ -40,6 +40,7 @@ import {
 import { CIVIL_CLASS, CIVIL_PARAM, CIVIL_RCP, CIVIL_STORM_SERVICE } from "./ids";
 import { MAX_XML_DEPTH, US_SURVEY_FOOT_METRES } from "./landxml";
 import { readGradingSurfaces } from "./surfaces";
+import { landXmlSpiral, spiralChords } from "./clothoid";
 
 /**
  * LandXML 1.2 `<PipeNetworks>` & `<Alignments>` Import / Export and Pack Command
@@ -273,6 +274,7 @@ export interface LandXmlAlignment {
   readonly lengthMm: number;
   readonly coordGeom: readonly LandXmlCoordGeomElement[];
   readonly profiles: readonly LandXmlProfile[];
+  readonly superelevationJson?: string;
 }
 
 export interface LandXmlAlignmentImportResult {
@@ -1316,6 +1318,13 @@ function parseAlignmentNode(
         const spiType = child.attrs.spiType?.trim() || undefined;
         const rs = optionalAttrNumber(child, "radiusStart");
         const re = optionalAttrNumber(child, "radiusEnd");
+        if (spiType?.toLowerCase() === "clothoid") {
+          const valid = (r: number | undefined, token?: string) => r !== undefined ? r > 0 : token?.trim().toUpperCase() === "INF";
+          if (!attrLen || attrLen < 0 || !valid(rs, child.attrs.radiusStart) || !valid(re, child.attrs.radiusEnd)) {
+            problems.push(`Alignment "${name}": a clothoid Spiral needs a positive length and positive or INF radii.`);
+            continue;
+          }
+        }
         computedLengthMm += segLen;
         coordGeom.push({
           kind: "spiral",
@@ -1373,6 +1382,11 @@ function parseAlignmentNode(
     }
   }
 
+  const cant = childrenNamed(node, "Feature").filter(f => f.attrs.code === "MutinyBIM.Superelevation.v1");
+  const control = cant.flatMap(f => childrenNamed(f, "Property")).filter(p => p.attrs.label === "controls-mm-pct");
+  if (cant.length && (cant.length !== 1 || control.length !== 1 || !control[0]?.attrs.value)) {
+    problems.push("Invalid superelevation feature in alignment " + name + ".");
+  }
   const lengthMm = rawLength !== undefined && rawLength > 0 ? rawLength * units.linearFactorMm : computedLengthMm;
   return {
     name,
@@ -1380,6 +1394,7 @@ function parseAlignmentNode(
     lengthMm,
     coordGeom,
     profiles,
+    ...(control[0]?.attrs.value ? { superelevationJson: control[0].attrs.value } : {}),
   };
 }
 
@@ -1510,7 +1525,15 @@ export function alignmentToPathPlacement(alignment: LandXmlAlignment, levelId: E
     } else if (elem.kind === "curve") {
       segments.push({ kind: "arc", to: elem.end, bulge: elem.bulge });
     } else {
-      // Sample spiral via quadratic Bezier through Start -> PI -> End so PathPlacement stays continuous.
+      if (elem.spiType?.toLowerCase() === "clothoid") {
+        try {
+          for (const to of spiralChords(landXmlSpiral(elem))) segments.push({ kind: "line", to });
+          continue;
+        } catch {
+          // Older network references may be schematic. The corridor importer rejects inconsistent design geometry.
+        }
+      }
+      // A schematic reference with no usable curvature definition keeps its three-point preview.
       const steps = 8;
       for (let s = 1; s <= steps; s++) {
         const t = s / steps;

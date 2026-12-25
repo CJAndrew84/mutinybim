@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { memo, type ReactNode } from 'react'
-import { pointAtStation, type Vec2 } from '@permitzip/bim-kernel'
+import type { Vec2 } from '@permitzip/bim-kernel'
 import { corridorSectionAt } from '@permitzip/bim-pack-civil/ui'
-import { coords, distance, gridPitch, metres, type Frame, type Road } from './plan-view'
+import { coords, distance, gridPitch, metres, planPosition, type Frame, type Road } from './plan-view'
 
 const ink = 'var(--mutiny-text)'
 const muted = 'var(--mutiny-muted)'
@@ -76,7 +76,7 @@ function RoadShape({ road, index }: { road: Road; index?: number }) {
 
 function RoadCaption({ road, frame }: { road: Road; frame: Frame }) {
   const caption = road.name.split(/ [–-] /)[0] ?? road.name
-  const mid = pointAtStation(road.path, (road.start + road.end) / 2)
+  const mid = planPosition(road, (road.start + road.end) / 2)
   if (!mid || (road.end - road.start) * frame.scale < caption.length * 7 + 12) return null
   const angle = ((-mid.directionDeg + 270) % 180) - 90
   return <text transform={'translate(' + coords(frame.screen(mid.point)) + ') rotate(' + angle + ')'}
@@ -106,7 +106,8 @@ function Chainages({ road, frame }: { road: Road; frame: Frame }) {
     ticks.push(<path key={s.stationMm} d={'M' + coords(q) + 'L' + coords(p) + 'l' + u.x * n + ',' + u.y * n}
       fill="none" stroke={active} strokeOpacity={node < 0 ? .47 : .9} />)
     const before = road.pieces[node - 1], after = road.pieces[node]
-    const title = !before || !after ? '' : before.kind === 'arc' && after.kind === 'arc' ? '' :
+    const title = !before || !after ? '' : after.kind === 'spiral' ? (before.kind === 'arc' ? 'CS ' : before.kind === 'line' ? 'TS ' : '') :
+      before.kind === 'spiral' ? (after.kind === 'arc' ? 'SC ' : 'ST ') : before.kind === 'arc' && after.kind === 'arc' ? '' :
       after.kind === 'arc' ? 'PC ' : before.kind === 'arc' ? 'PT ' : 'PI '
     const position = { x: p.x + u.x * 14, y: p.y + u.y * 14 }
     if (position.x < 4 || position.x > width - 4 || position.y < 14 || position.y > height - 10) continue
@@ -123,10 +124,10 @@ function Curves({ road, frame, stationMm }: { road: Road; frame: Frame; stationM
   return <g fill={ink} fontSize={11} fontWeight={500}>
     {road.pieces.map((part, i) => {
       const length = part.lengthMm * frame.scale
-      if (length < 22 || part.kind !== 'arc') return null
+      if (length < 22 || part.kind === 'line') return null
       const station = (road.stations[i] ?? road.start) + part.lengthMm / 2
       if (Math.abs(station - stationMm) * frame.scale < 18) return null
-      const mid = pointAtStation(road.path, station)
+      const mid = planPosition(road, station)
       if (!mid) return null
       const p = frame.screen(mid.point)
       const angle = mid.directionDeg * Math.PI / 180
@@ -138,7 +139,7 @@ function Curves({ road, frame, stationMm }: { road: Road; frame: Frame; stationM
       return <g key={i}>
         <path d={'M' + coords(p) + 'L' + coords(q) + 'h' + 10 * direction} stroke={active} fill="none" />
         <text x={q.x + 14 * direction} y={q.y + 3} textAnchor={direction > 0 ? 'start' : 'end'} {...halo}>
-          R {metres(part.radiusMm)} m
+          {part.kind === 'spiral' ? 'Ls ' + metres(part.lengthMm) : 'R ' + metres(part.radiusMm)} m
         </text>
       </g>
     })}
@@ -153,7 +154,9 @@ function ActiveSection({ road, frame, stationMm }: { road: Road; frame: Frame; s
   const p = frame.screen(a), q = frame.screen(b)
   const len = distance(p, q) || 1
   const ux = (p.x - q.x) / len, uy = (p.y - q.y) / len
-  const x = p.x + 25 * ux, y = p.y + 25 * uy
+  const y = p.y + 25 * uy
+  const nearBar = y > frame.height - 42 && p.x < 158
+  const x = nearBar ? 175 : p.x + 25 * ux
   return <g fill={cursor}>
     <path d={'M' + coords({ x: q.x - 9 * ux, y: q.y - 9 * uy }) + 'L' + coords({ x: p.x + 16 * ux, y: p.y + 16 * uy })}
       stroke={cursor} strokeWidth={2.25} />
@@ -164,8 +167,8 @@ function ActiveSection({ road, frame, stationMm }: { road: Road; frame: Frame; s
   </g>
 }
 
-export const PlanLayers = memo(function PlanLayers({ frame, road, others, index, stationMm, underlay }: {
-  frame: Frame; road: Road; others: readonly Road[]; index: number; stationMm: number; underlay?: ReactNode
+export const PlanLayers = memo(function PlanLayers({ frame, road, others, index, stationMm, underlay, overlay }: {
+  frame: Frame; road: Road; others: readonly Road[]; index: number; stationMm: number; underlay?: ReactNode; overlay?: ReactNode
 }) {
   return <g pointerEvents="none">
     <Grid frame={frame} />
@@ -173,6 +176,7 @@ export const PlanLayers = memo(function PlanLayers({ frame, road, others, index,
       {underlay}
       {others.map((r, i) => <RoadShape key={i} road={r} />)}
       <RoadShape road={road} index={index} />
+      {overlay}
     </g>
     {others.map((r, i) => <RoadCaption key={i} road={r} frame={frame} />)}
     <Chainages road={road} frame={frame} />

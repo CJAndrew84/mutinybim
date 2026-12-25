@@ -324,6 +324,8 @@ interface Props {
   userName: string
   userId: string
   initialView: BuildingModelView
+  /** Subscribe to reference placements changed by the enclosing host. */
+  subscribeReferenceChanges?: (listener: () => void) => () => void
   /** An explicit sheet link takes priority over the last open document. */
   initialSheetNumber?: string
   initialHubSection?: ProjectHubSection
@@ -401,7 +403,7 @@ function RibbonTrailing({ targetId, children }: { targetId: string; children: Re
 /** The project's black-only printing choice (Sheets › Black only), re-read only when the model changes. */
 const printBlackOnlySelector: ModelSelector<boolean> = (snapshot) => (snapshot.model ? organizationOf(snapshot.model).printBlackOnly : false)
 
-export function BuildingModelSurface({ projectId, projectName, projectNumber, userName, userId, initialView, initialSheetNumber, initialHubSection, workspaceActions, openViewId, sidebarShortcuts, onSignOut, onOpenedNewWindow, onBranchChange, compareMergeItems, publishedReview, onClosePublishedReview, onPublishedReviewDetails, publishedReviewDetailsLabel }: Props) {
+export function BuildingModelSurface({ projectId, projectName, projectNumber, userName, userId, initialView, subscribeReferenceChanges, initialSheetNumber, initialHubSection, workspaceActions, openViewId, sidebarShortcuts, onSignOut, onOpenedNewWindow, onBranchChange, compareMergeItems, publishedReview, onClosePublishedReview, onPublishedReviewDetails, publishedReviewDetailsLabel }: Props) {
   const host = useEditorHost()
   const { openConfig: openModelConfig, getAccessToken } = host.session
   const referencesPort = host.data.references
@@ -907,6 +909,7 @@ export function BuildingModelSurface({ projectId, projectName, projectNumber, us
         toast.error("The linked models changed, but the 3D view couldn't update. Reload the page to see them.")
       })
   }, [projectId, openModelConfig])
+  useEffect(() => subscribeReferenceChanges?.(refreshReferences), [subscribeReferenceChanges, refreshReferences])
   useEffect(() => () => { refreshRequest.current++ }, [projectId])
 
   /** Views, sheets and what is placed on them: unchanged (same object) while an edit touches no document. */

@@ -2,7 +2,7 @@
 import { useMemo, useRef, useState } from 'react'
 import type { ModelState } from '@permitzip/bim-kernel'
 import {
-  buildCorridor, corridorFromLandXml, corridorLandXml, decodeGradingRecord, importLandXml,
+  buildCorridor, kerbStrips, corridorFromLandXml, corridorLandXml, decodeGradingRecord, importLandXml,
   importLandXmlCommandSchema, surfacePointsMm,
 } from '@permitzip/bim-pack-civil/ui'
 import { Button, FieldHint, Input, Label, NativeSelect } from '@permitzip/bim-ui'
@@ -135,9 +135,10 @@ export function SiteTools({ actions, exit }: { actions: CivilRibbon, exit: () =>
 }
 
 export function Quantities({ s }: { s: CivilSession }) {
-  const rows = useMemo(() => s.others.map(r => ({ name: r.design.name, volume: buildCorridor(r.design).volumeM3 })), [s.others])
+  const rows = useMemo(() => s.otherDesigns.map(d => ({ name: d.name, volume: buildCorridor(d).volumeM3 })), [s.otherDesigns])
   const r = s.report
   if (!r) return null
+  const kerbs = kerbStrips(s.design, r)
   const total = rows.reduce((sum, row) => sum + row.volume, r.volumeM3)
   return <>
     <dl className="grid grid-cols-[1fr_auto] gap-y-2 tabular-nums">
@@ -145,6 +146,10 @@ export function Quantities({ s }: { s: CivilSession }) {
       <dt>Projected area</dt><dd>{r.planAreaM2.toFixed(2)} m²</dd>
       <dt>Finished surface</dt><dd>{r.surfaceAreaM2.toFixed(2)} m²</dd>
       <dt>Depth</dt><dd>{s.design.depthMm} mm</dd>
+      {!!kerbs.length && <>
+        <dt>Kerb face length</dt><dd>{metres(kerbs.reduce((v, k) => v + k.lengthMm, 0))} m</dd>
+        <dt>Kerb volume</dt><dd>{kerbs.reduce((v, k) => v + k.volumeM3, 0).toFixed(3)} m³</dd>
+      </>}
       <dt>Gross pavement</dt><dd>{r.volumeM3.toFixed(2)} m³</dd>
     </dl>
     <strong className="border-t border-(--mutiny-border) pt-3">Project pavement</strong>
@@ -152,7 +157,7 @@ export function Quantities({ s }: { s: CivilSession }) {
       <span>{row.name}</span><span className="shrink-0">{row.volume.toFixed(2)} m³</span>
     </div>)}
     <strong className="flex justify-between"><span>Total</span>{total.toFixed(2)} m³</strong>
-    <FieldHint>Gross sum including this draft. Overlaps and openings are not deducted. Linked references are excluded.</FieldHint>
+    <FieldHint>Gross sum including this draft. Connected side roads start at the mainline edge. Other overlaps and service openings are included. Linked references are excluded.</FieldHint>
     <Button variant="outline" size="sm" onClick={() => s.modeTo('Terrain')}>Cut and fill</Button>
   </>
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from 'zod'
+import { placementMatrix, placementStore } from './reference-placement'
 import type { EditorReferenceInfo } from '@permitzip/bim-editor-host'
 import { jsonAnswer, type LocalEditorHostOptions } from '@permitzip/bim-editor/host/local'
 
@@ -12,14 +13,18 @@ const manifest = z.array(z.strictObject({
   bytes: z.number().int().positive(),
   sourceBytes: z.number().int().positive(),
   issued: z.iso.datetime(),
+  planLayers: z.array(z.string().min(1).max(80)).max(40).optional(),
 })).max(50)
 
-export async function staticLinks(modelId: string): Promise<LocalEditorHostOptions['linked']> {
+export type StaticLinks = NonNullable<LocalEditorHostOptions['linked']> & ReturnType<typeof placementStore>
+
+export async function staticLinks(modelId: string, slot: string): Promise<StaticLinks | undefined> {
   const response = await fetch('/references.json', { cache: 'no-store' })
   if (response.status === 404) return undefined
   if (!response.ok) throw new Error('Could not read the reference model list.')
   const records = manifest.parse(await response.json()).filter(r => r.models.includes(modelId))
   if (!records.length) return undefined
+  const positions = placementStore(slot, records)
   const session: EditorReferenceInfo[] = records.map(({ id, label, bytes }) => ({
     // The viewer has two render groups. Use its full-colour services group
     // for this combined civil and utilities link. The panel labels it Civil.
@@ -38,9 +43,17 @@ export async function staticLinks(modelId: string): Promise<LocalEditorHostOptio
   }))
   const readOnly = async () => jsonAnswer({ error: 'This example reference is read-only.' }, 403)
   return {
-    sessionReferences: async () => session,
+    ...positions,
+    sessionReferences: async () => session.map((file, i) => {
+      const adjustment = positions.snapshot()[i]?.adjustment
+      return adjustment && (adjustment.x || adjustment.y || adjustment.z || adjustment.rotationDeg)
+        ? { ...file, ifcPlacement: placementMatrix(adjustment) } : file
+    }),
     linkedModels: {
-      list: async () => jsonAnswer({ canEdit: false, revitModel: null, autodeskExport: null, docsImports: [], references }),
+      list: async () => jsonAnswer({
+        canEdit: false, revitModel: null, autodeskExport: null, docsImports: [],
+        references: references.map((r, i) => ({ ...r, adjustment: positions.snapshot()[i]?.adjustment ?? r.adjustment })),
+      }),
       update: readOnly, unlink: readOnly,
     },
     references: {

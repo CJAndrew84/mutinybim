@@ -133,6 +133,7 @@ import { ownAttributes, predefinedTypes, statedEnumMembers, turnedOperation, typ
 import { IFC4_ARCHITECTURE_SCHEMA, IFC_LABEL_MAX, assertIfc4ArchitectureGraph, assertIfc4ArchitectureSource } from "./schema-ifc4-architecture";
 import { $, bool, en, int, list, opt, real, str, serializeStep, StepGraph, StepValueError, type StepRef, type StepValue } from "./step";
 import { UnitSet } from "./units";
+import { writeLinearFacility } from "./linear-facility";
 import { StyledMaterialWriter } from "./material-style";
 import { MaterialLayerWriter, flatLayerPlace, wallLayerPlace, type LayerPlace } from "./material-layers";
 
@@ -887,8 +888,12 @@ function writeIfc<Schema extends typeof IFC_SCHEMA | typeof IFC4_ARCHITECTURE_SC
     if (related.length === 0) return;
     g.add("IFCRELAGGREGATES", [str(guids.rel("IfcRelAggregates", [relatingGuid])), $, $, $, relating, list(related)]);
   };
-  aggregate(projectHandle, projectGuid, [siteRef]);
-  aggregate(siteRef, siteGuid, [buildingRef]);
+  // Reserve the existing aggregation handles. IFC4.3 facilities and positioning axes
+  // are added to these two lists only after their relationship writers succeed.
+  const projectMembers = [siteRef], siteMembers = [buildingRef];
+  const projectAggregation = g.reserve(), siteAggregation = g.reserve();
+  const projectAggregationId = str(guids.rel("IfcRelAggregates", [projectGuid]));
+  const siteAggregationId = str(guids.rel("IfcRelAggregates", [siteGuid]));
 
   // ---------------------------------------------------------------- storeys
   const levels = elements.filter((e): e is Level => e.kind === "level").sort((a, b) => a.elevationMm - b.elevationMm || byId(a, b));
@@ -2117,7 +2122,11 @@ function writeIfc<Schema extends typeof IFC_SCHEMA | typeof IFC4_ARCHITECTURE_SC
   const endOf = (key: IfcRelationEndpoint): { readonly ref: StepRef; readonly guid: string } | null =>
     typeof key === "string" ? products.get(key) ?? synthetic.get(key) ?? null : synthetic.get(key.synthetic) ?? null;
   const relationRef = (entity: string, a: { readonly guid: string }, b: { readonly guid: string }): StepValue => str(guids.rel(entity, [a.guid, b.guid]));
+  let axisContext: StepRef | undefined;
+  const facilityMembers = new Set<number>();
   const writeRelations = (el: BimElement): void => {
+    let linear: ReturnType<typeof writeLinearFacility> | undefined;
+    let axis = axisContext;
     const owner = products.get(el.id);
     let bodyPart: StepRef | undefined;
     for (const row of ifcRelationRowsFor(el.kind)) {
@@ -2128,6 +2137,15 @@ function writeIfc<Schema extends typeof IFC_SCHEMA | typeof IFC4_ARCHITECTURE_SC
         console.error("[bim-ifc] an IFC relation row failed; its relationships are left out", { row: row.id, elementId: el.id, err });
         warn(`${el.id}: the ${row.label} relationships couldn't be written`);
         continue;
+      }
+      if (schema === IFC_SCHEMA && out.facility && owner) {
+        if (linear) throw new Error("A product can be contained in only one facility.");
+        axis ??= g.add("IFCGEOMETRICREPRESENTATIONSUBCONTEXT", [str("Axis"), str("Model"), { derived: true }, { derived: true }, { derived: true }, { derived: true }, context, $, en("MODEL_VIEW"), $]);
+        linear = writeLinearFacility({
+          g, world, sitePlacement, axisContext: axis, label: str255, tally,
+          guid: suffix => guids.derived("linear:" + owner.guid + ":" + suffix),
+        }, out.facility, owner.ref);
+        counts.propertySets += out.facility.axes.length;
       }
       for (const o of out.objects) {
         if (synthetic.has(o.key)) continue;
@@ -2181,6 +2199,12 @@ function writeIfc<Schema extends typeof IFC_SCHEMA | typeof IFC4_ARCHITECTURE_SC
     }
     // Move only after the entire relationship pass succeeded. A rejected row leaves the original body intact.
     if (bodyPart && owner) g.moveReference(owner.ref, bodyPart, 6);
+    if (linear && owner) {
+      axisContext = axis;
+      projectMembers.push(...linear.axes);
+      siteMembers.push(linear.facilityRef);
+      facilityMembers.add(owner.ref.ref);
+    }
   };
   for (const el of elements) {
     if (leftOut.has(el.id) || ifcRelationRowsFor(el.kind).length === 0) continue;
@@ -2188,6 +2212,9 @@ function writeIfc<Schema extends typeof IFC_SCHEMA | typeof IFC4_ARCHITECTURE_SC
     if (guarded(el, writeRelations, "has its relationships")) continue;
     for (const [key, made] of synthetic) if (made.ref.ref > from) synthetic.delete(key);
   }
+
+  g.fill(projectAggregation, "IFCRELAGGREGATES", [projectAggregationId, $, $, $, projectHandle, list(projectMembers)]);
+  g.fill(siteAggregation, "IFCRELAGGREGATES", [siteAggregationId, $, $, $, siteRef, list(siteMembers)]);
 
   // ---------------------------------------------------------------- space boundaries (2nd level, from each bounded space's facts)
   // One relationship per edge of the room. The GlobalId comes from the room and the bounding element; where one element
@@ -2833,7 +2860,8 @@ function writeIfc<Schema extends typeof IFC_SCHEMA | typeof IFC4_ARCHITECTURE_SC
     else aggregate(buildingRef, `${buildingGuid}:spaces`, children);
   }
   for (const [, c] of [...contained].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    g.add("IFCRELCONTAINEDINSPATIALSTRUCTURE", [str(guids.rel("IfcRelContainedInSpatialStructure", [c.structureGuid])), $, $, $, list(c.items), c.structure]);
+    const items = facilityMembers.size ? c.items.filter(item => !facilityMembers.has(item.ref)) : c.items;
+    if (items.length) g.add("IFCRELCONTAINEDINSPATIALSTRUCTURE", [str(guids.rel("IfcRelContainedInSpatialStructure", [c.structureGuid])), $, $, $, list(items), c.structure]);
   }
   for (const [, r] of [...referenced].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     g.add("IFCRELREFERENCEDINSPATIALSTRUCTURE", [str(guids.rel("IfcRelReferencedInSpatialStructure", [r.structureGuid])), $, $, $, list(r.items), r.structure]);

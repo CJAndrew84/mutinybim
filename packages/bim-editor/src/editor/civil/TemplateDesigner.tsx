@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Crosshair, Plus, Trash2 } from 'lucide-react'
 import { Button, FieldHint, Label, NativeSelect } from '@permitzip/bim-ui'
 import { corridorLengthMm, corridorWidthsAt, horizontalElements, type CorridorDesign } from '@permitzip/bim-pack-civil/ui'
+import { SuperelevationDesigner } from './SuperelevationDesigner'
 import { templates } from './corridor-draft'
 import { Measure } from './CivilMeasure'
 
@@ -28,8 +29,8 @@ function Vertices({ design, reject, change }: Edit) {
   function update(next: Template) {
     if (next.some(p => Math.abs(p.offsetMm) > 1e6 || Math.abs(p.deltaMm) > 1e6)) return reject('Offset or height exceeds 1,000 m.')
     if (next.some((point, i) => point.offsetMm <= (next[i - 1]?.offsetMm ?? -Infinity))) return reject('Keep points in order with distinct offsets.')
-    if (design.widths && (!next.some(p => p.offsetMm < 0) || !next.some(p => p.offsetMm > 0))) {
-      return reject('Keep both sides of the template while width controls are active.')
+    if ((design.widths || design.superelevation) && (!next.some(p => p.offsetMm < 0) || !next.some(p => p.offsetMm > 0))) {
+      return reject('Keep both sides of the template while width or crossfall controls are active.')
     }
     change({ template: next })
   }
@@ -88,7 +89,7 @@ function Vertices({ design, reject, change }: Edit) {
   </div>
 }
 
-function WidthControls({ design, stationMm, change, reject, seek }: Edit) {
+export function WidthControls({ design, stationMm, change, reject, seek }: Edit) {
   const { startStationMm: start, widths = [] } = design
   const end = start + corridorLengthMm(design.alignment)
   const at = Math.max(start, Math.min(end, stationMm))
@@ -128,7 +129,7 @@ function WidthControls({ design, stationMm, change, reject, seek }: Edit) {
     <Button size="sm" variant="outline" disabled={occupied || widths.length >= 500} onClick={add}>
       <Plus /> {widths.length ? (occupied ? 'Control at ' : 'Insert at ') + (at / 1000).toFixed(3) + ' m' : 'Create taper'}
     </Button>
-    <FieldHint>{widths.length ? 'Half widths override template widths and vary linearly between controls. Crossfalls stay constant.' :
+    <FieldHint>{widths.length ? 'Half widths override template widths and vary linearly between controls. Crossfall controls apply independently.' :
       'Start with controls at each end and the active chainage. Edit left and right widths independently.'}</FieldHint>
   </div>
 }
@@ -166,5 +167,6 @@ export function TemplateDesigner(props: Props) {
     {fixed !== undefined && <FieldHint>Angle to the left edge, anticlockwise from east.</FieldHint>}
     <Vertices {...props} change={change} reject={reject} />
     <WidthControls {...props} change={change} reject={reject} />
+    <SuperelevationDesigner {...props} change={change} reject={reject} />
   </div>
 }

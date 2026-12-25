@@ -7,6 +7,8 @@ import {
 import type { PackCommandDef } from "@permitzip/bim-pack/runtime";
 import { buildCorridor } from "./corridor-geometry";
 import { corridorDesignSchema, type CorridorDesign, type CorridorGeometry } from "./corridor-types";
+import { kerbStrips } from "./kerb-solids";
+import { resolveJunctions } from "./junction";
 import { CIVIL_CLASS } from "./ids";
 
 export const CORRIDOR_KIND = CIVIL_CLASS.corridor;
@@ -50,6 +52,7 @@ export function decodeCorridor(record: object): Decoded {
   const { id, version, levelId, corridor: design } = raw.data;
   try {
     const result = { ok: true, item: { id, version, levelId, design }, geometry: buildCorridor(design) } as const;
+    kerbStrips(design, result.geometry);
     decoded.set(record, result);
     return result;
   } catch (error) {
@@ -91,18 +94,38 @@ export const SAVE_CORRIDOR_COMMAND: PackCommandDef = {
         if (!prior.ok) refuse("invalid_value", prior.reason, [id]);
         if (prior.item.levelId !== levelId) refuse("invalid_value", "Keep the corridor on its original level.", [id]);
       }
-      // Store only the design, preserving the kernel's identity, phase, group and edit history on update.
-      const record: object = {
-        ...(current ?? { id, kind: CORRIDOR_KIND, version: 0, authoredRev: {}, classId: CORRIDOR_KIND,
-          levelId, partition: { level: level.name, zone: "Z1", discipline: "civil" } }),
-        name: design.name, corridor: design,
-      };
-      const result = decodeCorridor(record);
-      if (!result.ok) refuse("invalid_value", result.reason, [id]);
+      // One optimistic commit covers a moved mainline, attached approaches and kerb gaps.
+      const roads = listCorridors(model);
+      let family: Map<string, CorridorDesign>;
+      try {
+        family = resolveJunctions(roads, id, design);
+      } catch (error) {
+        refuse("invalid_value", error instanceof Error ? error.message : "Invalid road junction.", [id]);
+      }
       const working = draftElements(model.elements);
-      working[id] = record as BimElement; // Open pack record, checked by the kind schema above.
-      const summary = (current ? "Updated " : "Created ") + design.name + " (" + result.geometry.sections.length + " sections).";
-      return finish(reader, working, [id], [], () => [], { summary: [summary] });
+      const touched = [];
+      let count = 0;
+      for (const [key, solved] of family) {
+        const target = asElementId(key);
+        const original = reader.find(target);
+        if (original && target !== id) {
+          const existing = readCorridor(original);
+          if (existing.levelId !== levelId) refuse("invalid_value", "Join roads on the same site level.", [target]);
+          if (JSON.stringify(existing.design) === JSON.stringify(corridorDesignSchema.parse(solved))) continue;
+        }
+        const record: object = {
+          ...(original ?? { id: target, kind: CORRIDOR_KIND, version: 0, authoredRev: {}, classId: CORRIDOR_KIND,
+            levelId, partition: { level: level.name, zone: "Z1", discipline: "civil" } }),
+          name: solved.name, corridor: solved,
+        };
+        const result = decodeCorridor(record);
+        if (!result.ok) refuse("invalid_value", result.reason, [target]);
+        if (target === id) count = result.geometry.sections.length;
+        working[target] = record as BimElement; // Checked by the open kind's decoder.
+        touched.push(target);
+      }
+      const summary = (current ? "Updated " : "Created ") + design.name + " (" + count + " sections).";
+      return finish(reader, working, touched, [], () => [], { summary: [summary] });
     });
   },
 };

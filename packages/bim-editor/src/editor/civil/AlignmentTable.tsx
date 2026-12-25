@@ -12,14 +12,14 @@ const distance = (n: number | null) => n == null ? '' : metres(n)
 /** Only controlled labels and numbers enter these CSV rows. Local coordinates in metres. */
 export function alignmentSchedule(d: CorridorDesign, view: View) {
   if (view === 'Plan elements') return {
-    labels: ['Element', 'From (m)', 'To (m)', 'Length (m)', 'Radius (m)', 'Entry (°)', 'Exit (°)', 'Deflection (°)', 'Sweep (°)', 'E start (m)', 'N start (m)', 'E end (m)', 'N end (m)'],
+    labels: ['Element', 'From (m)', 'To (m)', 'Length (m)', 'Radius (m)', 'Entry (°)', 'Exit (°)', 'Deflection (°)', 'Sweep (°)', 'Entry κ (1/m)', 'Exit κ (1/m)', 'E start (m)', 'N start (m)', 'E end (m)', 'N end (m)'],
     rows: horizontalElements(d.alignment, d.startStationMm).map((p, i) => {
       const a = d.alignment[i], b = d.alignment[i + 1]
-      const shape = p.radiusMm === 0 ? 'Line' : p.sweepDeg > 0 ? 'Right arc' : 'Left arc'
+      const shape = p.transition ? 'Spiral' : p.radiusMm === 0 ? 'Line' : p.sweepDeg > 0 ? 'Right arc' : 'Left arc'
       return { station: p.startStationMm, warning: Math.abs(p.deflectionDeg) > 0.0001, cells: [
         (i + 1) + ' · ' + shape, metres(p.startStationMm), metres(p.endStationMm), metres(p.lengthMm),
         p.radiusMm ? metres(p.radiusMm) : '', value(p.startBearingDeg), value(p.endBearingDeg),
-        value(p.deflectionDeg), value(p.sweepDeg), ...[a, b].flatMap(pt => pt ? [metres(pt.xMm), metres(pt.yMm)] : []),
+        value(p.deflectionDeg), value(p.sweepDeg), p.transition?.startCurvaturePerM.toFixed(8) ?? '', p.transition?.endCurvaturePerM.toFixed(8) ?? '', ...[a, b].flatMap(pt => pt ? [metres(pt.xMm), metres(pt.yMm)] : []),
       ] }
     }),
   }

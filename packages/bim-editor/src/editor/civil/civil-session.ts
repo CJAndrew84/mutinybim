@@ -3,14 +3,14 @@ import { useEffect, useMemo, useState } from 'react'
 import { elementsOfKind, type ModelState } from '@permitzip/bim-kernel'
 import {
   corridorCommand, corridorDesignSchema, corridorGrounds, corridorLengthMm, corridorSectionAt, horizontalElements, listCorridors, previewCorridor,
-  updateAlignment, type CorridorDesign, type CorridorSummary,
+  updateAlignment, resolveJunctions, offsetAlignments, buildCorridor, kerbStrips, type CorridorDesign, type CorridorSummary,
 } from '@permitzip/bim-pack-civil/ui'
 import type { WorkflowServices } from '../contributions/types'
 import { newId } from '../views-sheets/types'
 import { toDesign, toDraft } from './corridor-draft'
 
 export type CivilServices = Pick<WorkflowServices, 'selectedIds' | 'editBlocked' | 'modelToolsOff' | 'submit' | 'select' | 'levelId'>
-export type Mode = 'Horizontal' | 'Vertical' | 'Corridor' | 'Sections' | 'Quantities' | 'Terrain' | 'Site'
+export type Mode = 'Horizontal' | 'Vertical' | 'Corridor' | 'Sections' | 'Quantities' | 'Terrain' | 'Site' | 'Junction' | 'Offsets' | 'Checks'
 export type Change = (patch: Partial<CorridorDesign>) => void
 export const metres = (n: number) => (n / 1000).toFixed(3)
 export const reason = (e: unknown) => e instanceof Error ? e.message : 'Check the design parameters.'
@@ -34,8 +34,21 @@ function review(model: ModelState, design: CorridorDesign, ground: string) {
 export function useCivilSession(model: ModelState, services: CivilServices, publish?: (dirty: boolean) => void) {
   const { roads, grounds, error } = useMemo(() => inputs(model), [model])
   const [state, set] = useState(() => start(roads.find(r => services.selectedIds.includes(r.id)) ??
-    roads.find(r => r.design.widths?.length) ?? roads.find(r => r.design.alignment.some(p => !!p.bulge)) ?? roads[0]))
-  const { road, design, past, future } = state
+    roads.find(r => r.design.openings?.length) ?? roads.find(r => r.design.widths?.length) ?? roads.find(r => r.design.alignment.some(p => !!p.bulge)) ?? roads[0]))
+  const { road, past, future } = state
+  const draftId = road?.id ?? '__civil_draft__'
+  const [highlight, selectOffset] = useState('')
+  const family = useMemo(() => {
+    try {
+      const linked = resolveJunctions(roads, draftId, state.design)
+      const result = linked.get(draftId) ?? state.design
+      for (const [id, related] of linked) if (id !== draftId) kerbStrips(related, buildCorridor(related))
+      return { linked, result, error: '' }
+    } catch (e) {
+      return { linked: new Map<string, CorridorDesign>(), result: state.design, error: reason(e) }
+    }
+  }, [roads, state.design, draftId])
+  const design = family.result
   const [mode, modeTo] = useState<Mode>('Horizontal')
   const [h, hPoint] = useState(0)
   const [v, vPoint] = useState(0)
@@ -43,14 +56,16 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
   const [notice, notify] = useState('')
   const [problem, fail] = useState('')
   const [position, seek] = useState(design.startStationMm)
-  const [saving, waitFor] = useState<{ id: string, version: number } | null>(null)
+  const [saving, waitFor] = useState<{ id: string, version: number, expected: string } | null>(null)
   const dirty = state.design !== state.base
   const current = roads.find(r => r.id === road?.id)
   const levelId = road?.levelId ?? services.levelId ?? elementsOfKind(model.elements, 'level')[0]?.id
   const blocked = error || services.editBlocked || (services.modelToolsOff ? 'Open a live plan or model to apply edits.' :
     !levelId ? 'Add a site level to this project first.' :
     road && current?.version !== road.version && !saving ? 'This alignment has changed. Reload the saved version before applying.' : '')
-  const { report, issue } = useMemo(() => review(model, design, ground), [model, design, ground])
+  const { report, issue } = useMemo(() => family.error ? { report: null, issue: family.error } :
+    review(model, design, ground), [model, design, ground, family.error])
+  const strings = useMemo(() => report ? offsetAlignments(design, report) : [], [design, report])
   const end = design.startStationMm + corridorLengthMm(design.alignment)
   const stationMm = Math.max(design.startStationMm, Math.min(end, position))
   const section = useMemo(() => {
@@ -59,7 +74,10 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     return at ?? corridorSectionAt(design, stationMm)
   }, [report, design, stationMm])
   const others = useMemo(() => roads.filter(r => r.id !== road?.id), [roads, road?.id])
-  const otherDesigns = useMemo(() => others.map(r => r.design), [others])
+  const otherDesigns = useMemo(() => others.map(r => family.linked.get(r.id) ?? r.design), [others, family])
+  const labelled = useMemo(() => otherDesigns.map(d => ({
+    design: d, paths: offsetAlignments(d, buildCorridor(d)),
+  })), [otherDesigns])
   useEffect(() => {
     publish?.(dirty || !!saving)
     if (!dirty && !saving) return
@@ -71,7 +89,7 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     if (!saving) return
     const saved = roads.find(r => r.id === saving.id && r.version > saving.version)
     if (saved) {
-      if (JSON.stringify(saved.design) === JSON.stringify(corridorDesignSchema.parse(design))) {
+      if (JSON.stringify(saved.design) === saving.expected) {
         set(start(saved))
         notify('Applied to model')
       } else fail('A different version was saved. Reload the alignment before applying.')
@@ -91,6 +109,7 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     if (!allow()) return
     const next = start(target, copy)
     set(next)
+    selectOffset('')
     seek(next.design.startStationMm)
     hPoint(0); vPoint(0); reset()
     if (!target) modeTo('Horizontal')
@@ -104,6 +123,10 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     try {
       const next = updateAlignment(design, patch)
       if (patch.alignment) horizontalElements(next.alignment)
+      if (patch.junction) {
+        const result = resolveJunctions(roads, draftId, next).get(draftId)
+        if (result) return record(result)
+      }
       record(next)
     } catch (e) { fail(reason(e)) }
   }
@@ -124,14 +147,14 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     reset()
     try {
       const id = road?.id ?? newId('corridor')
-      const refusal = services.submit(corridorCommand(id, levelId, design, road?.version), road ? 'Edit alignment' : 'Create alignment')
+      const refusal = services.submit(corridorCommand(id, levelId, state.design, road?.version), road ? 'Edit alignment' : 'Create alignment')
       if (refusal) return fail(refusal)
-      waitFor({ id, version: road?.version ?? -1 })
+      waitFor({ id, version: road?.version ?? -1, expected: JSON.stringify(corridorDesignSchema.parse(design)) })
       services.select([id])
     } catch (e) { fail(reason(e)) }
   }
   return {
-    roads, grounds, ground, setGround, road, current, design, report, section, stationMm, seek, end,
+    strings, highlight, selectOffset, labelled, roads, grounds, ground, setGround, road, current, design, report, section, stationMm, seek, end,
     dirty, saving, blocked, notice, problem, fail, notify, issue, reset, levelId,
     mode, modeTo, others, otherDesigns, change, record, choose, allow, apply, undo, redo, past, future,
     h: Math.min(h, design.alignment.length - 1), hPoint, v: Math.min(v, design.profile.length - 1), vPoint,

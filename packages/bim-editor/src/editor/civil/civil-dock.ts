@@ -4,6 +4,7 @@ import { createContext } from 'react'
 export interface CivilLayer {
   readonly name: string
   readonly paths: readonly string[]
+  readonly placement?: { readonly xMm: number, readonly yMm: number, readonly rotationDeg: number }
 }
 
 export interface CivilDock {

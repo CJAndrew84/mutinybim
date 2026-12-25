@@ -9,6 +9,9 @@ import {
 } from 'lucide-react'
 import { Button, Dialog, DialogContent, DialogDescription, DialogTitle, Input, NativeSelect, cn } from '@permitzip/bim-ui'
 import type { ModelState } from '@permitzip/bim-kernel'
+import { GitMerge, ListChecks, Waypoints } from 'lucide-react'
+import { JunctionDesigner, OffsetDesigner, OffsetOverlay } from './JunctionDesigner'
+import { CriteriaDesigner } from './CriteriaDesigner'
 import { AlignmentTable } from './AlignmentTable'
 import { CivilExplorer, PlanReferences } from './CivilExplorer'
 import { Exchange, Quantities, SiteTools, SurfacePlan, Terrain } from './CivilTools'
@@ -24,8 +27,9 @@ import { metres, useCivilSession, type Mode, type CivilSession, type CivilServic
 
 const modes = [
   ['Horizontal', Spline, 'Horizontal alignment'], ['Vertical', ChartSpline, 'Vertical alignment'],
+  ['Junction', GitMerge, 'Road junction'], ['Offsets', Waypoints, 'Offset alignments'],
   ['Corridor', Construction, 'Corridor template'], ['Sections', ScanLine, 'Cross sections'],
-  ['Terrain', Mountain, 'Terrain & earthworks'], ['Quantities', Calculator, 'Quantities'], ['Site', HardHat, 'Site & utilities'],
+  ['Terrain', Mountain, 'Terrain & earthworks'], ['Quantities', Calculator, 'Quantities'], ['Checks', ListChecks, 'Design checks'], ['Site', HardHat, 'Site & utilities'],
 ] as const
 const headings = { plan: 'Plan', profile: 'Long section', section: 'Cross section' }
 type Panel = keyof typeof headings
@@ -83,6 +87,9 @@ function Inspector({ s, services, actions, exit, close }: Pick<Props, 'actions' 
           {s.report?.sections.map(row => <option key={row.stationMm} value={row.stationMm}>Ch. {metres(row.stationMm)} m · {row.gradePct.toFixed(2)}%</option>)}
         </NativeSelect>
       </>}
+      {mode === 'Junction' && <JunctionDesigner s={s} />}
+      {mode === 'Offsets' && <OffsetDesigner s={s} />}
+      {mode === 'Checks' && <CriteriaDesigner design={design} change={change} seek={seek} />}
       {mode === 'Terrain' && <Terrain s={s} services={services} />}
       {mode === 'Quantities' && <Quantities s={s} />}
       {mode === 'Site' && <SiteTools actions={actions} exit={exit} />}
@@ -108,6 +115,7 @@ export function CivilWorkspace({ model, services, actions, dock, onClose }: Prop
   }
   function show(next: Mode) {
     s.modeTo(next)
+    s.selectOffset('')
     maximise(null)
     toggleRight(true)
     if (window.innerWidth < 1200) toggleLeft(false)
@@ -174,7 +182,7 @@ export function CivilWorkspace({ model, services, actions, dock, onClose }: Prop
           table ? 'grid-rows-[3fr_2fr]' : mode === 'Vertical' ? 'grid-rows-[2fr_3fr]' : 'grid-rows-[3fr_2fr]')}>
           {((!full && (!table || mode !== 'Vertical')) || full === 'plan') && <Plot {...focus('plan')} summary={design.name}>
             <PlanDrawing key={s.road?.id ?? 'new'} {...controls} index={s.h} select={s.hPoint}
-              others={s.otherDesigns} onChoose={i => s.choose(s.others[i])}
+              overlay={<OffsetOverlay s={s} />} others={s.otherDesigns} onChoose={i => s.choose(s.others[i])}
               underlay={<><PlanReferences layers={layers} hidden={hidden} /><SurfacePlan id={s.ground} model={model} /></>} />
           </Plot>}
           {(full === 'profile' || (!full && !section && (!table || mode === 'Vertical'))) && <Plot {...focus('profile')} summary={metres(design.startStationMm) + ' – ' + metres(s.end) + ' m'}>

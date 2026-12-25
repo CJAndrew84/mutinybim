@@ -5,6 +5,7 @@ import type { CorridorGeometry } from "./corridor-types";
 import { CIVIL_MATERIAL } from "./materials";
 import { corridorTin } from "./corridor-report";
 import { gradingSurfaceQuery, gradingSurfaceRecord, trianglePlane } from "./surfaces";
+import { combineRoadParts, kerbStrips } from "./kerb-solids";
 import { civilStationText } from "./stationing";
 
 function boundary(g: CorridorGeometry): number[] {
@@ -122,11 +123,18 @@ export const CORRIDOR_KIND_ROW: ElementKindItem = {
         last = s.stationMm;
       }
     }
+    for (const k of kerbStrips(design, r.geometry)) {
+      graphics.push({ form: "polyline", closed: true, pen: "thin", points: footprint(k) });
+    }
     return graphics;
   },
   solid(el, ctx) {
     const r = decodeCorridor(el);
-    return r.ok ? corridorSolid(r.geometry, r.item.design.depthMm, ctx.whole === true) : null;
+    if (!r.ok) return null;
+    const d = r.item.design;
+    const whole = ctx.whole === true;
+    return combineRoadParts(corridorSolid(r.geometry, d.depthMm, whole),
+      kerbStrips(d, r.geometry).map(k => corridorSolid(k, (d.kerb?.upstandMm ?? 0) + 160, whole)));
   },
   surfaceQuery(el) {
     const cached = surfaceCache.get(el);

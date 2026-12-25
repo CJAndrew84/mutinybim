@@ -93,7 +93,9 @@ export async function openLocal(onFailure: (error: unknown) => void) {
   const requested = new URLSearchParams(location.search).get('workspace')
   if (requested && !z.uuid().safeParse(requested).success) throw new Error('Invalid local workspace.')
   const first = requested ? undefined : await startupModel()
-  const slot = requested || 'seed:' + first?.modelId
+  // The original R08 snapshots contain four independent approaches. Keep their saved edits available.
+  const connected = !!first?.elements['r08-dale'] && !new URLSearchParams(location.search).has('legacy')
+  const slot = requested || 'seed:' + first?.modelId + (connected ? ':connected' : '')
   const db = await database()
   const { version, snapshot } = await fetchSlot(db, slot)
   const model: ModelState | undefined = snapshot?.main.head ?? first

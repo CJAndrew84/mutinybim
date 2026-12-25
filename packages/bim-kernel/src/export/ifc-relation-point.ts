@@ -50,13 +50,43 @@ export interface IfcRelationSpec {
   readonly internalOrExternal?: "INTERNAL" | "EXTERNAL" | "NOTDEFINED";
 }
 
+/** IFC 4.3 engineering axes. Coordinates and lengths are in project mm, angles in radians.
+ * The pack supplies the exact business segments, including the zero-length terminal segments.
+ * Positive radii turn left and zero means a tangent. Distances start at zero irrespective of stationing.
+ */
+export interface IfcAxisLayout {
+  readonly name: string;
+  readonly startStationMm: number;
+  readonly horizontal: readonly {
+    readonly x: number; readonly y: number; readonly direction: number;
+    readonly length: number; readonly startRadius: number; readonly endRadius: number;
+  }[];
+  readonly vertical: readonly {
+    readonly distance: number; readonly z: number; readonly run: number;
+    readonly startGrade: number; readonly endGrade: number;
+  }[];
+}
+
+/** A linear facility contains this physical product. Its axes are referenced from the facility
+ * and aggregated to the project. The first axis is the product's positioning element. */
+export interface IfcLinearFacility {
+  readonly entity: "IfcRoad" | "IfcRailway";
+  readonly name: string;
+  readonly axes: readonly IfcAxisLayout[];
+  /** Secondary strings with sampled coordinates and no claimed analytic design parameters. */
+  readonly strings?: readonly {
+    readonly name: string;
+    readonly points: readonly { readonly x: number; readonly y: number; readonly z: number }[];
+  }[];
+}
+
 export interface IfcRelationRow {
   readonly id: string;
   readonly label: string;
   /** Kinds whose records it writes relationships for. */
   readonly kinds: readonly string[];
   /** The synthetic objects and relationships for one record. */
-  relations(el: BimElement, elements: Elements): { readonly objects: readonly IfcSyntheticObject[]; readonly relations: readonly IfcRelationSpec[] };
+  relations(el: BimElement, elements: Elements): { readonly objects: readonly IfcSyntheticObject[]; readonly relations: readonly IfcRelationSpec[]; readonly facility?: IfcLinearFacility };
 }
 
 export const IFC_RELATION_POINT = defineExtensionPoint<IfcRelationRow>({

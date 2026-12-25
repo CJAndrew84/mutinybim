@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { z } from 'zod'
 import { createRoot } from 'react-dom/client'
 import { Toaster, toast } from 'sonner'
 import { Download, FileUp, PanelsTopLeft } from 'lucide-react'
@@ -11,7 +12,8 @@ import { TooltipProvider } from '@permitzip/bim-editor/ui/tooltip'
 import { BuildingModelSurface } from '@permitzip/bim-editor/editor/BuildingModelSurface'
 import { readLastOpenItem, writeLastOpenItem } from '../../src/editor/views-sheets/last-open-view'
 import { CivilDockContext, type CivilLayer } from '../../src/editor/civil/civil-dock'
-import { planLinks } from './plan-links'
+import { planLinks, usePlacedLayers } from './plan-links'
+import { ReferencePosition } from './ReferencePosition'
 import { NewProject } from './NewProject'
 import { CorridorShortcut } from './shortcut'
 import { editorIfcExport } from '../browser-exports'
@@ -28,8 +30,9 @@ function Overlays({ children }: { children: ReactNode }) {
   return <PortalContainerProvider container={root}>{children}</PortalContainerProvider>
 }
 
-function Editor({ session, linked, layers }: { session: Session, layers: readonly CivilLayer[], linked: Awaited<ReturnType<typeof staticLinks>> }) {
+function Editor({ session, linked, layers: baseLayers }: { session: Session, layers: readonly CivilLayer[], linked: Awaited<ReturnType<typeof staticLinks>> }) {
   const { model, slot, host } = session
+  const layers = usePlacedLayers(linked, baseLayers)
   const userId = 'local-' + slot
   const file = useRef<HTMLInputElement>(null)
   const [branch, setBranch] = useState<string | null>(null)
@@ -38,9 +41,10 @@ function Editor({ session, linked, layers }: { session: Session, layers: readonl
   const [dirty, setDirty] = useState(false)
   const [mount, setMount] = useState<HTMLDivElement | null>(null)
   const dock = useMemo(() => ({ enabled, setEnabled, mount, layers, setDirty }), [enabled, mount, layers])
+  const ifcExport = useMemo(() => editorIfcExport('Local user'), [])
   const editor = useMemo(() => createLocalEditorHost({
-    authorityUrl, linked, userId, displayName: 'You', ifcExport: editorIfcExport('Local user'),
-  }), [userId, linked])
+    authorityUrl, linked, userId, displayName: 'You', ifcExport,
+  }), [userId, linked, ifcExport])
   async function switchStage(stage: string) {
     setBusy(true)
     try {
@@ -60,13 +64,33 @@ function Editor({ session, linked, layers }: { session: Session, layers: readonl
       location.assign('/?workspace=' + encodeURIComponent(id))
     } catch (e) { toast.error(message(e)); setBusy(false) }
   }
-  async function download() {
+  async function download(ifc = false) {
     setBusy(true)
     try {
       await session.drain()
       const active = branch ? await host.open(model.modelId + '~' + branch) : host.main
       if (!active) throw new Error('Close this copy and select Main before downloading.')
       const head = await active.store.head()
+      if (ifc) {
+        if (!ifcExport.startFromModel) throw new Error('The IFC writer is unavailable.')
+        const projectId = model.modelId, modelId = head.modelId
+        const result = await ifcExport.startFromModel({ projectId, modelId, model: head, project: { name: title } })
+        const job = z.object({
+          file: z.object({ artifactId: z.string(), name: z.string() }).nullish(),
+          error: z.string().nullish(), warnings: z.number().optional(),
+          review: z.object({ skipped: z.array(z.unknown()).optional() }).nullish(),
+        }).parse(await result.json())
+        if (!job.file) throw new Error(job.error ?? 'No file was written.')
+        const output = await ifcExport.download({ projectId, modelId, artifactId: job.file.artifactId })
+        const file = z.object({ url: z.string().startsWith('blob:') }).parse(await output.json())
+        const save = document.createElement('a')
+        save.href = file.url
+        save.download = job.file.name
+        save.click()
+        if (job.warnings || job.review?.skipped?.length) toast.warning('Review export notes in BIM model → Sheets → Issue → Export IFC.')
+        else toast.success('IFC 4.3 · Applied model exported without linked references.')
+        return
+      }
       const href = URL.createObjectURL(new Blob([JSON.stringify({ ...head, modelId: model.modelId })], { type: 'application/json' }))
       const link = document.createElement('a')
       link.download = head.modelId.replace(/[^a-z0-9_-]/gi, '-') + '-r' + head.revision + '.json'
@@ -96,6 +120,7 @@ function Editor({ session, linked, layers }: { session: Session, layers: readonl
       <div className="ml-auto flex shrink-0 items-center gap-1 2xl:ml-0">
         {!enabled && <><Button size="sm" onClick={() => setEnabled(true)}><PanelsTopLeft /> Civil workspace</Button><CorridorShortcut /></>}
         {!slot.startsWith('seed:') && <Button size="sm" variant="ghost" asChild><a href="/">Site model</a></Button>}
+        {linked && <ReferencePosition linked={linked} />}
         <NewProject disabled={busy || dirty} open={file => void open(file)} />
         <Input hidden className="hidden" type="file" accept=".json,application/json" ref={file} aria-label="Local model JSON"
           onChange={e => {
@@ -109,6 +134,10 @@ function Editor({ session, linked, layers }: { session: Session, layers: readonl
         <Button size="sm" disabled={busy || dirty} variant="outline" aria-label="Save JSON" title="Save applied model as JSON" onClick={() => void download()}>
           <Download /><span className="hidden md:inline">Save JSON</span>
         </Button>
+        {enabled && <Button size="sm" disabled={busy || dirty} aria-label="Export IFC 4.3"
+          title="Export the applied model without linked references" onClick={() => void download(true)}>
+          <Download /> IFC 4.3
+        </Button>}
       </div>
       <ThemeToggle className="hidden lg:inline-flex" />
     </header>
@@ -116,6 +145,7 @@ function Editor({ session, linked, layers }: { session: Session, layers: readonl
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <div className={enabled ? 'invisible absolute inset-0 flex flex-col' : 'absolute inset-0 flex flex-col'} inert={enabled} aria-hidden={enabled}>
           <BuildingModelSurface projectId={model.modelId} projectName={title} userId={userId} userName="You"
+            subscribeReferenceChanges={linked?.subscribe}
             onBranchChange={value => setBranch(value?.branchId ?? null)}
             initialView={enabled ? 'plan' : initialMode} />
         </div>
@@ -136,7 +166,7 @@ if (!element) throw new Error('Missing editor mount.')
 const root = createRoot(element)
 
 openLocal(error => toast.error('Could not save locally. ' + message(error), { duration: Infinity })).then(async session => {
-  const linked = await staticLinks(session.model.modelId)
+  const linked = await staticLinks(session.model.modelId, session.slot)
   const layers = linked ? await planLinks(session.model.modelId).catch((e: unknown) => { toast.error(message(e)); return [] }) : []
   useHost(session.host)
   const { modelId } = session.model

@@ -5698,19 +5698,19 @@ export default defineScript({
   // ---- Civil site engineering, grading authoring, and FHWA HEC-22 storm hydraulics ----
   {
     name: "civil.saveCorridor",
-    summary: "Create or edit a 3D road corridor from a horizontal alignment, vertical profile and cross section template. Use millimetres relative to project zero. Set bulge on the outgoing arc vertex, positive anticlockwise. Profile stations span the full alignment from startStationMm. Increasing offsets go right to left through (0,0). Optional widths interpolate left and right half widths by station and preserve crossfall. Set sectionDirectionDeg for a fixed direction toward the left from positive X, measured anticlockwise in degrees. Omit expectedVersion to create or pass the saved version to update. Returns the element id.",
+    summary: "Create a 3D road or edit one using its expectedVersion. Use local millimetres, increasing profile chainages and template offsets increasing from right to left through (0,0). Set widths for tapers, offsets for additional alignments and kerb for strips. For a T-junction save a continuous mainline first. Set junction on the side road with mainId, mainline stationMm, side and both return radii. The first tangent meets a straight, constant-width main edge at right angles. The command derives the side tie, returns and mainline openings. Read both records again after saving.",
     signature: "saveCorridor(ctx: ScriptContext, spec: CivilCorridorSpec): string",
-    example: kitExampleSource("civil-corridor"),
-    topics: ["civil", "civil infrastructure", "roads", "road design", "road corridor", "highway", "carriageway", "horizontal alignment", "vertical alignment", "vertical profile", "vertical curve", "cross section template", "chainage", "stationing", "crossfall", "pavement"],
-    searchPhrases: ["create a road", "design a highway", "highway corridor", "create a road corridor", "edit a road corridor", "road alignment and profile", "road widening", "carriageway taper", "variable road width"],
+    example: kitExampleSource("civil-junction"),
+    topics: ["civil", "civil infrastructure", "roads", "road design", "road corridor", "highway", "carriageway", "horizontal alignment", "vertical alignment", "vertical profile", "vertical curve", "cross section template", "chainage", "stationing", "crossfall", "pavement", "T-junction", "kerb returns", "mainline", "side road", "offset alignments", "width controls", "kerbs", "Mill Lane"],
+    searchPhrases: ["create a road", "design a highway", "highway corridor", "create a road corridor", "edit a road corridor", "road alignment and profile", "road widening", "carriageway taper", "variable road width", "connect side road to mainline", "create a junction", "generate kerb returns", "create offset alignments", "taper road edges"],
   },
   {
     name: "civil.designAlignment",
-    summary: "Inspect or edit a horizontal and vertical alignment. Apply ordered plan edits then edit PVIs and parabolic curves. Bearings are clockwise from grid north. Use zero-based indices, millimetres, percent grades and K in metres per percent. Read horizontal elements, curve data and an optional exact section. Save the returned design with civil.saveCorridor to commit it.",
+    summary: "Edit a plan and vertical profile or inspect an exact section at stationMm. Use zero-based indices, mm, clockwise bearings from grid north, grades in % and K in m/%. Use spiral for a clothoid pair around a circular arc, extendSpiral to continue a tangent and setSpiral for signed curvature in inverse metres. After plan edits, bank sets superelevation over a circular element and two runs. Set design.criteria for radius, kink, gradient, K, edge fall, runoff, kerb return and half-width taper screening. Inspect checks for exceedances. An empty list with no criteria means no checks ran. Use civil.saveCorridor to commit.",
     signature: "designAlignment(ctx: ScriptContext, design: CivilCorridorDesign, options?: CivilAlignmentOptions): CivilAlignmentResult",
     example: kitExampleSource("civil-corridor"),
-    topics: ["civil", "horizontal alignment designer", "vertical alignment designer", "PI fillet", "tangent", "arc radius", "PVI", "vertical curve", "road grade", "K value", "chainage"],
-    searchPhrases: ["fit a tangent curve", "edit horizontal alignment", "change a vertical curve", "insert a PVI", "road section at chainage"],
+    topics: ["civil", "horizontal alignment designer", "vertical alignment designer", "PI fillet", "tangent", "arc radius", "PVI", "vertical curve", "road grade", "K value", "chainage", "clothoid", "transition spiral", "superelevation", "curve bank", "crossfall runoff", "highway design checks", "project criteria", "kerb return radius", "taper rate"],
+    searchPhrases: ["fit a tangent curve", "edit horizontal alignment", "change a vertical curve", "insert a PVI", "road section at chainage", "fit a transition spiral", "bank a curve", "superelevation transitions", "check highway design criteria", "check kerb radius", "check taper rate"],
   },
   {
     name: "civil.corridors",
@@ -5721,19 +5721,19 @@ export default defineScript({
   },
   {
     name: "civil.corridor",
-    summary: "Report a road corridor's chainage, section points (mm), grade, plan and surface areas (m²) and pavement volume (m³). Include civil.grading_surface in reads.kinds and give the TIN id as groundId for ground elevations and cut and fill to formation over the shared area. Inspect overlapM2 and issues for partial coverage.",
+    summary: "Report chainages, cross sections (mm), gradient, areas (m²) and pavement volume (m³). Read offsetAlignments for kerb edges, returns and named offsets. Return arcs carry a bulge and local chainage from zero. For ground levels and earthworks to formation add civil.grading_surface to reads.kinds and pass a TIN id as groundId. Check overlapM2 and issues for partial coverage.",
     signature: "corridor(ctx: ScriptContext, id: string, groundId?: string): CivilCorridorReport",
     example: layout(`    const roads = civil.corridors(ctx).slice(0, 10);
     ctx.report("Road quantities", roads.map(road => {
       const r = civil.corridor(ctx, road.id);
-      return { name: r.design.name, lengthM: r.lengthMm / 1000, pavementM3: r.volumeM3, firstSection: r.sections[0] };
+      return { name: r.design.name, lengthM: r.lengthMm / 1000, pavementM3: r.volumeM3, offsets: r.offsetAlignments.map(a => a.name), firstSection: r.sections[0] };
     }));`, '{ kinds: ["civil.corridor"] }'),
-    topics: ["civil", "road quantities", "road cross sections", "corridor sections", "pavement volume", "chainage", "road profile", "long section", "road earthworks", "cut and fill", "existing ground", "terrain", "setting out"],
-    searchPhrases: ["road cross sections", "calculate road quantities", "corridor cut and fill", "pavement quantities"],
+    topics: ["civil", "road quantities", "road cross sections", "corridor sections", "pavement volume", "chainage", "road profile", "long section", "road earthworks", "cut and fill", "existing ground", "terrain", "setting out", "kerb edge", "return arc", "offset alignment points", "setting out kerb returns"],
+    searchPhrases: ["road cross sections", "calculate road quantities", "corridor cut and fill", "pavement quantities", "report offset alignments", "kerb return chainage"],
   },
   {
     name: "civil.corridorFromLandXml",
-    summary: "Read a LandXML centreline and design profile into a corridor design, keeping the template, section spacing and thickness from defaults. Requires one continuous alignment and one profile. Inspect the result before calling civil.saveCorridor to store it.",
+    summary: "Read a single continuous LandXML alignment and vertical profile, including supported clothoids and MutinyBIM superelevation controls. Supply template, interval and depth in defaults. Remove incompatible width controls first. Review the design and reattach any junction, kerbs or additional offsets before saving.",
     signature: "corridorFromLandXml(ctx: ScriptContext, xml: string, defaults: CivilCorridorDesign): CivilCorridorDesign",
     example: layout(`    const first = civil.corridors(ctx)[0];
     if (first) {
@@ -5741,16 +5741,16 @@ export default defineScript({
       const design = civil.corridorFromLandXml(ctx, xml, first.design);
       ctx.report("Road alignment", { name: design.name, stationMm: design.startStationMm, profile: design.profile });
     } else ctx.report("Road alignment", "No corridor in this model slice.");`, '{ kinds: ["civil.corridor"] }'),
-    topics: ["civil", "import road alignment", "landxml alignment", "import road profile", "import corridor", "read road geometry"],
+    topics: ["civil", "import road alignment", "landxml alignment", "import road profile", "import corridor", "read road geometry", "import clothoids", "import superelevation"],
     searchPhrases: ["import landxml alignment", "import road corridor"],
   },
   {
     name: "civil.corridorLandXml",
-    summary: "Export the alignment, vertical profile and finished surface TIN of a saved road corridor to a metric LandXML string. The template, section interval and pavement depth stay in the model.",
+    summary: "Export a metric LandXML alignment, design profile and finished surface TIN. Superelevation controls use a MutinyBIM Feature extension. Keep the model for the template, interval, thickness, tapers, links and criteria.",
     signature: "corridorLandXml(ctx: ScriptContext, id: string): string",
     example: layout(`    const first = civil.corridors(ctx)[0];
     ctx.report("Road surface", first ? { id: first.id, characters: civil.corridorLandXml(ctx, first.id).length } : "No corridor in this model slice.");`, '{ kinds: ["civil.corridor"] }'),
-    topics: ["civil", "road surface", "landxml", "corridor landxml", "export road surface", "proposed tin", "highway surface"],
+    topics: ["civil", "road surface", "landxml", "corridor landxml", "export road surface", "proposed tin", "highway surface", "export clothoids", "superelevation extension"],
     searchPhrases: ["export road corridor", "export corridor landxml"],
   },
   {

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { asElementId, pathPieces, stationOfPoint, type PathPlacement, type Vec2 } from '@permitzip/bim-kernel'
-import { buildCorridor, corridorPath, type CorridorDesign, type CorridorReport } from '@permitzip/bim-pack-civil/ui'
+import type { Vec2 } from '@permitzip/bim-kernel'
+import { buildCorridor, corridorHit, corridorPieces, pointAlong, type CorridorDesign, type CorridorReport } from '@permitzip/bim-pack-civil/ui'
 
 export interface Size { width: number; height: number }
 export interface View extends Vec2 { scale: number }
@@ -12,35 +12,44 @@ export const coords = (p: Vec2) => p.x + ',' + p.y
 
 /** Use the same analytic path for drawing, picking, splitting and reporting chainage. */
 export function planRoad(design: CorridorDesign, report: CorridorReport | null = buildCorridor(design)) {
-  const path: PathPlacement = {
-    kind: 'path', levelId: asElementId('corridor-datum'), lateral: 'center', offsetMm: 0,
-    ...corridorPath(design.alignment), startStationMm: design.startStationMm,
-  }
+  const pieces = corridorPieces(design.alignment)
+  const first = pieces[0]?.from
+  if (!first) throw new Error('Choose a valid alignment.')
   const stations = [design.startStationMm]
   let end = design.startStationMm
-  const pieces = pathPieces(path)
   const segments = pieces.map(p => {
     end += p.lengthMm
     stations.push(end)
+    if (p.kind === 'spiral') {
+      const n = Math.max(6, Math.min(2048, Math.ceil(p.lengthMm / Math.sqrt(4 * p.radiusMm))))
+      return Array.from({ length: n }, (_, i) => 'L' + coords(pointAlong(p, p.lengthMm * (i + 1) / n).point)).join('')
+    }
     const command = p.kind === 'line' ? 'L' :
       'A' + p.radiusMm + ' ' + p.radiusMm + ' 0 ' + (Math.abs(p.sweep) > Math.PI ? 1 : 0) + ' ' + (p.sweep > 0 ? 1 : 0) + ' '
     return command + coords(p.to)
   })
-  const nodes = [path.start, ...pieces.map(p => p.to)]
+  const nodes = [first, ...pieces.map(p => p.to)]
   const sections = report?.sections ?? []
   const outline = [
     ...sections.flatMap(s => s.points.slice(0, 1)),
     ...sections.flatMap(s => s.points.slice(-1)).reverse(),
   ]
   return {
-    design, path, nodes, stations, end, pieces, segments, sections, outline, name: design.name,
-    start: design.startStationMm, d: 'M' + coords(path.start) + segments.join(''),
+    design, nodes, stations, end, pieces, segments, sections, outline, name: design.name,
+    start: design.startStationMm, d: 'M' + coords(first) + segments.join(''),
     boundary: outline.map(coords).join(' '),
   }
 }
 
+export function planPosition(road: Road, stationMm: number) {
+  const index = road.stations.findIndex(s => s >= stationMm)
+  const i = index < 0 ? road.pieces.length - 1 : Math.max(0, index - 1)
+  const piece = road.pieces[i]
+  return piece && pointAlong(piece, stationMm - (road.stations[i] ?? road.start))
+}
+
 export function planHit(road: Road, cursor: Vec2) {
-  const hit = stationOfPoint(road.path, cursor)
+  const hit = corridorHit(road.design.alignment, cursor, road.start)
   const next = road.stations.findIndex(station => station > hit.stationMm)
   const index = next < 0 ? road.nodes.length - 2 : next - 1
   return { ...hit, index, distanceMm: hit.stationMm - (road.stations[index] ?? road.start) }

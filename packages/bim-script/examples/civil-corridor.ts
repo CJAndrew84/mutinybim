@@ -45,6 +45,16 @@ export default defineScript({
       vertical: [{ kind: "edit", index: 1, patch: { curveLengthMm: 12000 } }],
       stationMm: 130000,
     });
+    // Inspect a transition design with illustrative project limits before committing the original road.
+    const trial = civil.designAlignment(ctx, {
+      ...layout.design,
+      criteria: { minRadiusMm: 30000, maxGradePct: 4, minCrestK: 5, minSagK: 5, maxCrossfallPct: 6,
+        maxRunoffPct: 1, maxKinkDeg: 0.01, minReturnRadiusMm: 6000, maxLeftTaperPct: 5, maxRightTaperPct: 5 },
+    }, {
+      horizontal: [{ kind: "spiral", index: 1, radiusMm: 30000, lengthMm: 5000 }],
+      bank: { index: 2, ratePct: 4, runInMm: 5000, runOutMm: 5000 },
+    });
+    ctx.report("Trial with transitions", { entry: trial.horizontal[1]?.transition, slopes: trial.design.superelevation, checks: trial.checks });
     const id = civil.saveCorridor(ctx, { id: "sample-access-road", level, design: layout.design });
     const original = civil.corridor(ctx, id);
     civil.saveCorridor(ctx, { id, level, expectedVersion: original.version, design: { ...original.design, depthMm: 300 } });

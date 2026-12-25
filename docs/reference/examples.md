@@ -18507,6 +18507,186 @@ export default defineScript({
 });
 ```
 
+## Mill Lane R08 · continuous road junction
+
+Connects Mill Lane to Dale Road at chainage 1200 m. Generates two 6.2 m kerb returns, pavement and station-controlled tapers on both roads.
+
+Run it: `npm run example -- civil-junction`, or paste it to an assistant connected to the tool server. Source: [`packages/bim-script/examples/civil-junction.ts`](../../packages/bim-script/examples/civil-junction.ts).
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// Mill Lane R08. Independent metric training project. Local datum +100 m.
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["site", "civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Mill Lane R08 · Proposed");
+    ctx.note({ publicNote: "Model the R08 junction with one continuous Dale Road alignment and tie Mill Lane to it for coordinated design and quantities." });
+    building.setUnitSystem(ctx, "metric");
+    const level = building.level(ctx, { id: "site-datum", name: "Mill Lane · Site", elevation: units.mm(0) });
+    building.setSiteCrs(ctx, { crsCode: "EPSG:27700", crsLabel: "British National Grid (synthetic)", horizontalDatum: "OSGB36", verticalDatum: "Newlyn", linearUnit: "m", gridScaleFactor: 1 });
+    ctx.edit({ type: "set_project_origin", mode: "relocate_project", shared: { eastWest: 425000000, northSouth: 370000000, elevation: 100000 } });
+    civil.saveCorridor(ctx, { id: "r08-dale", level, design: {
+      "name": "Dale Road",
+      "startStationMm": 1080000.0,
+      "alignment": [
+        {
+          "xMm": -120000.0,
+          "yMm": 0.0
+        },
+        {
+          "xMm": 120000.0,
+          "yMm": 0.0
+        }
+      ],
+      "intervalMm": 1000,
+      "profile": [
+        {
+          "stationMm": 1080000.0,
+          "elevationMm": 1132.5
+        },
+        {
+          "stationMm": 1200000.0,
+          "elevationMm": -67.5,
+          "curveLengthMm": 90000.0
+        },
+        {
+          "stationMm": 1320000.0,
+          "elevationMm": -547.5
+        }
+      ],
+      "depthMm": 475,
+      "template": [
+        {
+          "offsetMm": -3500,
+          "deltaMm": -87.5
+        },
+        {
+          "offsetMm": 0,
+          "deltaMm": 0.0
+        },
+        {
+          "offsetMm": 3500,
+          "deltaMm": -87.5
+        }
+      ],
+      "kerb": {
+        "widthMm": 150,
+        "upstandMm": 125
+      },
+      "widths": [
+        {
+          "stationMm": 1140000.0,
+          "leftMm": 3500,
+          "rightMm": 3500
+        },
+        {
+          "stationMm": 1178000.0,
+          "leftMm": 5000,
+          "rightMm": 5000
+        },
+        {
+          "stationMm": 1247000.0,
+          "leftMm": 5000,
+          "rightMm": 5000
+        },
+        {
+          "stationMm": 1270000.0,
+          "leftMm": 3500,
+          "rightMm": 3500
+        }
+      ]
+    } });
+    civil.saveCorridor(ctx, { id: "r08-mill", level, design: {
+      "name": "Mill Lane",
+      "startStationMm": 0.0,
+      "alignment": [
+        {
+          "xMm": 0.0,
+          "yMm": 0.0
+        },
+        {
+          "xMm": -0.0,
+          "yMm": 33520.9544913,
+          "bulge": -0.05419052851879955
+        },
+        {
+          "xMm": 3970.4406601,
+          "yMm": 70047.4575461
+        },
+        {
+          "xMm": 5280.0,
+          "yMm": 76000.0
+        }
+      ],
+      "intervalMm": 500,
+      "profile": [
+        {
+          "stationMm": 0.0,
+          "elevationMm": 0.0
+        },
+        {
+          "stationMm": 8000.0,
+          "elevationMm": -200.0,
+          "curveLengthMm": 6000.0
+        },
+        {
+          "stationMm": 76429.398242,
+          "elevationMm": 1647.5937525
+        }
+      ],
+      "depthMm": 475,
+      "template": [
+        {
+          "offsetMm": -3000,
+          "deltaMm": -75.0
+        },
+        {
+          "offsetMm": 0,
+          "deltaMm": 0.0
+        },
+        {
+          "offsetMm": 3000,
+          "deltaMm": -75.0
+        }
+      ],
+      "kerb": {
+        "widthMm": 150,
+        "upstandMm": 125
+      },
+      "widths": [
+        {
+          "stationMm": 25000.0,
+          "leftMm": 3400,
+          "rightMm": 3400
+        },
+        {
+          "stationMm": 45008.7409939,
+          "leftMm": 3000,
+          "rightMm": 3000
+        }
+      ],
+      "junction": {
+        "mainId": "r08-dale",
+        "stationMm": 1200000,
+        "side": "left",
+        "leftRadiusMm": 6200,
+        "rightRadiusMm": 6200
+      },
+      "sectionDirectionDeg": 180
+    } });
+    for (const road of civil.corridors(ctx)) {
+      const report = civil.corridor(ctx, road.id);
+      ctx.report(road.design.name, { lengthMm: report.lengthMm, planAreaM2: report.planAreaM2,
+        volumeM3: report.volumeM3, alignments: report.offsetAlignments.map(o => o.name) });
+    }
+  },
+});
+```
+
 ## Curved road corridor and earthworks
 
 Creates a crowned road with a circular arc and a parabolic vertical curve. Changes the pavement depth, reads cross sections and quantities, compares against a synthetic survey and generates a LandXML surface.
@@ -18561,6 +18741,16 @@ export default defineScript({
       vertical: [{ kind: "edit", index: 1, patch: { curveLengthMm: 12000 } }],
       stationMm: 130000,
     });
+    // Inspect a transition design with illustrative project limits before committing the original road.
+    const trial = civil.designAlignment(ctx, {
+      ...layout.design,
+      criteria: { minRadiusMm: 30000, maxGradePct: 4, minCrestK: 5, minSagK: 5, maxCrossfallPct: 6,
+        maxRunoffPct: 1, maxKinkDeg: 0.01, minReturnRadiusMm: 6000, maxLeftTaperPct: 5, maxRightTaperPct: 5 },
+    }, {
+      horizontal: [{ kind: "spiral", index: 1, radiusMm: 30000, lengthMm: 5000 }],
+      bank: { index: 2, ratePct: 4, runInMm: 5000, runOutMm: 5000 },
+    });
+    ctx.report("Trial with transitions", { entry: trial.horizontal[1]?.transition, slopes: trial.design.superelevation, checks: trial.checks });
     const id = civil.saveCorridor(ctx, { id: "sample-access-road", level, design: layout.design });
     const original = civil.corridor(ctx, id);
     civil.saveCorridor(ctx, { id, level, expectedVersion: original.version, design: { ...original.design, depthMm: 300 } });

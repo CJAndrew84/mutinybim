@@ -9,6 +9,8 @@ import { listCorridors, readCorridor } from "./corridor-model";
 import { corridorFromLandXml, corridorLandXml } from "./corridor-landxml";
 import { GRADING_SURFACE_KIND, decodeGradingRecord, gradingSurfaceQuery, type GradingSurface } from "./surfaces";
 import { cutFillBetween } from "./tin-volume";
+import { kerbStrips } from "./kerb-solids";
+import { offsetAlignments } from "./offset-alignments";
 import { ALIGNMENT_DESIGN_READ } from "./alignment-design";
 
 export function corridorGrounds(model: ModelState): readonly { id: string; name: string }[] {
@@ -38,6 +40,7 @@ export function previewCorridor(design: CorridorDesign, model: ModelState, groun
     throw new Error(issue?.path.join(".") + ": " + issue?.message);
   }
   const geometry = buildCorridor(parsed.data);
+  kerbStrips(parsed.data, geometry);
   if (groundId === undefined) return geometry;
   const ground = model.elements[groundId];
   if (!ground || String(ground.kind) !== GRADING_SURFACE_KIND) throw new Error("Choose an existing grading surface.");
@@ -82,7 +85,8 @@ export const CORRIDOR_READS: readonly PackReadDef[] = [
     id: "civil.corridor", label: "Corridor cross-sections, pavement quantities and cut and fill to formation",
     run(model, input) {
       const { item, groundId } = target(model, input);
-      return { ...item, ...previewCorridor(item.design, model, groundId) };
+      const report = previewCorridor(item.design, model, groundId);
+      return { ...item, ...report, offsetAlignments: offsetAlignments(item.design, report) };
     },
   },
   {

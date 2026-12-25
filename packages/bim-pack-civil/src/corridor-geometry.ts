@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { areaRingsProblem, asElementId } from "@permitzip/bim-kernel";
-import { pathLength, pathPieces, pointAtStation, type PathPlacement, type PathSegment } from "@permitzip/bim-pack/runtime";
+import { areaRingsProblem } from "@permitzip/bim-kernel";
+import { corridorLengthMm, corridorPieces, pointAlong } from "./corridor-pieces";
+export { corridorLengthMm, corridorPath, corridorPieces, corridorHit, pointAlong, type CorridorPiece } from "./corridor-pieces";
 import type { CorridorDesign, CorridorGeometry, CorridorSection } from "./corridor-types";
+import { sampleSuperelevation } from "./superelevation";
+import { addJunctionEvents, closeOpeningSeams, flareSection, openingSamples } from "./junction-section";
+import { validateOffsetRuns } from "./offset-alignments";
 import { sampleVertical } from "./vertical-design";
 import { MAX_TIN_FACES } from "./landxml";
 import { DEGENERATE_AREA_MM2 } from "./surfaces";
@@ -20,35 +24,11 @@ function item<T>(points: readonly T[], index: number): T {
   return p;
 }
 
-/** Shared geometry for chainage, sections and exchange. Bulge belongs to the outgoing segment. */
-export function corridorPath(alignment: CorridorDesign["alignment"]): Pick<PathPlacement, "start" | "segments"> {
-  if (alignment.length < 2) throw new Error("An alignment needs at least two points.");
-  if (alignment.length > MAX_SECTIONS) limit();
-  if (item(alignment, alignment.length - 1).bulge) throw new Error("The last alignment point has no outgoing arc.");
-  const first = item(alignment, 0);
-  const segments = alignment.slice(1).map((p, i): PathSegment => {
-    const prev = item(alignment, i);
-    const to = { x: p.xMm, y: p.yMm };
-    return prev.bulge ? { kind: "arc", to, bulge: prev.bulge } : { kind: "line", to };
-  });
-  return { start: { x: first.xMm, y: first.yMm }, segments };
-}
-
-export function corridorLengthMm(alignment: CorridorDesign["alignment"]): number {
-  return pathLength(corridorPath(alignment));
-}
-
-/** One path per piece keeps successive kernel station queries independent of the full alignment length. */
 function piecesOf(alignment: CorridorDesign["alignment"]) {
-  const plan = corridorPath(alignment);
   let start = 0;
-  return pathPieces(plan).map((piece, i) => {
-    const path: PathPlacement = {
-      kind: "path", levelId: asElementId("corridor-datum"), lateral: "center", offsetMm: 0,
-      start: piece.from, segments: [item(plan.segments, i)],
-    };
+  return corridorPieces(alignment).map((piece, i) => {
     if (!Number.isFinite(piece.lengthMm) || piece.lengthMm <= EPS_MM) throw new Error(`Alignment segment ${i + 1} has no usable length.`);
-    const result = { path, piece, start, end: start + piece.lengthMm };
+    const result = { piece, start, end: start + piece.lengthMm };
     start = result.end;
     return result;
   });
@@ -56,13 +36,8 @@ function piecesOf(alignment: CorridorDesign["alignment"]) {
 
 type Piece = ReturnType<typeof piecesOf>[number];
 
-function position({ path, start, piece }: Piece, distance: number) {
-  const at = pointAtStation(path, Math.max(0, Math.min(piece.lengthMm, distance - start)));
-  if (!at) throw new Error("Section lies outside the alignment.");
-  // Retain the supplied endpoint coordinates exactly, even for very shallow arcs.
-  if (distance <= start) return { ...at, point: piece.from };
-  if (distance >= start + piece.lengthMm) return { ...at, point: piece.to };
-  return at;
+function position({ start, piece }: Piece, distance: number) {
+  return pointAlong(piece, distance - start);
 }
 
 interface Join {
@@ -85,7 +60,7 @@ function joint(before: Piece, after: Piece, left: number, right: number): Join {
   };
 }
 
-function widthProfile(design: CorridorDesign, length: number, events: number[], left: number, right: number) {
+export function widthProfile(design: CorridorDesign, length: number, events: number[], left: number, right: number) {
   const { widths, startStationMm } = design;
   if (!widths) return { at: () => ({ left, right }), controls: [] };
   if (!widths.length || widths.length > 500) throw new Error("Supply between 1 and 500 width controls.");
@@ -137,8 +112,10 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
   const right = -item(template, 0).offsetMm, left = item(template, template.length - 1).offsetMm;
   const joins = new Map<number, Join>();
   const events = [0, length];
+  addJunctionEvents(design, events, length);
   const elevation = sampleVertical(design, length, events, MAX_SECTIONS, limit);
   const widths = widthProfile(design, length, events, left, right);
+  const rotation = sampleSuperelevation(design, length, events, widths.at, MAX_SECTIONS, limit);
   const fixed = design.sectionDirectionDeg === undefined ? undefined : (design.sectionDirectionDeg - 90) * DEG;
   for (const [i, part] of pieces.entries()) {
     const { start, piece } = part;
@@ -148,20 +125,25 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
       // Both ends and the entire angular sweep must stay on the left side of the tangent.
       const turn = position(part, start).directionDeg * DEG - fixed;
       const from = Math.atan2(Math.sin(turn), Math.cos(turn));
-      const to = from + (piece.kind === "arc" ? piece.sweep : 0);
+      const to = from + (piece.kind === "line" ? 0 : piece.sweep);
       if (!(Math.max(Math.abs(from), Math.abs(to)) < Math.PI / 2 - 1e-10)) {
         throw new Error("Fixed section direction must point left of the alignment along its entire length.");
       }
     } else if (previous) joins.set(start, joint(previous, part, width.left, width.right));
     events.push(start);
-    if (piece.kind === "arc") {
+    if (piece.kind !== "line") {
       const spans = [width, widths.at(part.end), ...widths.controls.filter(c => c.distance > start && c.distance < part.end)];
       const inside = Math.max(...spans.map(w => piece.sweep > 0 ? w.left : w.right));
       if (fixed === undefined && piece.radiusMm <= inside) throw new Error("Inside offset reaches the arc centre. Increase the radius or narrow the template.");
       // Limit the outer chord error to 10 mm and the angular step to 5 degrees.
       const outer = piece.radiusMm + Math.max(...spans.map(w => piece.sweep > 0 ? w.right : w.left));
       const maxAngle = Math.min(5 * DEG, Math.sqrt(8 * 10 / outer));
-      const parts = Math.ceil(Math.abs(piece.sweep) / maxAngle);
+      // Use maximum curvature throughout the spiral. The offset also accelerates with the curvature rate.
+      const rate = piece.kind === "spiral"
+        ? Math.abs(piece.transition.endCurvaturePerM - piece.transition.startCurvaturePerM) / (1000 * piece.lengthMm) : 0;
+      const offsetAcceleration = (outer - piece.radiusMm) * rate;
+      const parts = Math.ceil(Math.max(piece.lengthMm / piece.radiusMm / maxAngle,
+        piece.lengthMm * Math.sqrt((outer / (piece.radiusMm ** 2) + offsetAcceleration) / 80)));
       if (parts > MAX_SECTIONS || events.length + parts > 7 * MAX_SECTIONS) limit();
       for (let j = 1; j < parts; j++) events.push(start + piece.lengthMm * j / parts);
     }
@@ -186,13 +168,15 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
   }
   if (stations.length > MAX_SECTIONS || (stations.length - 1) * (template.length - 1) * 2 > MAX_TIN_FACES) limit();
   i = 0;
-  return (query === undefined ? stations : [query]).map((s) => {
+  const samples = query === undefined ? stations : openingSamples(design, query);
+  const rows = samples.map((s) => {
     while (i < pieces.length - 1 && s > item(pieces, i).end) i++;
     const { point, directionDeg } = position(item(pieces, i), s);
     const join = joins.get(s);
     const angle = join?.angle ?? directionDeg * DEG;
     const section = fixed ?? angle;
     const width = widths.at(s);
+    const tilt = rotation(s);
     const scale = join?.multiplier ?? 1;
     const { z, gradePct } = elevation(s);
     const points = template.map(({ offsetMm, deltaMm }) => {
@@ -204,12 +188,14 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
       return {
         x: point.x - Math.sin(section) * offset,
         y: point.y + Math.cos(section) * offset,
-        z: z + deltaMm * factor,
+        z: z + deltaMm * factor + Math.abs(offsetMm) * factor * (offsetMm > 0 ? tilt.left : tilt.right),
         offsetMm: offset,
       };
     });
-    return { stationMm: design.startStationMm + s, directionDeg: Math.atan2(Math.sin(angle), Math.cos(angle)) / DEG, gradePct, points };
+    return flareSection(design, s, { stationMm: design.startStationMm + s, directionDeg: Math.atan2(Math.sin(angle), Math.cos(angle)) / DEG, gradePct, points });
   });
+  closeOpeningSeams(design, rows);
+  return query === undefined ? rows : [item(rows, samples.indexOf(query))];
 }
 
 /** Evaluate a section directly on the design without inserting a mesh vertex or changing quantities. */
@@ -228,7 +214,9 @@ export function buildCorridor(design: CorridorDesign): CorridorGeometry {
   if (!(design.depthMm > 0) || !Number.isFinite(design.depthMm)) throw new Error("Corridor depth must be positive.");
   const pieces = piecesOf(design.alignment);
   const lengthMm = item(pieces, pieces.length - 1).end;
-  const sections = sampleSections(design, pieces, lengthMm);
+  const sections = sampleSections(design, pieces, lengthMm)
+    .filter(s => s.stationMm >= design.startStationMm + (design.tie?.setbackMm ?? 0) - EPS_MM);
+  validateOffsetRuns(design, sections);
   const width = design.template.length;
   const vertices = sections.flatMap((s) => s.points);
   const faces: { a: number; b: number; c: number }[] = [];

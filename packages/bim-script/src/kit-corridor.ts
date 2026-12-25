@@ -7,8 +7,9 @@ import { assertKnownOptions, knownOptionKeys } from "./option-keys";
 export interface CivilCorridorDesign {
   readonly name: string;
   readonly startStationMm: number;
-  /** An outgoing circular arc has bulge = tan(signed sweep / 4), positive anticlockwise. */
-  readonly alignment: readonly { readonly xMm: number; readonly yMm: number; readonly bulge?: number }[];
+  /** Set bulge = tan(signed sweep / 4) for an arc or transition for a clothoid on the outgoing segment.
+   * Positive curvature turns left. Spiral lengths are in mm and curvatures in inverse metres. */
+  readonly alignment: readonly { readonly xMm: number; readonly yMm: number; readonly bulge?: number; readonly transition?: { readonly lengthMm: number; readonly startCurvaturePerM: number; readonly endCurvaturePerM: number } }[];
   /** Absolute chainages from start to end. Optional parabolic curve lengths at interior grade intersections. */
   readonly profile: readonly { readonly stationMm: number; readonly elevationMm: number; readonly curveLengthMm?: number }[];
   readonly intervalMm: number;
@@ -16,18 +17,42 @@ export interface CivilCorridorDesign {
   readonly template: readonly { readonly offsetMm: number; readonly deltaMm: number }[];
   /** Optional station controls for left and right half widths in mm. Scale the template, preserving crossfall. */
   readonly widths?: readonly { readonly stationMm: number; readonly leftMm: number; readonly rightMm: number }[];
+  /** Outward axis-to-edge slopes in percent. Negative falls away from the centreline. */
+  readonly superelevation?: readonly { readonly stationMm: number; readonly leftPct: number; readonly rightPct: number }[];
+  /** Project inputs. K in m/%, runoff in % relative to the centreline. Omit to disable screening. */
+  readonly criteria?: {
+    readonly minRadiusMm: number; readonly maxGradePct: number; readonly minCrestK: number; readonly minSagK: number;
+    readonly maxCrossfallPct: number; readonly maxRunoffPct: number; readonly maxKinkDeg: number;
+    /** Kerb return radius is independent of centreline radius. Taper = 100 × |change in half width| / run. */
+    readonly minReturnRadiusMm?: number; readonly maxLeftTaperPct?: number; readonly maxRightTaperPct?: number;
+  };
   /** Fixed section direction towards the left, degrees anticlockwise from east. Omit for normal sections. */
   readonly sectionDirectionDeg?: number;
+  /** Additional station-controlled offset alignments. Positive offsets go left looking ahead. */
+  readonly offsets?: readonly { readonly name: string; readonly controls: readonly { readonly stationMm: number; readonly offsetMm: number }[] }[];
+  /** Nominal kerb strip on each unobstructed road edge. */
+  readonly kerb?: { readonly widthMm: number; readonly upstandMm: number };
+  /** The side road starts at the mainline axis. Radii are relative to travel along the side road. */
+  readonly junction?: { readonly mainId: string; readonly stationMm: number; readonly side: "left" | "right"; readonly leftRadiusMm: number; readonly rightRadiusMm: number };
+  /** Solved by the corridor command. These cached values keep a detached solid reproducible. */
+  readonly tie?: { readonly setbackMm: number; readonly grade: number; readonly backGrade?: number; readonly aheadGrade?: number; readonly levelMm: number };
+  readonly openings?: readonly { readonly side: "left" | "right"; readonly fromMm: number; readonly toMm: number; readonly stationMm?: number }[];
   readonly depthMm: number;
 }
 
 export interface CivilAlignmentOptions {
+  /** Full circular-arc bank after plan edits, positive magnitude. Replace controls over both runs and arc. */
+  readonly bank?: { index: number; ratePct: number; runInMm: number; runOutMm: number };
   readonly startStationMm?: number;
   /** Zero-based vertices and outgoing segments. Clockwise grid bearings from north. */
   readonly horizontal?: readonly (
     | { kind: "move"; index: number; xMm: number; yMm: number }
     | { kind: "remove" | "line"; index: number }
     | { kind: "split"; index: number; distanceMm: number }
+    | { kind: "setSpiral"; index: number; startCurvaturePerM: number; endCurvaturePerM: number }
+    /** Trim a PI or refit an arc with symmetric transitions of lengthMm each. */
+    | { kind: "spiral"; index: number; radiusMm: number; lengthMm: number }
+    | { kind: "extendSpiral"; turn: "left" | "right"; radiusMm: number; lengthMm: number; reverse?: boolean }
     | { kind: "fillet"; index: number; radiusMm: number }
     | { kind: "arc"; index: number; radiusMm: number; turn: "left" | "right"; major?: boolean }
     | { kind: "set"; index: number; bearingDeg: number; lengthMm: number }
@@ -52,6 +77,7 @@ export interface CivilAlignmentResult {
   readonly horizontal: readonly {
     readonly index: number; readonly startStationMm: number; readonly endStationMm: number; readonly lengthMm: number;
     readonly startBearingDeg: number; readonly endBearingDeg: number; readonly deflectionDeg: number;
+    readonly transition?: { readonly lengthMm: number; readonly startCurvaturePerM: number; readonly endCurvaturePerM: number };
     readonly sweepDeg: number; readonly radiusMm: number;
   }[];
   readonly vertical: readonly {
@@ -59,6 +85,11 @@ export interface CivilAlignmentResult {
     readonly inGradePct: number | null; readonly outGradePct: number | null; readonly lengthMm: number; readonly k: number | null;
     readonly beginMm: number; readonly endMm: number; readonly beginLevelMm: number; readonly endLevelMm: number;
     readonly turningStationMm: number | null; readonly turningLevelMm: number | null;
+  }[];
+  /** Exceedances under the supplied criteria only. */
+  readonly checks: readonly {
+    readonly kind: string; readonly stationMm: number; readonly actual: number;
+    readonly limit: number; readonly unit: string; readonly message: string;
   }[];
   readonly section?: CivilCorridorReport["sections"][number];
 }
@@ -79,6 +110,11 @@ export interface CivilCorridorRecord {
 }
 
 export interface CivilCorridorReport extends CivilCorridorRecord {
+  /** Edge and custom offsets use parent chainage. Each kerb return starts at zero, with outgoing arc bulge. */
+  readonly offsetAlignments: readonly {
+    readonly name: string; readonly kind: "edge" | "return" | "offset";
+    readonly points: readonly { readonly x: number; readonly y: number; readonly z: number; readonly stationMm: number; readonly bulge?: number }[];
+  }[];
   readonly lengthMm: number;
   readonly planAreaM2: number;
   readonly surfaceAreaM2: number;

@@ -26,9 +26,10 @@ type LayerProps = { layers: readonly CivilLayer[], hidden: readonly string[] }
 export const PlanReferences = memo(function PlanReferences({ layers, hidden }: LayerProps) {
   const ordered = [...layers].sort((a, b) => order.indexOf(a.name) - order.indexOf(b.name))
   return <g aria-label="Reference geometry" pointerEvents="none">
-    {ordered.filter(layer => !hidden.includes(layer.name)).map(({ name, paths }) => {
+    {ordered.filter(layer => !hidden.includes(layer.name)).map(({ name, paths, placement }) => {
       const [token, tint, opacity] = styles[name] ?? fallback
-      return <g key={name} stroke={colour(token)} fill={colour(token)} fillOpacity={tint} fillRule="evenodd"
+      const transform = placement ? 'translate(' + placement.xMm + ' ' + placement.yMm + ') rotate(' + placement.rotationDeg + ')' : undefined
+      return <g key={name} transform={transform} stroke={colour(token)} fill={colour(token)} fillOpacity={tint} fillRule="evenodd"
         strokeOpacity={opacity} strokeWidth={name === 'Contours' ? 0.65 : 0.9} strokeLinejoin="round">
         {paths.map((d, i) => <path key={i} d={d} vectorEffect="non-scaling-stroke" />)}
       </g>
@@ -49,7 +50,7 @@ export function CivilExplorer({ s, layers, hidden, hide, close }: LayerProps & {
       <div className="flex items-center gap-1 px-2 py-2">
         <Button size="sm" className="flex-1" variant="outline" onClick={() => s.choose()}><Plus /> New alignment</Button>
         <Button size="icon-sm" variant="ghost" aria-label="Duplicate alignment" title="Duplicate active design"
-          onClick={() => s.choose(undefined, { ...s.design, name: (s.design.name.slice(0, 111) + ' copy') })}><Copy /></Button>
+          onClick={() => s.choose(undefined, { ...s.design, junction: undefined, openings: undefined, tie: undefined, name: (s.design.name.slice(0, 111) + ' copy') })}><Copy /></Button>
       </div>
       <div className="flex items-center justify-between px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-(--mutiny-muted)">
         Alignments <span>{s.roads.length}</span>
@@ -69,6 +70,18 @@ export function CivilExplorer({ s, layers, hidden, hide, close }: LayerProps & {
           </span>
         </Button>
       })}
+      {!!s.strings.length && <div className="mt-2 border-t border-(--mutiny-border) px-2 pt-2">
+        <div className="flex items-center justify-between px-1 pb-1 text-[11px] font-semibold uppercase tracking-wider text-(--mutiny-muted)">
+          Offset alignments <span>{s.strings.length}</span>
+        </div>
+        {s.strings.map((path, i) => <Button variant="ghost" size="sm" key={i} className="h-7 w-full justify-start text-xs font-normal"
+          aria-pressed={s.highlight === path.name} onClick={() => {
+            s.modeTo(path.kind === 'return' ? 'Junction' : 'Offsets')
+            s.selectOffset(path.name)
+            s.seek(path.kind === 'return' ? s.design.startStationMm + (s.design.tie?.setbackMm ?? 0) : path.points[0]?.stationMm ?? s.stationMm)
+            if (window.innerWidth < 1200) close()
+          }}><Spline size={14} /><span className="truncate">{path.name}</span></Button>)}
+      </div>}
       {!!layers.length && <div className="mt-3 border-t border-(--mutiny-border) px-2 pt-2">
         <Button variant="ghost" size="sm" aria-expanded={show} className="w-full justify-start gap-2 px-1 text-xs font-semibold" onClick={() => expand(!show)}>
           <Layers3 /> Reference layers <span className="ml-auto text-(--mutiny-muted)">{layers.length - hidden.filter(id => layers.some(l => l.name === id)).length}/{layers.length}</span>
@@ -87,7 +100,7 @@ export function CivilExplorer({ s, layers, hidden, hide, close }: LayerProps & {
             {name}
           </Button>
         })}
-        <p className="px-1 py-2 text-[11px] leading-4 text-(--mutiny-muted)">Fixed IFC outlines · plan only</p>
+        <p className="px-1 py-2 text-[11px] leading-4 text-(--mutiny-muted)">Position links using References</p>
       </div>}
     </div>
   </aside>

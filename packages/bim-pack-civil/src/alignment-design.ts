@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
+import { bankCurve, bankSchema } from "./bank-curve";
+import { designChecks } from "./design-checks";
 import type { PackReadDef } from "@permitzip/bim-pack/runtime";
 import { buildCorridor, corridorLengthMm, corridorSectionAt } from "./corridor-geometry";
 import { corridorDesignSchema, type CorridorDesign } from "./corridor-types";
@@ -20,8 +22,13 @@ export function updateAlignment(design: CorridorDesign, patch: Partial<CorridorD
   const widths = "widths" in patch ? patch.widths : design.widths?.map(point => ({
     ...point, stationMm: Math.abs(point.stationMm - oldEnd) < 0.001 ? end : point.stationMm + delta,
   }));
+  const shift = <T extends { stationMm: number }>(point: T) => ({
+    ...point, stationMm: Math.abs(point.stationMm - oldEnd) < .001 ? end : point.stationMm + delta,
+  });
+  const superelevation = "superelevation" in patch ? patch.superelevation : design.superelevation?.map(shift);
+  const offsets = "offsets" in patch ? patch.offsets : design.offsets?.map(o => ({ ...o, controls: o.controls.map(shift) }));
   verticalElements(profile);
-  return { ...next, profile, ...(widths ? { widths } : {}) };
+  return { ...next, profile, ...(superelevation ? { superelevation } : {}), ...(offsets ? { offsets } : {}), ...(widths ? { widths } : {}) };
 }
 
 const index = z.number().int().min(0).max(499);
@@ -29,6 +36,7 @@ const edit = z.strictObject({
   design: corridorDesignSchema,
   options: z.strictObject({
     startStationMm: z.number().optional(),
+    bank: bankSchema.optional(),
     horizontal: z.array(horizontalEditSchema).max(500).optional(),
     vertical: z.array(z.discriminatedUnion("kind", [
       z.strictObject({ kind: z.literal("edit"), index, patch: verticalEditSchema }),
@@ -53,10 +61,12 @@ export function designAlignment(input: unknown) {
       profile = profile.filter((_, i) => i !== op.index);
     }
   }
-  const result = corridorDesignSchema.parse({ ...next, profile });
+  const result = corridorDesignSchema.parse({ ...next, profile,
+    ...(options.bank ? { superelevation: bankCurve(next, options.bank) } : {}),
+  });
   const geometry = buildCorridor(result);
   return {
-    design: result, lengthMm: geometry.lengthMm, horizontal: horizontalElements(alignment, next.startStationMm),
+    design: result, checks: designChecks(result), lengthMm: geometry.lengthMm, horizontal: horizontalElements(alignment, next.startStationMm),
     vertical: verticalElements(profile),
     ...(options.stationMm === undefined ? {} : { section: corridorSectionAt(result, options.stationMm) }),
   };

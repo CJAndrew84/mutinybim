@@ -6,7 +6,7 @@ import { Download, FileUp } from 'lucide-react'
 import { elementsOfKind, type ModelState } from '@permitzip/bim-kernel'
 import {
   corridorCommand, corridorFromLandXml, corridorGrounds, corridorLandXml, listCorridors,
-  previewCorridor, type CorridorSummary,
+  previewCorridor, type CorridorDesign, type CorridorSummary,
 } from '@permitzip/bim-pack-civil/ui'
 import {
   Alert, AlertDescription, Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader,
@@ -39,10 +39,17 @@ function download(file: string, type: string, text: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-function inspect(draft: Draft, model: ModelState, ground: string) {
+// The compact table cannot represent these controls. Keep the complete model
+// for read-only reports and exports, and never save a lossy table conversion.
+function needsWorkspace(d: CorridorDesign) {
+  return !!(d.junction || d.openings || d.offsets || d.kerb || d.tie || d.superelevation ||
+    d.criteria || d.alignment.some(p => p.transition))
+}
+
+function inspect(draft: Draft, model: ModelState, ground: string, readOnly?: CorridorDesign) {
   let end = '—'
   try {
-    const design = toDesign(draft)
+    const design = readOnly ?? toDesign(draft)
     const station = design.profile.at(-1)?.stationMm
     if (station !== undefined) end = String(Number((station / 1000).toFixed(6)))
     const report = previewCorridor(design, model, ground || undefined)
@@ -71,7 +78,8 @@ export function CorridorDialog({ services, model, onClose }: Props) {
   const [dirty, setDirty] = useState(false)
   const [pending, setPending] = useState<{ id: string } | null>(null)
   const upload = useRef<HTMLInputElement>(null)
-  const review = useMemo(() => inspect(draft, model, ground), [draft, model, ground])
+  const advanced = original && needsWorkspace(original.design) ? original.design : undefined
+  const review = useMemo(() => inspect(draft, model, ground, advanced), [draft, model, ground, advanced])
   const levelId = original?.levelId ?? services.levelId ?? elementsOfKind(model.elements, 'level')[0]?.id
   const stale = original && corridors.find(c => c.id === original.id)?.version !== original.version
   const blocked = services.editBlocked ?? error ?? (services.modelToolsOff ? 'Open a live plan or 3D view.' :
@@ -94,7 +102,7 @@ export function CorridorDialog({ services, model, onClose }: Props) {
   }
 
   function save() {
-    if (blocked || !levelId || !review.ok || reading || pending) return
+    if (advanced || blocked || !levelId || !review.ok || reading || pending) return
     try {
       const id = original?.id ?? newId('corridor')
       const command = corridorCommand(id, levelId, review.design, original?.version)
@@ -113,6 +121,7 @@ export function CorridorDialog({ services, model, onClose }: Props) {
     try {
       if (file.size > 8 * 1024 * 1024) throw new Error('Choose a LandXML file of 8 MiB or less.')
       const next = corridorFromLandXml(await file.text(), toDesign(draft))
+      if (needsWorkspace(next)) throw new Error('Use Civil workspace to import this alignment with its design controls.')
       change(toDraft(next))
       setMessage('Imported the alignment and profile into the draft. Check coordinates, section and levels before saving.')
     } catch (e) {
@@ -168,11 +177,12 @@ export function CorridorDialog({ services, model, onClose }: Props) {
         </div>
       </AlertDescription></Alert>}
       <div className="grid items-start gap-4 md:grid-cols-[minmax(0,4fr)_minmax(0,5fr)]">
+        {advanced ? <Alert><AlertDescription>Open Civil workspace to edit the alignment and its linked controls. You can review sections and export here.</AlertDescription></Alert> :
         <fieldset className="min-w-0" disabled={reading}>
           <CorridorFields draft={draft} change={change} endStation={review.end}
             pickBlocked={services.showLiveModel ? null : services.planPointsOff ?? null}
             onDraw={() => { services.showLiveModel?.(); setPicking(true) }} />
-        </fieldset>
+        </fieldset>}
         {review.ok ? <CorridorReview report={review.report} design={review.design} /> :
           <Alert variant="destructive"><AlertDescription>{review.reason}</AlertDescription></Alert>}
       </div>
@@ -183,11 +193,11 @@ export function CorridorDialog({ services, model, onClose }: Props) {
           if (file) void load(file)
           e.target.value = ''
         }} />
-        <Button variant="outline" disabled={reading} onClick={() => upload.current?.click()}><FileUp /> Import LandXML</Button>
+        <Button variant="outline" disabled={!!advanced || reading} onClick={() => upload.current?.click()}><FileUp /> Import LandXML</Button>
         <Button variant="outline" disabled={!review.ok || reading} onClick={() => exportFile('csv')}><Download /> Sections CSV</Button>
         <Button variant="outline" className="sm:mr-auto" disabled={!review.ok || reading} onClick={() => exportFile('xml')}><Download /> LandXML</Button>
         <Button variant="ghost" onClick={onClose}>Cancel</Button>
-        <Button data-testid="civil-corridor-save" disabled={!!blocked || !review.ok || reading || !!pending} onClick={save}>
+        <Button data-testid="civil-corridor-save" disabled={!!advanced || !!blocked || !review.ok || reading || !!pending} onClick={save}>
           {original ? 'Update corridor' : 'Create corridor'}
         </Button>
       </DialogFooter>
