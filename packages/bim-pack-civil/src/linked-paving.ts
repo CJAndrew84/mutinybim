@@ -98,14 +98,18 @@ export function linkedPaving(p: LinkedPaving, d: CorridorDesign, g: CorridorGeom
     // the narrow kerb remains valid. Trim only the redundant nearby
     // interior sample, keeping the exact interval ends and break sections.
     const area = (a: XYZ, b: XYZ, c: XYZ) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-    const valid = (a: typeof sections[number], b: typeof sections[number]) =>
-      area(a.points[0]!, b.points[0]!, b.points[1]!) > DEGENERATE_AREA_MM2 &&
-      area(a.points[0]!, b.points[1]!, a.points[1]!) > DEGENERATE_AREA_MM2;
+    const valid = (a: typeof sections[number], b: typeof sections[number]) => {
+      const [first, second] = a.points, [third, fourth] = b.points;
+      if (!first || !second || !third || !fourth) throw new Error("Incomplete paving section.");
+      return area(first, third, fourth) > DEGENERATE_AREA_MM2 &&
+        area(first, fourth, second) > DEGENERATE_AREA_MM2;
+    };
     const breaks = new Set([...(d.widths ?? []).map(w => w.stationMm),
       ...(d.offsets ?? []).flatMap(o => o.controls.map(c => c.stationMm))]);
     const close = Math.min(50, p.widthMm * .02);
     for (let i = 1; i < sections.length; i++) {
-      const a = sections[i - 1]!, b = sections[i]!;
+      const a = sections[i - 1], b = sections[i];
+      if (!a || !b) throw new Error("Incomplete paving run.");
       if (valid(a, b) || b.stationMm - a.stationMm > close) continue;
       const before = sections[i - 2], after = sections[i + 1];
       if (before && !breaks.has(a.stationMm) && valid(before, b)) {
