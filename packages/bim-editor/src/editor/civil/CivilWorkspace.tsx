@@ -2,7 +2,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { Box, Maximize2, Minimize2, TableProperties, X } from 'lucide-react'
+import { Box, Eye, EyeOff, Maximize2, Minimize2, TableProperties, X } from 'lucide-react'
 import { Alert, AlertDescription, Button, cn, ScrollStrip } from '@permitzip/bim-ui'
 import type { ModelState } from '@permitzip/bim-kernel'
 import { usePublishWorkflow } from '../contributions/host-slots'
@@ -51,9 +51,10 @@ type Props = {
 }
 const headings = { plan: 'Plan', profile: 'Long section', section: 'Cross section' }
 type Panel = keyof typeof headings
+const roadLayers = ['Paving', 'Kerbs', 'Markings']
 
-function Plot({ panel, expanded, toggle, choose, summary, children }: {
-  panel: Panel, expanded: boolean, toggle: () => void, choose: () => void, summary: string, children: ReactNode
+function Plot({ panel, expanded, toggle, choose, summary, compare, children }: {
+  panel: Panel, expanded: boolean, toggle: () => void, choose: () => void, summary: string, compare?: ReactNode, children: ReactNode
 }) {
   const Icon = expanded ? Minimize2 : Maximize2
   const title = headings[panel]
@@ -61,6 +62,7 @@ function Plot({ panel, expanded, toggle, choose, summary, children }: {
     <div className="flex h-8 shrink-0 items-center gap-2 border-y border-(--mutiny-border) bg-(--mutiny-surface) px-2">
       <Button variant="ghost" size="sm" onClick={choose} className="h-6 px-1 text-xs font-semibold">{title}</Button>
       <span className="truncate text-[11px] text-(--mutiny-muted)">{summary}</span>
+      {compare}
       <Button className="ml-auto" variant="ghost" size="icon-sm" onClick={toggle}
         aria-label={(expanded ? 'Restore ' : 'Maximise ') + title}><Icon /></Button>
     </div>
@@ -77,10 +79,17 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
   const plan = useRef<PlanCommands>(null)
   const [showTable, setTable] = useState(!!start.table)
   const [full, maximise] = useState<Panel | null>(null)
-  const [hidden, hide] = useState<readonly string[]>(['Utilities', 'Drainage'])
+  const [hidden, hide] = useState<readonly string[]>(() => ['Utilities', 'Drainage', ...(s.roads.length ? roadLayers : [])])
   const [inspectorRequest, inspect] = useState(start.mode === 'Kerb' ? 1 : 0)
   const [libraryPick, resetCatalogue] = useState(0)
   const layers = dock?.layers ?? []
+  const refs = layers.filter(l => roadLayers.includes(l.name))
+  const comparing = refs.some(l => !hidden.includes(l.name))
+  const comparison = refs.length > 0 && <Button variant="ghost" size="sm" className="h-6 shrink-0 px-1.5 text-xs"
+    aria-pressed={comparing} aria-label="Compare IFC road layers" title="Compare fixed IFC paving, kerbs and markings with the Civil design"
+    onClick={() => hide([...hidden.filter(name => !roadLayers.includes(name)), ...(comparing ? roadLayers : [])])}>
+    {comparing ? <Eye /> : <EyeOff />} IFC roads {comparing ? 'on' : 'off'}
+  </Button>
   const kerb = mode === 'Kerb' ? s.kerb : null
   const native = s.native.target ? s.native : null
   const dirty = kerb ? kerb.dirty || kerb.saving : native ? native.dirty || native.saving : s.dirty || !!s.saving || !!s.networkDraft
@@ -180,7 +189,7 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
       native ? { blocked: native.saving ? 'Applying changes.' : dirty || native.issue ? null : 'No edits to discard.', run: native.discard } : { blocked: s.saving ? 'Applying changes.' : dirty || s.blocked ? null : 'No edits to discard.',
       run: () => s.choose(s.current ?? s.roads[0]) },
     table: { blocked: kerb ? 'Open a centreline to view its geometry table.' : native ? 'Select a Civil alignment to open its table.' : report ? null : 'Check the alignment.', run: toggleTable },
-    model: { blocked: (native || kerb) && dirty ? 'Apply or discard changes before opening 3D.' : null, run: modelView },
+    model: { blocked: s.saving ? 'Applying changes.' : (native || kerb) && dirty ? 'Apply or discard changes before opening 3D.' : null, run: modelView },
     select: { blocked: null, run: select },
     newRoad: { blocked: services.editBlocked, run: () => { setActive(true); s.choose(); requestInspector() } },
   }
@@ -205,14 +214,16 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
   const canvas = <div data-testid="civil-workspace" aria-label="Civil design" role="region"
     className="absolute inset-0 flex min-h-0 min-w-0 flex-col overflow-hidden bg-(--mutiny-panel) text-xs text-(--mutiny-text)">
     {alert && <Alert variant="destructive" className="flex shrink-0 items-center gap-2 px-3 py-1.5">
-      <AlertDescription className="flex-1">{alert}</AlertDescription>
+      <AlertDescription className="flex-1">{alert}
+        {s.dirty && s.issue && !s.report && ' No valid preview. Other roads show their applied geometry.'}
+      </AlertDescription>
       {s.blocked && s.current && <Button size="sm" variant="outline" onClick={() => s.choose(s.current)}>Reload</Button>}
       {s.problem && <Button size="icon-sm" variant="ghost" aria-label="Dismiss" onClick={s.reset}><X /></Button>}
     </Alert>}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <div className={cn('grid min-h-0 flex-1 grid-cols-1', full ? 'grid-rows-1' :
           table ? 'grid-rows-[3fr_2fr]' : mode === 'Vertical' ? 'grid-rows-[2fr_3fr]' : 'grid-rows-[3fr_2fr]')}>
-          {((!full && (!table || mode !== 'Vertical')) || full === 'plan') && <Plot {...focus('plan')} summary={design.name}>
+          {((!full && (!table || mode !== 'Vertical')) || full === 'plan') && <Plot {...focus('plan')} summary={design.name} compare={comparison}>
             <PlanDrawing commands={plan} key={s.road?.id ?? 'new'} {...controls} index={s.h} select={i => { s.hPoint(i); if (mode !== 'Horizontal' && !section) show('Horizontal') }}
               overlay={<><OffsetOverlay s={s} /><NetworkOverlay s={s} model={model} /><AssemblyOverlay s={s} /><RoadAssetsOverlay s={s} /><ReviewOverlay review={review} /></>}
               onPick={pick => pickCivilObject(s, show, pick)} others={s.otherDesigns} onChoose={i => s.choose(s.others[i])}
@@ -230,13 +241,14 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
       </div>
     <ScrollStrip label="Design status" className="flex-none" rowClassName="h-8 gap-3 border-t border-(--mutiny-border) bg-(--mutiny-surface) px-2 text-xs whitespace-nowrap tabular-nums">
       <span className="font-medium">{civilModes[mode].label}</span>
-      <span role="status" className="text-(--mutiny-muted)">{s.saving ? 'Applying' : s.networkDraft ? 'Network draft' : s.dirty ? 'Unapplied edits' : s.notice || (s.road ? 'Saved design' : 'New alignment')}</span>
+      <span role="status" className="text-(--mutiny-muted)">{s.saving ? 'Applying' : s.networkDraft ? 'Network draft' : s.dirty ? 'Preview · unapplied' : s.notice || (s.road ? 'Saved design' : 'New alignment')}</span>
       {s.dirty && <Button size="sm" className="h-6" disabled={!!applyBlocked} title={applyBlocked || 'Apply changes (Ctrl+S)'} onClick={s.apply}>Apply changes</Button>}
       {report && <span className="hidden text-(--mutiny-muted) xl:inline">{metres(report.lengthMm)} m · {report.sections.length} sections · {report.volumeM3.toFixed(2)} m³ pavement</span>}
       <span className="ml-auto text-(--mutiny-muted)">m · r{model.revision}</span>
       <Button size="icon-sm" variant="ghost" title="Alignment geometry table" aria-label="Alignment geometry table" aria-pressed={table}
         disabled={!report} onClick={toggleTable}><TableProperties /></Button>
-      <Button size="sm" variant="ghost" onClick={modelView} aria-label="View applied road in 3D" title="View the applied model in 3D"><Box />3D</Button>
+      <Button size="sm" variant="ghost" onClick={modelView} disabled={!!s.saving} aria-label="View applied road in 3D"
+        title={s.dirty ? 'Apply changes first to see this preview in 3D' : 'View the applied model in 3D'}><Box />{s.dirty ? 'Saved 3D' : '3D'}</Button>
     </ScrollStrip>
   </div>
   usePublishWorkflow(outlet, {

@@ -38,7 +38,7 @@ export function designChecks(design: CorridorDesign): DesignFinding[] {
   }
   const length = (elements.at(-1)?.endStationMm ?? start) - start;
   const left = design.template.at(-1)?.offsetMm ?? 0, right = -(design.template[0]?.offsetMm ?? 0);
-  const { at } = widthProfile(design, length, [], left, right);
+  const { at, knots } = widthProfile(design, length, [], left, right);
   // The return arcs start at the edge of the mainline, in side-road chainage.
   if (design.junction && criteria.minReturnRadiusMm !== undefined) {
     const s = start + (design.tie?.setbackMm ?? 0), minimum = criteria.minReturnRadiusMm / 1000;
@@ -47,15 +47,16 @@ export function designChecks(design: CorridorDesign): DesignFinding[] {
     check("returnRadius", s, Math.min(rightRadiusMm, rightReturn?.exitRadiusMm ?? Infinity) / 1000, minimum, "m", "Minimum right kerb return radius", true);
   }
   // Test each authored taper once, independent of intermediate crossfall controls.
-  const widths = design.widths ?? [];
-  for (const [i, b] of widths.entries()) {
-    const a = widths[i - 1];
-    if (!a) continue;
-    const scale = 100 / (b.stationMm - a.stationMm);
-    if (criteria.maxLeftTaperPct !== undefined)
-      check("leftTaper", a.stationMm, Math.abs(b.leftMm - a.leftMm) * scale, criteria.maxLeftTaperPct, "%", "Maximum left taper");
-    if (criteria.maxRightTaperPct !== undefined)
-      check("rightTaper", a.stationMm, Math.abs(b.rightMm - a.rightMm) * scale, criteria.maxRightTaperPct, "%", "Maximum right taper");
+  for (const side of ["left", "right"] as const) {
+    const limit = side === "left" ? criteria.maxLeftTaperPct : criteria.maxRightTaperPct;
+    if (limit === undefined) continue;
+    const rows = knots[side];
+    for (const [i, b] of rows.entries()) {
+      const a = rows[i - 1];
+      if (!a) continue;
+      const actual = Math.abs(b.width - a.width) * 100 / (b.distance - a.distance);
+      check(side + "Taper", start + a.distance, actual, limit, "%", "Maximum " + side + " taper");
+    }
   }
   const rows = transverseStations(design, length).map(s => ({ ...superelevationAt(design, s), ...at(s - start) }));
   for (const [i, b] of rows.entries()) {

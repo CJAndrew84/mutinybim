@@ -67,8 +67,12 @@ function RoadShape({ road, index }: { road: Road; index?: number }) {
   const vertex = road.nodes[index ?? -1]
   const segment = road.segments[index ?? -1]
   return <g fill="none" stroke={edge} strokeWidth={selected ? 1.4 : 1}>
-    <polygon points={road.boundary} vectorEffect={fixed}
+    <polygon data-corridor={road.name} points={road.boundary} vectorEffect={fixed}
+      stroke={road.kerbs.length ? 'none' : edge}
       fill={selected ? fill : muted} fillOpacity={selected ? .45 : .21} />
+    {road.kerbs.length > 0 && <g aria-label={road.name + ' · model kerbs'} fill={edge} fillOpacity={selected ? .8 : .5}>
+      {road.kerbs.map((d, i) => <path key={i} d={d} strokeWidth={.65} vectorEffect={fixed} />)}
+    </g>}
     <path d={road.d} vectorEffect={fixed} stroke={selected ? ink : muted} strokeDasharray="8 4 2 4" />
     {segment && vertex && <path d={'M' + coords(vertex) + segment} strokeWidth={2.6} vectorEffect={fixed} />}
   </g>

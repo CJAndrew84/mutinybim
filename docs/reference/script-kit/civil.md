@@ -119,7 +119,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 
 ## civil.saveCorridor
 
-Create a 3D road or edit one using its expectedVersion. Use local millimetres, increasing profile chainages and template offsets increasing from right to left through (0,0). Set widths for tapers, offsets for additional alignments and kerb for strips. For a T-junction save a continuous mainline first. Set junction on the side road with mainId, mainline stationMm, side and both return radii. The first tangent meets a straight, constant-width main edge at right angles. The command derives the side tie, returns and mainline openings. Read both records again after saving.
+Create a 3D road or edit one using its expectedVersion. Use local millimetres, increasing profile chainages and template offsets increasing from right to left through (0,0). Set widths for tapers and kerb for strips. A named offset is a guide unless offsets[].pointControl is left or right. Use one positive left or negative right control per side. The edge follows its offsets, holding end values, before junction widening. Releasing the control restores that side’s widths. For a T-junction save a continuous mainline first. Set junction on the side road with mainId, mainline stationMm, side and both return radii. The first tangent meets a straight, constant-width main edge at right angles. The command solves connected corridors in dependency order, including ties, kerb returns and openings. Read affected records again after saving.
 
 ```ts
 saveCorridor(ctx: ScriptContext, spec: CivilCorridorSpec): string
@@ -127,7 +127,7 @@ saveCorridor(ctx: ScriptContext, spec: CivilCorridorSpec): string
 
 Topics: civil, civil infrastructure, roads, road design, road corridor, highway, carriageway, horizontal alignment, vertical alignment, vertical profile, vertical curve, cross section template, chainage, stationing, crossfall, pavement, T-junction, kerb returns, mainline, side road, offset alignments, width controls, kerbs, Mill Lane, street lighting, traffic signals, road markings, highway assets, traffic signs, barriers
 
-Search phrases: create a road, design a highway, highway corridor, create a road corridor, edit a road corridor, road alignment and profile, road widening, carriageway taper, variable road width, connect side road to mainline, create a junction, generate kerb returns, create offset alignments, taper road edges
+Search phrases: create a road, design a highway, highway corridor, create a road corridor, edit a road corridor, road alignment and profile, road widening, carriageway taper, variable road width, connect side road to mainline, create a junction, generate kerb returns, create offset alignments, taper road edges, corridor point controls, dependent alignments
 
 <details><summary>Example script</summary>
 
@@ -287,6 +287,11 @@ export default defineScript({
           "rightMm": 3000
         }
       ],
+      // The left pavement follows this signed offset. Releasing it restores the widths above.
+      "offsets": [{ "name": "Mill Lane west", "pointControl": "left", "controls": [
+        { "stationMm": 25000, "offsetMm": 3400 },
+        { "stationMm": 45008.7409939, "offsetMm": 3000 }
+      ] }],
       "junction": {
         "mainId": "r08-dale",
         "stationMm": 1200000,

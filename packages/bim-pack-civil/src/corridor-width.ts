@@ -3,6 +3,8 @@ import type { CorridorDesign } from "./corridor-types";
 import { corridorLengthMm } from "./corridor-pieces";
 
 const EPS_MM = 1e-5;
+type Side = "left" | "right";
+type Knot = { distance: number; width: number };
 
 function item<T>(points: readonly T[], index: number): T {
   const p = points[index];
@@ -10,32 +12,79 @@ function item<T>(points: readonly T[], index: number): T {
   return p;
 }
 
-export function widthProfile(design: CorridorDesign, length: number, events: number[], left: number, right: number) {
-  const { widths, startStationMm } = design;
-  if (!widths) return { at: () => ({ left, right }), controls: [] };
-  if (!widths.length || widths.length > 500) throw new Error("Supply between 1 and 500 width controls.");
-  if (left <= 0 || right <= 0) throw new Error("Width controls need template offsets on both sides of the centreline.");
+/** Build two independent width functions before applying any return widening.
+ * Keep manual widths intact, so releasing a point control restores that side. */
+function edgeKnots(design: CorridorDesign, length: number) {
+  const { offsets, widths, startStationMm } = design;
+  const sides: Record<Side, Knot[]> = { left: [], right: [] };
+  if (widths && (!widths.length || widths.length > 500)) throw new Error("Supply between 1 and 500 width controls.");
   let previous = -Infinity;
-  const controls = widths.map(({ stationMm, leftMm, rightMm }) => {
+  for (const { stationMm, leftMm, rightMm } of widths ?? []) {
     const s = stationMm - startStationMm;
     if (!(s >= 0 && s <= length + 1)) throw new Error("Width stations must lie on the alignment.");
     const distance = Math.min(s, length);
     if (!(distance > previous + EPS_MM)) throw new Error("Width stations must increase strictly.");
     if (!(leftMm > 0 && rightMm > 0)) throw new Error("Widths must be positive on both sides.");
-    events.push(distance);
+    sides.left.push({ distance, width: leftMm });
+    sides.right.push({ distance, width: rightMm });
     previous = distance;
-    return { distance, left: leftMm, right: rightMm };
-  });
-  function at(s: number) {
-    const i = controls.findIndex(p => p.distance >= s);
-    if (i < 0) return item(controls, controls.length - 1);
-    const b = item(controls, i);
-    if (i === 0 || s === b.distance) return b;
-    const a = item(controls, i - 1);
-    const t = (s - a.distance) / (b.distance - a.distance);
-    return { left: a.left + (b.left - a.left) * t, right: a.right + (b.right - a.right) * t };
   }
-  return { at, controls };
+  const bound = new Set<Side>();
+  for (const path of offsets ?? []) {
+    const side = path.pointControl;
+    if (!side) continue;
+    if (bound.has(side)) throw new Error("Choose only one point control for the " + side + " edge.");
+    bound.add(side);
+    const name = path.name.trim().toLowerCase();
+    const names = new Set([name]);
+    const openings = design.openings?.filter(o => o.side === side).length ?? 0;
+    if (openings) for (let i = 1; i <= openings + 1; i++) names.add(name + " " + i);
+    if (!name || /[\r\n\t]/.test(name) || /^(left|right) (edge( \d+)?|kerb return)$/.test(name) ||
+        offsets?.some(o => o !== path && names.has(o.name.trim().toLowerCase())))
+      throw new Error("Give the " + side + " point control a unique name distinct from generated edges and returns.");
+    if (!path.controls.length || path.controls.length > 500) throw new Error("Supply between 1 and 500 offset controls.");
+    previous = -Infinity;
+    sides[side] = path.controls.map(({ stationMm, offsetMm }) => {
+      // Grid conversion can round either end of the axis by a few nanometres.
+      const distance = Math.max(0, Math.min(length, stationMm - startStationMm));
+      if (stationMm < startStationMm - EPS_MM || stationMm > startStationMm + length + EPS_MM || !(distance > previous + EPS_MM))
+        throw new Error("Use increasing offset stations within this alignment.");
+      const width = side === "left" ? offsetMm : -offsetMm;
+      if (!(width >= 1 && width <= 1e6)) throw new Error(path.name + " needs " + (side === "left" ? "positive" : "negative") +
+        " offsets of 0.001 to 1,000 m magnitude for the " + side + " edge.");
+      previous = distance;
+      return { distance, width };
+    });
+  }
+  return sides;
+}
+
+function interpolate(points: Knot[], base: number, s: number) {
+  if (!points.length) return base;
+  let lo = 0, hi = points.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (item(points, mid).distance < s) lo = mid + 1;
+    else hi = mid;
+  }
+  const b = item(points, lo);
+  if (!lo || s >= b.distance) return b.width;
+  const a = item(points, lo - 1);
+  return a.width + (b.width - a.width) * ((s - a.distance) / (b.distance - a.distance));
+}
+
+export function widthProfile(design: CorridorDesign, length: number, events: number[], left: number, right: number) {
+  const knots = edgeKnots(design, length);
+  if ((knots.left.length || knots.right.length) && (left <= 0 || right <= 0))
+    throw new Error("Width controls need template offsets on both sides of the centreline.");
+  const at = (s: number) => ({
+    left: interpolate(knots.left, left, s),
+    right: interpolate(knots.right, right, s),
+  });
+  const distances = new Set([...knots.left, ...knots.right].map(p => p.distance));
+  const controls = [...distances].sort((a, b) => a - b).map(distance => ({ distance, ...at(distance) }));
+  for (const p of controls) events.push(p.distance);
+  return { at, controls, knots };
 }
 
 /** Width controls are measured before any corner mitre, so inserting a control preserves the design. */

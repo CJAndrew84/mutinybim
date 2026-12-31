@@ -15,6 +15,7 @@ export function addJunctionEvents(d: CorridorDesign, events: number[], length: n
     }
   }
   for (const row of d.offsets ?? []) {
+    if (row.pointControl) continue; // widthProfile owns driven edge events.
     let last = -Infinity;
     for (const c of row.controls) {
       if (c.stationMm <= last + 1e-5 || c.stationMm < startStationMm || c.stationMm > startStationMm + length + .00001)

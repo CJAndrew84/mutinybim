@@ -29,6 +29,9 @@ export function placementStore(slot: string, records: readonly Link[]) {
       return { ...r, adjustment: origin, warning: 'The saved position could not be read. The file origin is shown. Save to replace it.' }
     }
   }
+  // Isolating the editable model is local to this view. It must not
+  // change placement, remove the link, or alter the model's revision.
+  let visible = true
   let links = records.map(read)
   function notify() {
     links = records.map(read)
@@ -39,6 +42,12 @@ export function placementStore(slot: string, records: readonly Link[]) {
   }
   return {
     snapshot: () => links,
+    visible3D: () => visible,
+    show3D(next: boolean) {
+      if (next === visible) return
+      visible = next
+      for (const listener of listeners) listener()
+    },
     subscribe(listener: () => void) {
       if (!listeners.size) window.addEventListener('storage', storage)
       listeners.add(listener)

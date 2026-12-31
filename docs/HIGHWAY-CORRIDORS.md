@@ -172,9 +172,22 @@ export default defineScript({
 6. **Horizontal alignment** on Mill Lane shows the 170 m right-hand bend. **Vertical alignment** shows the 6 m sag curve. Select the second profile point or maximise the long section to inspect design and formation levels. Kerb faces have 125 mm upstand, 150 mm width and 160 mm embedment. **Quantities** separates kerb material from pavement.
 7. Choose **Files → References** to move or rotate a context file. The browser remembers placement separately for each workspace. Linked objects stay in place when the road changes and are excluded from the IFC export.
 
-The connected example uses a separate browser storage slot. Open [the previous proposed model](https://mutinybim-highways.netlify.app/?legacy=1) in the original browser to recover earlier approach edits and save them to JSON. Add the same query parameter to the Existing or Studies stage. Earlier files keep independent approach segments. The current context omits the superseded junction pavement and kerbs.
+The connected example uses a separate browser storage slot. Open [the previous proposed model](https://mutinybim-highways.netlify.app/?legacy=1) in the original browser to recover earlier approach edits and save them to JSON. Add the same query parameter to the Existing or Studies stage. Earlier files keep independent approach segments. The fixed IFC context can still show paving at the old corner. Use the plan comparison switch to isolate it.
 
 The modelled pavement runs from the through-road edge along Mill Lane. The axis continues inside the through road to its centre. A full-width side-road section inside that area describes the projected template only. The main road owns the shared pavement. The kerb returns widen the first physical sections, with heights blended into the secondary template. The mainline edge across the opening interpolates between the return tangencies and the centre. The pavement represents the 475 mm combined depth of the four courses. The take-off is gross of small service openings. Use the source R08 files to examine local drainage details and individual courses.
+
+### Check what drives a corridor
+
+In **Proposed**, select **Mill Lane → Road junction**. Leave the right radius at 6.2 m and change the left to 15 m. The left return now meets Mill Lane at Ch 20.000 m. The Dale Road kerb opens from Ch 1181.600 to 1209.600 m. Check the filled road and kerb footprint in plan, then choose **Apply changes** before opening 3D. **Saved 3D** shows the last applied model while you have a draft. The Kerb Return Alignment Designer calls the same operation **Apply returns**.
+
+The linked IFC is a fixed reference. In a corridor model the plan starts with the Paving, Kerbs and Markings layers hidden. Click **IFC roads off** to compare them with the design. Select **Files → Linked IFC in 3D** to hide or restore all linked 3D references for this session. The two switches are independent. Neither edits the reference or the design.
+
+1. Open **Offset alignments** and choose **Control left edge** or **Control right edge** to start with the current half widths. Alternatively, pick an existing named offset and set **Point control** to the corresponding pavement edge. Existing guides stay unbound until you assign them.
+2. Enter signed offsets from the alignment in metres. Positive is left looking ahead. Negative is right. Each side accepts one horizontal control. Values interpolate linearly and hold beyond the end stations. The template and crossfall still set heights. Return widening is applied once, after the edge controls.
+3. For example, set the first left offset on Mill Lane to 3.8 m. With the 15 m return the Dale Road opening starts at Ch 1181.200 m. To adjust the through road, keep its edge constant across the opening. Change both endpoints of the plateau before applying. An invalid intermediate design cannot be applied.
+4. Choose **Guide only** to release a bound edge and use its manual widths again. Apply to save the relationship. Save the editable JSON to keep the source controls and fallback widths. An IFC export is a snapshot.
+
+An alignment edit rebuilds its connected corridors in order, including tie levels, pavement, kerb openings, sections and quantities. Changing the chainage origin relabels the direct junction stations without moving them. Each downstream junction must clear both returns of its parent. The editor rejects circular dependencies and overlapping openings. Independent construction strings and unbound guides do not move a road.
 
 ## Start a project
 

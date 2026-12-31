@@ -8,6 +8,9 @@ export interface OffsetPoint {
 export interface OffsetAlignment {
   readonly name: string; readonly kind: "edge" | "return" | "offset";
   readonly points: readonly OffsetPoint[];
+  /** Original name survives splitting a driven edge around a junction opening. */
+  readonly controlName?: string;
+  readonly pointControl?: "left" | "right";
 }
 
 type Side = "left" | "right";
@@ -87,6 +90,7 @@ export function offsetAlignments(d: CorridorDesign, g: CorridorGeometry): Offset
   const out: OffsetAlignment[] = [];
   for (const side of ["left", "right"] as const) {
     const plan = d.junction && corridorReturnPlan(d.junction, side, d);
+    const control = d.offsets?.find(o => o.pointControl === side);
     const runs = kerbRuns(d, g, side);
     for (const [i, path] of runs.entries()) {
       let points = path;
@@ -107,10 +111,16 @@ export function offsetAlignments(d: CorridorDesign, g: CorridorGeometry): Offset
         ] });
         points = path.slice(at);
       }
-      if (points.length >= 2) out.push({ name: title[side] + " edge" + (runs.length > 1 ? " " + (i + 1) : ""), kind: "edge", points });
+      if (points.length >= 2) out.push({
+        name: (control?.name ?? title[side] + " edge") + (runs.length > 1 ? " " + (i + 1) : ""), kind: "edge", points,
+        ...(control ? { controlName: control.name, pointControl: side } : {}),
+      });
     }
   }
-  for (const path of d.offsets ?? []) out.push({ name: path.name, kind: "offset", points: g.sections.map(r => offsetAt(path, r)) });
+  // A point control owns the actual pavement edge. Never show a second
+  // untrimmed line continuing across its tangent returns or openings.
+  for (const path of d.offsets ?? []) if (!path.pointControl)
+    out.push({ name: path.name, kind: "offset", points: g.sections.map(r => offsetAt(path, r)) });
   return out;
 }
 
@@ -120,6 +130,8 @@ export function validateOffsetRuns(d: CorridorDesign, rows: readonly CorridorSec
   if (!d.offsets?.length) return;
   const axis = d.template.findIndex(p => p.offsetMm === 0);
   for (const path of d.offsets) {
+    // The driven edge is already checked by the corridor triangulation.
+    if (path.pointControl) continue;
     let prior: OffsetPoint | undefined;
     for (const [i, row] of rows.entries()) {
       const p = offsetAt(path, row);

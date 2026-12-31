@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState, useSyncExternalStore, type FormEvent } from 'react'
-import { Move3d, RotateCcw } from 'lucide-react'
+import { Eye, EyeOff, Move3d, RotateCcw } from 'lucide-react'
 import { Button, Dialog, DialogContent, DialogTitle, DialogDescription, Input, Label, NativeSelect } from '@permitzip/bim-ui'
 import { toast } from 'sonner'
 import { origin, position, type PlacedLink, type Position } from './reference-placement'
@@ -44,11 +44,17 @@ function PositionForm({ link, save }: { link: PlacedLink, save: (p: Position) =>
 
 export function ReferencePosition({ linked }: { linked: StaticLinks }) {
   const links = useSyncExternalStore(linked.subscribe, linked.snapshot)
+  const visible = useSyncExternalStore(linked.subscribe, linked.visible3D)
+  const Icon = visible ? Eye : EyeOff
   const [shown, show] = useState(false)
   const [selection, select] = useState('')
   const current = links.find(r => r.id === selection) ?? links[0]
   if (!current) return null
   return <>
+    <Button size="sm" variant="ghost" className="justify-start" aria-label="Linked IFC in 3D" aria-pressed={visible}
+      title="Show or hide the fixed IFC references for this session" onClick={() => linked.show3D(!visible)}>
+      <Icon /> Linked IFC in 3D · {visible ? 'on' : 'off'}
+    </Button>
     <Button size="sm" variant="ghost" title="Position references" aria-label="Position references" onClick={() => show(true)}>
       <Move3d /><span>References</span>
     </Button>

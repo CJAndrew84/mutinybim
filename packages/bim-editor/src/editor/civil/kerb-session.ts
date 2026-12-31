@@ -99,7 +99,7 @@ export function useKerbSession(s: CivilDesign) {
     const main = s.roads.find(r => r.id === mainId)
     if (!main || !branch || mainId === sideId || main.levelId !== branch.levelId)
       return s.fail('Choose two different roads on the same level.')
-    if (main.design.junction || branch.design.junction || s.roads.some(r => r.design.junction?.mainId === sideId))
+    if (branch.design.junction)
       return s.fail('Choose a through road and an unconnected side road.')
     const junction: Junction = { mainId, stationMm, side, leftRadiusMm: radiusMm, rightRadiusMm: radiusMm }
     try {

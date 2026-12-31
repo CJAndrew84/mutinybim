@@ -82,8 +82,8 @@ export interface CivilCorridorDesign {
   };
   /** Fixed section direction towards the left, degrees anticlockwise from east. Omit for normal sections. */
   readonly sectionDirectionDeg?: number;
-  /** Additional station-controlled offset alignments. Positive offsets go left looking ahead. */
-  readonly offsets?: readonly { readonly name: string; readonly controls: readonly { readonly stationMm: number; readonly offsetMm: number }[] }[];
+  /** Set pointControl to drive a pavement edge before junction widening. Use positive left and negative right offsets. Omit for a guide. */
+  readonly offsets?: readonly { readonly name: string; readonly pointControl?: "left" | "right"; readonly controls: readonly { readonly stationMm: number; readonly offsetMm: number }[] }[];
   /** Nominal kerb strip on each unobstructed road edge. */
   readonly kerb?: { readonly widthMm: number; readonly upstandMm: number };
   /** The side road starts at the mainline axis. Radii are relative to travel along the side road. */
@@ -173,6 +173,7 @@ export interface CivilCorridorReport extends CivilCorridorRecord {
   /** Edge and custom offsets use parent chainage. Each kerb return starts at zero, with outgoing arc bulge. */
   readonly offsetAlignments: readonly {
     readonly name: string; readonly kind: "edge" | "return" | "offset";
+    readonly controlName?: string; readonly pointControl?: "left" | "right";
     readonly points: readonly { readonly x: number; readonly y: number; readonly z: number; readonly stationMm: number; readonly bulge?: number }[];
   }[];
   readonly lengthMm: number;

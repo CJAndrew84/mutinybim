@@ -67,3 +67,21 @@ it('rejects unknown reference IDs and non-finite positions', async () => {
   expect(() => linked.place('site', { x: NaN, y: 4, z: 0, rotationDeg: 0 })).toThrow()
   expect(localStorage.length).toBe(0)
 })
+
+it('isolates the live 3D corridor without losing reference placement or the plan controls', async () => {
+  const linked = (await staticLinks('study', 'slot-visible'))!
+  linked.place('study', { x: 1, y: 2, z: 3, rotationDeg: 0 })
+  const files = await linked.sessionReferences('study')
+  const refresh = jest.fn()
+  const off = linked.subscribe(refresh)
+  render(<MutinyThemeProvider><ReferencePosition linked={linked} /></MutinyThemeProvider>)
+  const toggle = screen.getByRole('button', { name: 'Linked IFC in 3D' })
+  fireEvent.click(toggle)
+  expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  expect(await linked.sessionReferences('study')).toEqual([])
+  expect(linked.snapshot()).toHaveLength(2)
+  fireEvent.click(toggle)
+  expect(await linked.sessionReferences('study')).toEqual(files)
+  expect(refresh).toHaveBeenCalledTimes(2)
+  off()
+})

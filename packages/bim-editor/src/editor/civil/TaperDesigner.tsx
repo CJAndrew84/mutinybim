@@ -31,6 +31,7 @@ export function TaperDesigner({ s }: { s: CivilSession }) {
   const [issue, warn] = useState('')
   const [open, toggle] = useState(false)
   if ((!mouth && !tie) || (d.openings?.length ?? 0) > 1) return null
+  if (d.offsets?.some(o => o.pointControl)) return <FieldHint>Use Offset alignments to edit the controlled taper. To generate new width controls on both sides, release the point controls first.</FieldHint>
   const before = (mouth?.fromMm ?? start) - lead * 1000
   const after = (mouth?.toMm ?? tie ?? start) + hold * 1000
   const a = mouth ? before - approach * 1000 : start, b = after + exit * 1000

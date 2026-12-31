@@ -17,9 +17,9 @@ export interface CorridorDesign {
   readonly widths?: readonly { readonly stationMm: number; readonly leftMm: number; readonly rightMm: number }[];
   /** Optional fixed section ray toward the left, anticlockwise from world +X in degrees. */
   readonly sectionDirectionDeg?: number;
-  /** Constant vertical thickness from finished surface to formation. */
-  /** Additional station-controlled offset alignments. Positive offsets go left looking ahead. */
-  readonly offsets?: readonly { readonly name: string; readonly controls: readonly { readonly stationMm: number; readonly offsetMm: number }[] }[];
+  /** Signed offsets are positive to the left. A point control drives that pavement
+   * edge in place of the corresponding half-width, before any junction flare. */
+  readonly offsets?: readonly { readonly name: string; readonly pointControl?: "left" | "right"; readonly controls: readonly { readonly stationMm: number; readonly offsetMm: number }[] }[];
   readonly kerb?: { readonly widthMm: number; readonly upstandMm: number };
   /** The side road starts at the mainline axis. Radii are relative to travel along the side road. */
   readonly junction?: {
@@ -41,6 +41,7 @@ export interface CorridorDesign {
   readonly assemblyLibrary?: readonly AssemblyDefinition[];
   readonly assemblies?: readonly AssemblyPlacement[];
   readonly assets?: readonly RoadAsset[];
+  /** Constant vertical thickness from finished surface to formation. */
   readonly depthMm: number;
 }
 
@@ -69,7 +70,7 @@ export const corridorDesignSchema: z.ZodType<CorridorDesign> = z.strictObject({
     minReturnRadiusMm: z.number().nonnegative().optional(), maxLeftTaperPct: z.number().nonnegative().optional(),
     maxRightTaperPct: z.number().nonnegative().optional(),
   }).optional(),
-  offsets: z.array(z.strictObject({ name: z.string().trim().min(1).max(80), controls: z.array(z.strictObject({
+  offsets: z.array(z.strictObject({ name: z.string().trim().min(1).max(80), pointControl: z.enum(["left", "right"]).optional(), controls: z.array(z.strictObject({
     stationMm: coordinate, offsetMm: z.number().min(-1e6).max(1e6),
   })).min(1).max(500) })).max(40).optional(),
   kerb: kerb.optional(),

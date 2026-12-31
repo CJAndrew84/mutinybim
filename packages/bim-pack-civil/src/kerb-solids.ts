@@ -19,7 +19,8 @@ type Side = "left" | "right";
  * the back of the kerb and adjacent slabs so they meet even on bends. */
 export function kerbFrames(design: CorridorDesign, g: CorridorGeometry, side: Side) {
   const sign = side === "left" ? 1 : -1;
-  const corners = new Set(design.widths?.map(w => w.stationMm));
+  const breaks = design.offsets?.find(o => o.pointControl === side)?.controls ?? design.widths;
+  const corners = new Set(breaks?.map(w => w.stationMm));
   const axis = design.template.findIndex(p => p.offsetMm === 0);
   const vertices = new Set(design.alignment.map(p => p.xMm + "," + p.yMm));
   for (const row of g.sections) {

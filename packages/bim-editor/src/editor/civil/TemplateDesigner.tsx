@@ -29,7 +29,7 @@ function Vertices({ design, reject, change }: Edit) {
   function update(next: Template) {
     if (next.some(p => Math.abs(p.offsetMm) > 1e6 || Math.abs(p.deltaMm) > 1e6)) return reject('Offset or height exceeds 1,000 m.')
     if (next.some((point, i) => point.offsetMm <= (next[i - 1]?.offsetMm ?? -Infinity))) return reject('Keep points in order with distinct offsets.')
-    if ((design.widths || design.superelevation) && (!next.some(p => p.offsetMm < 0) || !next.some(p => p.offsetMm > 0))) {
+    if ((design.widths || design.superelevation || design.offsets?.some(p => p.pointControl)) && (!next.some(p => p.offsetMm < 0) || !next.some(p => p.offsetMm > 0))) {
       return reject('Keep both sides of the template while width or crossfall controls are active.')
     }
     change({ template: next })
@@ -93,6 +93,8 @@ export function WidthControls({ design, stationMm, change, reject, seek }: Edit)
   const { startStationMm: start, widths = [] } = design
   const end = start + corridorLengthMm(design.alignment)
   const at = Math.max(start, Math.min(end, stationMm))
+  const left = design.offsets?.find(o => o.pointControl === 'left')
+  const right = design.offsets?.find(o => o.pointControl === 'right')
   const occupied = widths.some(p => Math.abs(p.stationMm - at) < 0.001)
   function update(next: Widths, focus?: number) {
     if (next.some(w => w.stationMm < start || w.stationMm > end + 0.001)) return reject('Width chainage lies outside the alignment.')
@@ -104,14 +106,16 @@ export function WidthControls({ design, stationMm, change, reject, seek }: Edit)
   function add() {
     try {
       const points = widths.length ? [at] : [start, ...(at - start >= 0.001 && end - at >= 0.001 ? [at] : []), end]
-      update([...widths, ...points.map(s => corridorWidthsAt(design, s))].sort((a, b) => a.stationMm - b.stationMm))
+      update([...widths, ...points.map(s => corridorWidthsAt({ ...design, offsets: undefined }, s))].sort((a, b) => a.stationMm - b.stationMm))
     } catch (e) { reject(e instanceof Error ? e.message : 'Check width controls.') }
   }
   return <div className={group}>
     <div className="flex items-center justify-between">
       <strong>Width controls</strong>
-      {widths.length > 0 && <Button variant="ghost" size="sm" className="px-1 text-xs" onClick={() => update([])}>Use template</Button>}
+      {!left && !right && widths.length > 0 && <Button variant="ghost" size="sm" className="px-1 text-xs" onClick={() => update([])}>Use template</Button>}
     </div>
+    {(left || right) && <FieldHint>Point controls override the greyed-out widths. Edit them in Offset alignments.
+      {left && ' Left · ' + left.name}{right && ' Right · ' + right.name}</FieldHint>}
     {widths.length > 0 && <div className="flex max-h-56 flex-col gap-1 overflow-auto">
       <div className={widthsGrid + ' sticky top-0 z-10 bg-(--mutiny-panel) pb-1 text-(--mutiny-muted)'}>
         <span /><span>Ch. m</span><span>Left m</span><span>Right m</span>
@@ -120,17 +124,17 @@ export function WidthControls({ design, stationMm, change, reject, seek }: Edit)
         <Button size="icon-sm" variant="ghost" aria-label={'Locate width control ' + (i + 1)}
           title="Locate this chainage" onClick={() => seek(p.stationMm)}><Crosshair /></Button>
         {([['stationMm', 'Chainage'], ['leftMm', 'Left'], ['rightMm', 'Right']] as const).map(([field, name]) =>
-          <Measure compact key={field} title={name + ' width control (m) ' + (i + 1)} value={p[field] / 1000} reject={reject}
+          <Measure compact key={field} disabled={field === 'leftMm' ? !!left : field === 'rightMm' ? !!right : !!left && !!right} title={name + ' width control (m) ' + (i + 1)} value={p[field] / 1000} reject={reject}
             commit={v => update(widths.map((row, j) => i === j ? { ...row, [field]: v * 1000 } : row), field === 'stationMm' ? v * 1000 : p.stationMm)} />)}
-        <Button size="icon-sm" variant="ghost" aria-label={'Remove width control ' + (i + 1)}
+        <Button size="icon-sm" variant="ghost" disabled={!!left && !!right} aria-label={'Remove width control ' + (i + 1)}
           title="Remove width control" onClick={() => update(widths.filter((_, j) => i !== j))}><Trash2 /></Button>
       </div>)}
     </div>}
-    <Button size="sm" variant="outline" disabled={occupied || widths.length >= 500} onClick={add}>
+    <Button size="sm" variant="outline" disabled={!!left && !!right || occupied || widths.length >= 500} onClick={add}>
       <Plus /> {widths.length ? (occupied ? 'Control at ' : 'Insert at ') + (at / 1000).toFixed(3) + ' m' : 'Create taper'}
     </Button>
-    <FieldHint>{widths.length ? 'Half widths override template widths and vary linearly between controls. Crossfall controls apply independently.' :
-      'Start with controls at each end and the active chainage. Edit left and right widths independently.'}</FieldHint>
+    {!left && !right && <FieldHint>{widths.length ? 'Half widths override template widths and vary linearly between controls. Crossfall controls apply independently.' :
+      'Start with controls at each end and the active chainage. Edit left and right widths independently.'}</FieldHint>}
   </div>
 }
 

@@ -17,13 +17,18 @@ export function corridorLandXml(input: CorridorDesign, generatedAt?: Date): stri
   return [
     ...documentStart(undefined, undefined, generatedAt),
     "<Surfaces>", finishedSurfaceXml(frame, design, geometry), "</Surfaces>",
-    '<Alignments name="Corridors">', axisXml(frame, design, geometry.lengthMm), "</Alignments></LandXML>",
+    '<Alignments name="Corridors">', axisXml(frame, design, geometry.lengthMm, undefined, undefined,
+      design.offsets?.some(o => o.pointControl) ? design : undefined), "</Alignments></LandXML>",
   ].join("\n");
 }
 
 const sectionSchema = z.strictObject({
   template: z.array(z.strictObject({ offsetMm: z.number(), deltaMm: z.number() })).max(64),
   widths: z.array(z.strictObject({ stationMm: z.number(), leftMm: z.number(), rightMm: z.number() })).max(500).optional(),
+  pointControls: z.array(z.strictObject({
+    name: z.string().trim().min(1).max(80), pointControl: z.enum(["left", "right"]),
+    controls: z.array(z.strictObject({ stationMm: z.number(), offsetMm: z.number() })).min(1).max(500),
+  })).min(1).max(2).optional(),
   kerb: z.strictObject({ widthMm: z.number(), upstandMm: z.number() }).optional(),
   depthMm: z.number(), intervalMm: z.number(), sectionDirectionDeg: z.number().optional(),
 });
@@ -44,6 +49,9 @@ function sectionDefaults(route: LandXmlAlignment, defaults: CorridorDesign, fram
     template: section.template.map(p => ({ offsetMm: p.offsetMm / scale, deltaMm: p.deltaMm / scale })),
     depthMm: section.depthMm / scale, intervalMm: section.intervalMm / scale,
     widths: section.widths?.map(p => ({ stationMm: p.stationMm / scale, leftMm: p.leftMm / scale, rightMm: p.rightMm / scale })),
+    ...(section.pointControls ? { offsets: section.pointControls.map(o => ({ ...o,
+      controls: o.controls.map(c => ({ stationMm: c.stationMm / scale, offsetMm: c.offsetMm / scale })),
+    })) } : {}),
     sectionDirectionDeg: direction,
     kerb: section.kerb && { widthMm: section.kerb.widthMm / scale, upstandMm: section.kerb.upstandMm / scale },
   };

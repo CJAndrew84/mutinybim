@@ -272,3 +272,25 @@ it('owns a separate construction draft, checks directions and holds the revision
 it('rejects missing ordinates, non-finite levels and excessive bulges', () => {
   for (const text of ['1,,2', '1,2,Infinity', '1,2,3,-2', 'NaN 3']) expect(() => parseString(text)).toThrow(/row 1/)
 })
+
+it.each([false, true])('accepts late corridor confirmation only for the submitted draft (edited again %s)', changed => {
+  jest.useFakeTimers()
+  try {
+    const model = twoLevels('late-corridor')
+    model.ok(corridorCommand('road', 'L1', toDesign(toDraft())))
+    const { state, submit, refresh } = open(model)
+    act(() => state.current.change({ depthMm: 410 }))
+    act(state.current.apply)
+    act(() => { jest.advanceTimersByTime(13000) })
+    expect(state.current.problem).toMatch(/waiting/)
+    expect(state.current.dirty).toBe(true)
+    if (changed) act(() => state.current.change({ depthMm: 480 }))
+    model.ok(submit.mock.calls[0]?.[0])
+    refresh(null)
+    expect(state.current.dirty).toBe(changed)
+    expect(state.current.problem).toBe('')
+    expect(state.current.design.depthMm).toBe(changed ? 480 : 410)
+    if (changed) expect(state.current.blocked).toMatch(/changed/)
+    else expect(state.current.notice).toBe('Applied to model')
+  } finally { jest.useRealTimers() }
+})

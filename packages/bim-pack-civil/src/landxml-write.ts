@@ -118,7 +118,7 @@ function sectionsXml(frame: Frame, { design, geometry, withSurface }: RoadSectio
 
 type Axis = Pick<CorridorDesign, "name" | "alignment" | "profile" | "startStationMm" | "superelevation">;
 
-export function axisXml(frame: Frame, design: Axis, lengthMm: number, parent?: string, road?: RoadSection) {
+export function axisXml(frame: Frame, design: Axis, lengthMm: number, parent?: string, road?: RoadSection, section = road?.design) {
   const metres = (mm: number) => fmt(mm * frame.scale / 1000);
   const name = escapeXml(design.name);
   const xml = ["<Alignment" + nameAttributes(design.name, !!road) + ' staStart="' + metres(design.startStationMm) + '" length="' + metres(lengthMm) + '"><CoordGeom>'];
@@ -159,13 +159,15 @@ export function axisXml(frame: Frame, design: Axis, lengthMm: number, parent?: s
     xml.push('<Feature code="MutinyBIM.Superelevation.v1"><Property label="controls-mm-pct" value="' +
       escapeXml(JSON.stringify(controls)) + '"/></Feature>');
   }
-  if (road) {
-    const section = road.design;
+  if (section) {
+    const driven = section.offsets?.filter(o => o.pointControl);
     const { scale, rotationDeg } = frame;
     const settings = {
       template: section.template.map(p => ({ offsetMm: p.offsetMm * scale, deltaMm: p.deltaMm * scale })),
       depthMm: section.depthMm * scale, intervalMm: section.intervalMm * scale,
       widths: section.widths?.map(p => ({ stationMm: p.stationMm * scale, leftMm: p.leftMm * scale, rightMm: p.rightMm * scale })),
+      pointControls: driven?.length ? driven.map(o => ({ name: o.name, pointControl: o.pointControl,
+        controls: o.controls.map(c => ({ stationMm: c.stationMm * scale, offsetMm: c.offsetMm * scale })) })) : undefined,
       sectionDirectionDeg: section.sectionDirectionDeg === undefined ? undefined : section.sectionDirectionDeg + rotationDeg,
       kerb: section.kerb && { widthMm: section.kerb.widthMm * scale, upstandMm: section.kerb.upstandMm * scale },
     };

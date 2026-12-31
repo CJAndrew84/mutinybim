@@ -9,7 +9,7 @@ import { readGradingSurfaces } from "./surfaces";
 import { surfacePointsMm } from "./contours";
 import { networkClearances } from "./network-clearances";
 import { listCivilNetworks } from "./network-design";
-import { buildCorridor, roadAssetSchedule } from "./corridor-geometry";
+import { buildCorridor, roadAssetSchedule, widthProfile } from "./corridor-geometry";
 import type { KerbReturnDesign } from "./kerb-return";
 import { resolveJunctions } from "./junction";
 import type { CorridorGeometry } from "./corridor-types";
@@ -91,11 +91,19 @@ export function civilExchange(model: ModelState) {
       throw new Error("Invalid road ID or level for " + d.name + ".");
     ids.add(id);
     const g = buildCorridor(d);
+    const pointControls = d.offsets?.filter(o => o.pointControl);
+    const widths = pointControls?.length ? widthProfile(d, g.lengthMm, [], d.template.at(-1)?.offsetMm ?? 0,
+      -(d.template[0]?.offsetMm ?? 0)).controls.map(p => ({
+        stationMm: d.startStationMm + p.distance, leftMm: p.left, rightMm: p.right,
+      })) : d.widths;
     return {
       id, revision, levelId, name: d.name, alignment: alignmentRecord(road, model.modelId, site, g),
       template: d.template.map(t => ({ offsetM: t.offsetMm / 1000, deltaM: t.deltaMm / 1000 })),
       depthM: d.depthMm / 1000, intervalM: d.intervalMm * m, sectionDirectionLocalDeg: d.sectionDirectionDeg,
-      widths: d.widths?.map(w => ({ stationM: w.stationMm * m, leftM: w.leftMm / 1000, rightM: w.rightMm / 1000 })),
+      widths: widths?.map(w => ({ stationM: w.stationMm * m, leftM: w.leftMm / 1000, rightM: w.rightMm / 1000 })),
+      ...(pointControls?.length ? { pointControls: pointControls.map(o => ({
+        name: o.name, side: o.pointControl, controls: o.controls.map(c => ({ stationM: c.stationMm * m, offsetM: c.offsetMm / 1000 })),
+      })) } : {}),
       superelevation: d.superelevation?.map(c => ({ stationM: c.stationMm * m, leftPct: c.leftPct, rightPct: c.rightPct })),
       kerb: d.kerb && { widthM: d.kerb.widthMm / 1000, upstandM: d.kerb.upstandMm / 1000 },
       junction: d.junction && { mainId: d.junction.mainId, side: d.junction.side, stationM: d.junction.stationMm * m,
@@ -151,10 +159,15 @@ export function readCivilProject(text: string, source: string): ModelState {
   const view: unknown = Reflect.get(model, "civilExchange");
   Reflect.deleteProperty(model, "civilExchange");
   const roads = listCorridors(model);
+  // The shared solver covers the whole attached family, including grandchildren.
+  // Compare every saved design in it, but solve the family only once on reopen.
+  const priorById = new Map(roads.map(r => [r.id, r.design]));
+  const checked = new Set<string>();
   for (const r of roads) {
-    if (!r.design.junction && !r.design.openings && !r.design.tie) continue;
+    if (checked.has(r.id) || (!r.design.junction && !r.design.openings && !r.design.tie)) continue;
     for (const [id, resolved] of resolveJunctions(roads, r.id, r.design)) {
-      const prior = roads.find(x => x.id === id)?.design;
+      checked.add(id);
+      const prior = priorById.get(id);
       if (!agrees(JSON.parse(finiteJson(resolved)), JSON.parse(finiteJson(prior)))) throw new Error("Inconsistent junction geometry in " + source + ".");
     }
   }

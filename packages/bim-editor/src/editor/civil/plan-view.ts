@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Vec2 } from '@permitzip/bim-kernel'
-import { assemblyGeometry, buildCorridor, corridorHit, corridorPieces, pointAlong, type CorridorDesign, type CorridorReport } from '@permitzip/bim-pack-civil/ui'
+import { assemblyGeometry, buildCorridor, kerbStrips, corridorHit, corridorPieces, pointAlong, type CorridorDesign, type CorridorReport } from '@permitzip/bim-pack-civil/ui'
 
 export interface Size { width: number; height: number }
 export interface View extends Vec2 { scale: number }
@@ -39,6 +39,12 @@ export function planRoad(design: CorridorDesign, report: CorridorReport | null =
     start: design.startStationMm, d: 'M' + coords(first) + segments.join(''),
     assemblyLimits: report && design.assemblies?.length ? assemblyGeometry(design, report).flatMap(a => a.outline) : [],
     boundary: outline.map(coords).join(' '),
+    // Use the actual loft sections, including the back of kerb, breaks and tapers.
+    kerbs: report && design.kerb ? kerbStrips(design, report).map(strip => {
+      const a = strip.sections.flatMap(row => row.points.slice(0, 1))
+      const b = strip.sections.flatMap(row => row.points.slice(-1)).reverse()
+      return 'M' + [...a, ...b].map(coords).join('L') + 'Z'
+    }) : [],
   }
 }
 

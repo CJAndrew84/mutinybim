@@ -87,7 +87,10 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
   const [notice, notify] = useState('')
   const [problem, fail] = useState('')
   const [position, seek] = useState(initialPlacement?.stationMm ?? design.startStationMm)
-  const [saving, waitFor] = useState<{ id: string, version: number, expected: string } | null>(null)
+  const [submitted, waitFor] = useState<{
+    id: string, version: number, expected: string, draft: typeof state, delayed?: boolean
+  } | null>(null)
+  const saving = submitted?.delayed ? null : submitted
   const dirty = state.design !== state.base
   const nativeBusy = native.dirty || native.saving || construction.dirty || construction.saving
   const current = roads.find(r => r.id === road?.id)
@@ -120,22 +123,27 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty, saving, networkDraft, publish, nativeBusy])
   useEffect(() => {
-    if (!saving) return
-    const saved = roads.find(r => r.id === saving.id && r.version > saving.version)
+    if (!submitted) return
+    // A heavy 3D rebuild can delay the revision event beyond the warning.
+    // Reconcile a late reply only while the exact submitted draft is open.
+    if (state !== submitted.draft) { waitFor(null); return }
+    const saved = roads.find(r => r.id === submitted.id && r.version > submitted.version)
     if (saved) {
-      if (JSON.stringify(saved.design) === saving.expected) {
+      if (JSON.stringify(saved.design) === submitted.expected) {
         set(start(saved))
+        fail('')
         notify('Applied to model')
       } else fail('A different version was saved. Reload the alignment before applying.')
       waitFor(null)
       return
     }
+    if (submitted.delayed) return
     const timer = window.setTimeout(() => {
-      waitFor(null)
-      fail('The model did not confirm this change. Check the connection and saved alignment.')
+      waitFor({ ...submitted, delayed: true })
+      fail('Still waiting for the saved alignment. Check the model before applying again.')
     }, 12000)
     return () => window.clearTimeout(timer)
-  }, [saving, roads, design])
+  }, [submitted, roads, state])
 
   function reset() { fail(''); notify('') }
   // Applied edits use the editor's model history. Follow Undo, Redo and a
@@ -227,12 +235,12 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
     if (!report || blocked || !levelId || saving || (!dirty && road)) return
     reset()
     try {
-      const id = road?.id ?? newId('corridor')
+      const id = road?.id ?? submitted?.id ?? newId('corridor')
       const refusal = services.submit(corridorCommand(id, levelId, state.design, road?.version), road ? 'Edit alignment' : 'Create alignment')
       if (refusal) return fail(refusal)
       // The confirmed revision keeps the active road in this document.
       // Selecting a rebuilding 3D mesh here can stall the native viewer.
-      waitFor({ id, version: road?.version ?? -1, expected: JSON.stringify(corridorDesignSchema.parse(design)) })
+      waitFor({ id, draft: state, version: road?.version ?? -1, expected: JSON.stringify(corridorDesignSchema.parse(design)) })
     } catch (e) { fail(reason(e)) }
   }
   return {

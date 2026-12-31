@@ -34,7 +34,7 @@ export const PlanReferences = memo(function PlanReferences({ layers, hidden }: L
     {ordered.filter(layer => !hidden.includes(layer.name)).map(({ name, paths, placement }) => {
       const [token, tint, opacity] = styles[name] ?? fallback
       const transform = placement ? 'translate(' + placement.xMm + ' ' + placement.yMm + ') rotate(' + placement.rotationDeg + ')' : undefined
-      return <g key={name} transform={transform} stroke={colour(token)} fill={colour(token)} fillOpacity={tint} fillRule="evenodd"
+      return <g key={name} data-reference-layer={name} transform={transform} stroke={colour(token)} fill={colour(token)} fillOpacity={tint} fillRule="evenodd"
         strokeOpacity={opacity} strokeWidth={name === 'Contours' ? 0.65 : 0.9} strokeLinejoin="round">
         {paths.map((d, i) => <path key={i} d={d} vectorEffect="non-scaling-stroke" />)}
       </g>
@@ -208,7 +208,7 @@ export function CivilExplorer({ s, layers, hidden, hide, show = s.modeTo }: Laye
             <span className="truncate">{name}</span>
           </Button>
         })}
-        <p className="px-1 py-2 text-(--mutiny-muted)">Position links using References</p>
+        <p className="px-1 py-2 text-(--mutiny-muted)">Read-only IFC geometry. Use the plan header to compare road layers.</p>
       </div>
     </LayoutSection>}
   </section>

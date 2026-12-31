@@ -20,13 +20,20 @@ export function approachReturn(d: CorridorDesign, side: Side, setback: number,
   const start = initial - setback;
   if (start <= 0) throw new Error("Extend the initial tangent past the through-road edge.");
   const nominal = square.exitMm + setback;
-  if (nominal < initial && (!d.widths?.length || (d.widths[0]?.stationMm ?? 0) > d.startStationMm + nominal)) return;
+  const controlled = d.offsets?.some(o => o.pointControl === side);
+  if (nominal < initial && !d.widths && !controlled) return;
   const pieces = corridorPieces(d.alignment);
   const length = pieces.reduce((s, p) => s + p.lengthMm, 0);
   const widths = widthProfile(d, length, [], d.template.at(-1)?.offsetMm ?? 0, -(d.template[0]?.offsetMm ?? 0));
   const width = widths.at(setback)[side];
   if (nominal < initial && Math.abs(widths.at(nominal)[side] - width) < .000001 &&
-      !widths.controls.some(p => p.distance > setback && p.distance < nominal && p[side] !== width)) return;
+      !widths.controls.some(p => p.distance > setback && p.distance < nominal && p[side] !== width)) {
+    // A control exactly at the nominal exit can start a taper there. An
+    // unchanged width up to the exit alone doesn't guarantee a tangent join.
+    if (controlled && Math.abs(widths.at(nominal + .001)[side] - width) > 1e-8)
+      throw new Error("Move the side taper break away from the return tangency.");
+    return;
+  }
   const sign = side === "left" ? 1 : -1;
   const az = Math.atan2(second.yMm - first.yMm, second.xMm - first.xMm);
   const sin = Math.sin(az), cos = Math.cos(az);

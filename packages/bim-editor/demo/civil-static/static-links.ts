@@ -44,7 +44,7 @@ export async function staticLinks(modelId: string, slot: string): Promise<Static
   const readOnly = async () => jsonAnswer({ error: 'This example reference is read-only.' }, 403)
   return {
     ...positions,
-    sessionReferences: async () => session.map((file, i) => {
+    sessionReferences: async () => !positions.visible3D() ? [] : session.map((file, i) => {
       const adjustment = positions.snapshot()[i]?.adjustment
       return adjustment && (adjustment.x || adjustment.y || adjustment.z || adjustment.rotationDeg)
         ? { ...file, ifcPlacement: placementMatrix(adjustment) } : file

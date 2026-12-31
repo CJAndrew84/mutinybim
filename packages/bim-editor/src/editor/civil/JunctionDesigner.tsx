@@ -7,6 +7,7 @@ import { Button, FieldHint, Input, Label, NativeSelect } from '@permitzip/bim-ui
 import { corridorHit, type CorridorDesign, type OffsetAlignment } from '@permitzip/bim-pack-civil/ui'
 import { Measure } from './CivilMeasure'
 import { metres, type CivilSession } from './civil-session'
+import { PointControls } from './PointControls'
 import { TaperDesigner } from './TaperDesigner'
 import { returnExits } from './kerb-session'
 import { WidthControls } from './TemplateDesigner'
@@ -41,10 +42,10 @@ export function OffsetOverlay({ s }: Props) {
   return <g fill="none" aria-label="Kerb and offset geometry">
     {items.map(({ paths, design }, i) => <g key={i}>
       {paths.map((path, j) => {
-        const active = !i && path.name === s.highlight
+        const active = !i && (path.name === s.highlight || path.controlName === s.highlight)
         const arc = path.kind === 'return'
         const custom = path.kind === 'offset'
-        const ink = active ? 'danger' : arc ? 'warning' : custom || emphasis ? 'viewer-axis-z' : 'text'
+        const ink = active ? 'danger' : arc ? 'warning' : custom || path.pointControl || emphasis ? 'viewer-axis-z' : 'text'
         return <path key={j} d={shape(path)} data-feature={i ? undefined : 'offset'} data-object-id={path.name}
           pointerEvents={i ? 'none' : 'stroke'} className={i ? undefined : 'cursor-pointer'} vectorEffect="non-scaling-stroke" stroke={'var(--mutiny-' + ink + ')'}
           strokeDasharray={custom ? '5 3' : undefined} strokeOpacity={active || arc ? 1 : emphasis || custom ? .82 : .52}
@@ -79,7 +80,18 @@ export function JunctionDesigner({ s }: Props) {
   const j = design.junction
   const reach = returnExits(j, design)
   const children = others.filter(r => r.design.junction?.mainId === road?.id && !!road)
-  const options = others.filter(r => !r.design.junction && r.levelId === s.levelId)
+  const options = others.filter(r => {
+    if (r.levelId !== s.levelId) return false
+    const seen = new Set([road?.id])
+    let id: string | undefined = r.id
+    while (id) {
+      if (seen.has(id)) return false
+      seen.add(id)
+      const parentId: string | undefined = id
+      id = others.find(candidate => candidate.id === parentId)?.design.junction?.mainId
+    }
+    return true
+  })
   const [parent, select] = useState('')
   const main = options.find(r => r.id === (j?.mainId ?? parent)) ?? options[0]
   const origin = design.alignment[0]
@@ -90,7 +102,8 @@ export function JunctionDesigner({ s }: Props) {
   function update(patch: Partial<Junction>) {
     if (j) change({ junction: { ...j, ...patch } })
   }
-  if (children.length) return <>
+  return <>
+    {!!children.length && <>
     <strong>Through alignment</strong>
     <FieldHint>Each side road follows this centreline and its edge level. Select a side road to edit the junction.</FieldHint>
     {children.map(child => {
@@ -104,11 +117,8 @@ export function JunctionDesigner({ s }: Props) {
         <Button size="sm" variant="outline" onClick={() => s.kerb.corridor(child.id)}><Radius />Design kerb returns</Button>
       </div>
     })}
-    <TaperDesigner key={s.road?.id} s={s} />
-    <WidthControls {...{ design, change, stationMm, seek, reject: s.fail }} />
-    <Kerbs s={s} />
-  </>
-  return <>
+    </>}
+    {(j || !children.length || main) && <>
     <strong>{j ? 'Connected side road' : 'Connect start to mainline'}</strong>
     {main ? <>
       <Label>Mainline
@@ -145,17 +155,19 @@ export function JunctionDesigner({ s }: Props) {
             }}><Crosshair />{label}<span className="ml-auto">{metres(ch)} m</span></Button>
           })}
         </div>}
-        <TaperDesigner key={s.road?.id} s={s} />
         <FieldHint>Left and right follow increasing side-road chainage. The connection holds the start point, direction and edge level.</FieldHint>
         <Button size="sm" variant="outline" onClick={() => change({ junction: undefined, tie: undefined })}>Detach from mainline</Button>
       </> : <>
         <Measure title="Return radius (m)" value={radius} commit={setRadius} reject={s.fail} />
-        <FieldHint>Connects at 90° and rotates the whole side road. The first tangent must extend beyond the returns. Use constant widths across the opening.</FieldHint>
+        <FieldHint>Connects at 90° and rotates the whole side road. Keep a straight, constant-width main edge across the opening. The first tangent must cross that edge.</FieldHint>
         <Button size="sm" onClick={() => change({ junction: {
           mainId: main.id, stationMm: station ?? hit?.stationMm ?? 0, side, leftRadiusMm: radius * 1000, rightRadiusMm: radius * 1000,
         } })}>Connect side road</Button>
       </>}
     </> : <FieldHint>Save a through alignment first. Choose New alignment and open Junction to attach a side road on the same level.</FieldHint>}
+    </>}
+    <TaperDesigner key={s.road?.id} s={s} />
+    <WidthControls {...{ design, change, stationMm, seek, reject: s.fail }} />
     <Kerbs s={s} />
   </>
 }
@@ -172,10 +184,12 @@ function offsetCsv(s: CivilSession) {
 export function OffsetDesigner({ s }: Props) {
   const { design, change, stationMm, seek } = s
   const paths = design.offsets ?? []
-  const current = paths.find(o => o.name === s.highlight) ?? paths.at(-1)
-  const chosen = s.strings.find(o => o.name === s.highlight)
+  const chosen = s.strings.find(o => o.name === s.highlight || o.controlName === s.highlight)
+  const current = paths.find(o => o.name === (chosen?.controlName ?? s.highlight)) ?? paths.at(-1)
   function edit(path?: Offset) {
     if (!current) return
+    if (path?.pointControl && path.controls.some(c => path.pointControl === 'left' ? c.offsetMm < 1 : c.offsetMm > -1))
+      return s.fail('Keep offsets positive for a left edge and negative for a right edge.')
     const offsets = path ? paths.map(p => p === current ? path : p) : paths.filter(p => p !== current)
     change({ offsets: offsets.length ? offsets : undefined })
     s.selectOffset(path?.name ?? '')
@@ -195,11 +209,12 @@ export function OffsetDesigner({ s }: Props) {
     <FieldHint>Edges follow the half widths. Offset controls vary linearly along the road. Positive is left. Returns start at local chainage zero.</FieldHint>
     {chosen && <div className="flex justify-between"><strong>{chosen.name}</strong><span>{chosen.points.length} points</span></div>}
     <Button size="sm" variant="outline" onClick={add} disabled={paths.length >= 40}><Plus /> New offset alignment</Button>
+    <PointControls s={s} current={current} edit={edit} />
     {current && <>
       <Input aria-label="Offset name" defaultValue={current.name} key={current.name} maxLength={80} onBlur={e => {
         const name = e.target.value.trim()
         if (name === current.name) return
-        if (name && !s.strings.some(o => o.name === name)) edit({ ...current, name })
+        if (name && !paths.some(o => o.name.toLowerCase() === name.toLowerCase()) && !s.strings.some(o => o.name === name)) edit({ ...current, name })
         else { e.target.value = current.name; s.fail('Use a unique offset alignment name.') }
       }} />
       {current.controls.map((c, i) => <div key={i} className="grid grid-cols-[1fr_1fr_28px] items-end gap-1 @max-[190px]/civil:grid-cols-[1fr_28px] @max-[190px]/civil:[&>label:first-child]:col-span-full">
@@ -209,7 +224,7 @@ export function OffsetDesigner({ s }: Props) {
         <Button size="icon-sm" variant="ghost" aria-label={'Delete offset point ' + (i + 1)} disabled={current.controls.length === 1}
           onClick={() => edit({ ...current, controls: current.controls.filter((_, k) => k !== i) })}><Trash2 /></Button>
       </div>)}
-      <Button size="sm" variant="outline" disabled={current.controls.some(c => Math.abs(c.stationMm - stationMm) < .001)}
+      <Button size="sm" variant="outline" disabled={current.controls.length >= 500 || current.controls.some(c => Math.abs(c.stationMm - stationMm) < .001)}
         onClick={() => {
           const prev = current.controls.findLast(c => c.stationMm < stationMm) ?? current.controls[0]
           const next = current.controls.find(c => c.stationMm > stationMm)
@@ -218,7 +233,7 @@ export function OffsetDesigner({ s }: Props) {
             (next.offsetMm - prev.offsetMm) * (stationMm - prev.stationMm) / (next.stationMm - prev.stationMm)
           edit({ ...current, controls: [...current.controls, { stationMm, offsetMm }].sort((a, b) => a.stationMm - b.stationMm) })
         }}>Insert control at {metres(stationMm)} m</Button>
-      <Button size="sm" variant="ghost" onClick={() => edit()}>Remove offset alignment</Button>
+      <Button size="sm" variant="ghost" disabled={!!current.pointControl} onClick={() => edit()}>Remove offset alignment</Button>
     </>}
     <TaperDesigner key={s.road?.id} s={s} />
     <WidthControls {...{ design, change, stationMm, seek, reject: s.fail }} />

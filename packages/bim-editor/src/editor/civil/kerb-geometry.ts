@@ -123,7 +123,7 @@ export function kerbEdges(s: CivilSession): ReturnEdge[] {
     const d = edited && current ? s.design : edited ? s.otherDesigns[s.others.indexOf(road)] ?? road.design : road.design
     const strings = edited && current ? s.strings : offsetAlignments(d, buildCorridor(d))
     for (const path of strings) if (path.kind === 'edge')
-      insert(road.id, d.name, path.name.startsWith('Left') ? 'left' : 'right', false, path.points)
+      insert(road.id, d.name, path.pointControl ?? (path.name.startsWith('Left') ? 'left' : 'right'), false, path.points)
   }
   const custom = s.construction.design
   if (custom) for (const key of ['entry', 'exit'] as const) {

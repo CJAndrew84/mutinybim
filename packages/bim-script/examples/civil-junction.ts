@@ -153,6 +153,11 @@ export default defineScript({
           "rightMm": 3000
         }
       ],
+      // The left pavement follows this signed offset. Releasing it restores the widths above.
+      "offsets": [{ "name": "Mill Lane west", "pointControl": "left", "controls": [
+        { "stationMm": 25000, "offsetMm": 3400 },
+        { "stationMm": 45008.7409939, "offsetMm": 3000 }
+      ] }],
       "junction": {
         "mainId": "r08-dale",
         "stationMm": 1200000,

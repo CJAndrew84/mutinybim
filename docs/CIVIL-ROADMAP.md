@@ -4,6 +4,22 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
+## Corridor dependencies and point controls · 31 December 2026
+
+[Mill Lane walkthrough](HIGHWAY-CORRIDORS.md#check-what-drives-a-corridor) · [Dependency tests](../packages/bim-pack-civil/__tests__/corridor-dependencies.test.ts) · [Edge tests](../packages/bim-pack-civil/__tests__/corridor-point-controls.test.ts) · [Editor tests](../packages/bim-editor/__tests__/civil-point-controls.test.tsx)
+
+- [x] Solve affected connected roads from the through road outwards. Recalculate return openings, profiles and tie levels in one edit. Move the tie PVI on narrowing as well as widening. Repair the old opening on detach or reparenting.
+- [x] Allow a named horizontal offset to drive either pavement edge. Keep manual widths as the fallback. Use effective widths for return tangencies, the pavement surface, kerb solids, checks, quantities and exchange.
+- [x] Display the modelled kerb footprints and distinguish the preview from saved 3D. Give fixed IFC road layers their own plan comparison switch and the linked 3D references a separate session switch.
+- [x] Accept a delayed save confirmation only if the submitted draft is still current and the newer revision matches. Preserve edits made since the timeout and require a reload on a conflicting save.
+- [x] Exercise R08 Proposed in a 414 × 810 Chromium viewport. Changing the left return from 6.2 to 15 m placed 141 interior pavement boundary samples on the arc. The exit moved from Ch 11.200 to 20.000 m. The original corner appeared only with IFC road layers visible.
+- [x] Change Dale Road’s width, first easting and starting profile level. Bind a 4.25 m left offset, save, reopen, release it and recover the original 4.50 m half width and pavement area.
+- [ ] Verify the rebuilt WebGL2 scene and deployed files.
+
+The 12 Civil pack suites passed 116 tests. Five editor suites passed 25 tests. The civil-junction script ran successfully. ESLint and targeted TypeScript diagnostics passed on all 36 changed TypeScript files. The combined check timed out during the docs step after 42 source guard suites passed, with two individual tests skipped.
+
+Point controls currently target the left and right pavement edges of their own alignment. A new attachment does not infer a link to an independent construction string or an IFC object. Arbitrary interior template vertices and separate vertical point targets remain future work.
+
 ## Curved approaches, construction strings and independent sections · 31 December 2026
 
 [Designer walkthrough](HIGHWAY-CORRIDORS.md#create-or-adjust-kerb-returns) · [Native road checks](../packages/bim-pack-civil/__tests__/road-junctions.test.ts) · [String solid checks](../packages/bim-pack-civil/__tests__/string-return.test.ts)

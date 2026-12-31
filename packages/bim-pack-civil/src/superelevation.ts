@@ -32,7 +32,8 @@ export function superelevationAt(design: CorridorDesign, stationMm: number): Can
 export function transverseStations(design: CorridorDesign, length: number) {
   const start = design.startStationMm, end = start + length;
   const stations = [start, end];
-  for (const rows of [design.widths, design.superelevation]) {
+  const bound = design.offsets?.filter(o => o.pointControl) ?? [];
+  for (const rows of [bound.length < 2 ? design.widths : undefined, ...bound.map(o => o.controls), design.superelevation]) {
     for (const r of rows ?? []) stations.push(Math.max(start, Math.min(end, r.stationMm)));
   }
   return [...new Set(stations)].sort((a, b) => a - b);
