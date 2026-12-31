@@ -8,20 +8,31 @@ The development target is native MutinyBIM. The static build is a browser-local 
 
 | Phase | Status | Implemented and checked | Next acceptance check |
 | --- | --- | --- | --- |
-| 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `603fc260a`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. | Finish the full changed-file check, type-check and live MCP/Showcase verification. Reconcile overlapping road commands with maintainers. |
-| 1 · Workspace | In progress | Local status tracks IndexedDB and drafts. A failed write leaves a JSON recovery route. Thirteen storage tests passed against a real model host and simulated transactions. Chromium confirmed saving after Apply, reloading, trapping a stale tab and downloading its recovery file. | Repeat quota handling on a device, test offline startup and check mobile drawers. Inspect narrow layouts and GPU 3D. |
+| 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `603fc260a`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. The integrated static build opened Mill Lane with no build warnings. | Finish the full changed-file check, type-check and live MCP/Showcase verification. Reconcile overlapping road commands with maintainers. |
+| 1 · Workspace | In progress | Local status tracks IndexedDB and drafts. A failed write leaves a JSON recovery route. Thirteen storage tests passed against a real model host and simulated transactions. Chromium confirmed saving after Apply, reloading, trapping a stale tab and reopening its recovery JSON separately without overwriting the first tab. | Repeat quota handling on a device, test offline startup and check mobile drawers. Inspect narrow layouts and GPU 3D. |
 | 2 · Alignment | In progress | Local-distance chainage accumulation keeps end snaps and sections consistent. CAD validation checks declared stations, lengths and gradients. 43 tests passed across six suites. | Compare independent reference geometry for transition curves and vertical profiles. |
 | 3 · Corridors | Pending review | Existing corridor tools and geometry tests are included. | Independently check assemblies, superelevation, material area and quantities. |
 | 4 · Junctions | Pending review | Connected junction implementation is included. | Exercise radius changes, side-road tie propagation, stale versions and undo. |
 | 5 · Infrastructure | Pending review | Existing study tools are included. | Inspect networks, clearances, lighting, signals and component placement. |
-| 6 · Exchange | In progress | The IFC road writer and native alignment export share the existing model-axis context. The Civil reader checks profile metadata. Independent web-ifc read-back confirmed the 60 m fixture’s mesh bounds, positioning and three alignments. | Check warning details, survey control and desktop CAD round trips. |
+| 6 · Exchange | In progress | The IFC road writer and native alignment export share the existing model-axis context. Independent web-ifc read-back confirmed the 60 m fixture and both Mill Lane meshes. The exported grid now retains EPSG:27700, OSGB36 and Newlyn for the synthetic site. | Check warning details, survey control and desktop CAD round trips. |
 
 ## Verification checkpoint · 31 December 2026
 
 - The 20 regression suites below passed across targeted runs. The final IFC and document tab suites were rerun after adding checks for named grids and sheet indicators. Targeted ESLint passed.
 - The first independent read of a browser IFC found both road meshes and all nine alignments. It also exposed a generic CRS label despite a named source grid. The writer now carries the declared name and datums for a metre grid with unit scale. It warns when a named grid is incompatible with the conversion.
-- A bounded `check:changed` run passed the 42 guard suites (176 tests passed, two skipped) and timed out during documentation verification. Documentation generation completed separately. Type-checking exceeded the workspace memory limit. Software WebGL reported shader errors. GPU-enabled 3D, Showcase and local MCP verification remain outstanding.
+- A bounded `check:changed` run passed the 42 guard suites (176 tests passed, two skipped) and timed out during documentation verification. Documentation generation completed separately. The package type-check was terminated (exit 137). A single-threaded retry scoped to changed TypeScript files timed out without a verdict. Software WebGL reported shader errors. GPU-enabled 3D, Showcase and local MCP verification remain outstanding.
 - The fork is a development checkpoint. The Netlify deployment remains on its prior build. The upstream contribution is pending review and DCO sign-off.
+
+### Tested source · `d04068924`
+
+The commit was fetched from the fork and matched the local source tree. Tests used a local build with the existing test bed’s synthetic seeds. The proposed model’s SHA-256 was `57145a9b63e8acc6255610cc1d51e0a6d14d251d13fdd2c14d2ac1210afce704`.
+
+| Browser check | Outcome |
+| --- | --- |
+| Chromium, desktop, WebGL disabled | Opened Dale Road with Properties and the local indicator. The optional local policy service returned 404 and the host used its browser fallback. |
+| Two tabs, two applied names | The first survived a reload. The stale tab reported a failed write and disallowed IFC export. The recovery JSON opened with the second name in a new workspace. The first name remained in the original workspace. |
+| Download and reopen IFC4X3_ADD2 | web-ifc found two roads, nine alignments, two positioning relationships and two pavement meshes with 4,704 and 8,648 triangles. The conversion matched the source E 425000, N 370000 and H 100 m with scale 0.001. |
+| Limits | No surveyed ground truth, desktop host acceptance or formal IFC certificate. Review export warnings and input bounds separately. No GPU or offline performance result. |
 
 ## January 2027
 
