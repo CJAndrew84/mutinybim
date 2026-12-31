@@ -14,9 +14,17 @@ The development target is native MutinyBIM. The static build is a browser-local 
 - [x] Accept a delayed save confirmation only if the submitted draft is still current and the newer revision matches. Preserve edits made since the timeout and require a reload on a conflicting save.
 - [x] Exercise R08 Proposed in a 414 × 810 Chromium viewport. Changing the left return from 6.2 to 15 m placed 141 interior pavement boundary samples on the arc. The exit moved from Ch 11.200 to 20.000 m. The original corner appeared only with IFC road layers visible.
 - [x] Change Dale Road’s width, first easting and starting profile level. Bind a 4.25 m left offset, save, reopen, release it and recover the original 4.50 m half width and pavement area.
-- [ ] Verify the rebuilt WebGL2 scene and deployed files.
+- [x] Open the applied design in Chromium 158 with software WebGL2, with the 3D reference hidden. Verify the deployed files and compare both saved models.
 
-The 12 Civil pack suites passed 116 tests. Five editor suites passed 25 tests. The civil-junction script ran successfully. ESLint and targeted TypeScript diagnostics passed on all 36 changed TypeScript files. The combined check timed out during the docs step after 42 source guard suites passed, with two individual tests skipped.
+The 12 Civil pack suites passed 116 tests. Five editor suites passed 25 tests. The civil-junction script ran successfully. ESLint and targeted TypeScript diagnostics passed on all 36 changed TypeScript files. The combined check timed out during the docs step after 42 source guard suites passed, with two individual tests skipped. The separate docs check passed all 50 files. Lockfile, lint allowance and package boundary licence checks passed. The full repository type, lint and related test gates remain for CI.
+
+### Mill Lane verification
+
+Both Civil branches received [the dependency changes](https://github.com/CJAndrew84/mutinybim/commit/e73500674da5c10a21cbde6d7cb418f595740aee). The [Netlify test bed](https://6b369e55ea1781a86b1acf75--mutinybim-highways.netlify.app/?stage=proposed) uses the same bundle tested locally. The site URL and the deployment URL each matched all 21 sampled files, including the Civil workflow, local models, linked references and licences.
+
+In both the local and live WebGL2 sessions we set the Mill Lane left radius to 15 m and applied it. We then set the first left point control to 3.8 m at Ch 25.000 m, leaving the next at 3.0 m, and applied again with the fixed IFC hidden. The opening runs from Dale Road Ch 1181.200 to 1209.600 m. Both edges and the centre of the Mill Lane interface coincide with Dale Road in X, Y and Z. All 143 sampled left pavement points up to Ch 20.000 lie on the 15 m arc within 0.001 mm. Summing 1,072 surface triangles independently gave 518.864 m², matching the saved quantity. This is a consistency check on synthetic data.
+
+Software WebGL2 was slow during model rebuilds. The first live attempt saved the revised radius but exceeded the 12-second browser click timeout on the next menu. With a longer wait, both edits saved. The local and live JSON files matched byte for byte, including all elements and Civil exchange records. Both 3D views opened with a 772 × 624 drawing buffer. The live phone-sized test reached revision 7, including two reloads. The plan images matched the local test with the reference both hidden and shown. These are emulated viewport and software rendering checks. Physical handset performance remains unverified.
 
 Point controls currently target the left and right pavement edges of their own alignment. A new attachment does not infer a link to an independent construction string or an IFC object. Arbitrary interior template vertices and separate vertical point targets remain future work.
 
