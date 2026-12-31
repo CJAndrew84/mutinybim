@@ -11,9 +11,19 @@ The Civil pack owns alignment, section and junction geometry. The editor and scr
 - [x] Share the station, heading and offset calculations. Check tangents, arcs, transitions and non-zero chainage.
 - [x] Share the tangent return calculation. Check unequal kerb radii in both directions, mainline changes and the side-road tie.
 - [x] Include both representations in one network. Check mixed crossings, overlapping IDs, stale links, navigation and read scope.
-- [ ] Test with the proposed Mill Lane R08 model, verify export and local recovery, then refresh the existing Netlify test bed.
+- [x] Test Proposed, IFC export, local recovery, Undo and Redo.
+- [ ] Refresh the existing Netlify test bed and compare it with the verified build.
 
-### Network checkpoint
+### Static test build · `13d9718d1`
+
+- The build completed with no warnings after lowering the bundler memory target. All 12 supplied seed files retained their hashes. The build includes five stages and the three pairs of reference plans and fragments. Only Proposed was used for the interactive junction checks.
+- In Chromium, selecting Dale Road from the junction opened Ch 1200.000 m. The Mill Lane arm opened the junction controls. On a fresh Proposed model, moving the connection and changing one return wrote both roads in revision 2. Undo restored Ch 1200 m and R 6.2 m in revision 3. Redo restored Ch 1201 m and R 7.2 m in revision 4. The saved mainline openings and side-road radii were checked in each JSON file.
+- The four mixed-network regression cases passed, including a colliding native id, a colliding prefixed id, refusal of incomplete read scope, duplicate claims and opposite arms. Native quantities remain separate. Crossings are a plan review aid and cannot establish clearance or design compliance.
+- The two-tab conflict test preserved the first applied name, blocked the stale tab from exporting IFC and recovered its JSON under a separate workspace. An independent web-ifc read of the fresh Proposed export found IFC4X3_ADD2, two roads, nine alignments, two positioning relationships and pavement meshes of 4,704 and 8,648 triangles. EPSG:27700, the OSGB36 and Newlyn datums, E 425000, N 370000, H 100 m and scale 0.001 were retained.
+- Verification used a disposable desktop Chromium profile with WebGL disabled. Optional policy endpoints returned 404 and the local fallback ran. This does not establish GPU performance, formal IFC compliance or surveyed geometry.
+- `npm run docs` refreshed the generated Civil script reference. A 320-second `check:changed` run against `f92c312d2` ran 42 guard suites. Of 178 tests, 175 passed and two were skipped. The terminology scan took 2.72 seconds against its 2-second limit under load. The command timed out during the documentation recheck. A combined Jest run was killed with exit 137. Separate results above are scoped.
+
+### Network checkpoint · `87174b08b`
 
 - The script kit and the Civil explorer use the same applied network. Both see native road strips, corridor axes, resolved junctions, open ends and stretches. The graph uses the full centreline for stationing and the trimmed corridor surface for crossing checks. It does not combine quantity schedules or infer a connection from a plan crossing.
 - Select a stretch to inspect its midpoint or select the junction on either arm. Native strips are read-only in the explorer. Existing Civil edits use the normal draft and Apply workflow. The [guide](HIGHWAY-CORRIDORS.md#inspect-the-applied-road-network) covers the controls and the additional script read scope.
@@ -37,16 +47,16 @@ The Civil pack owns alignment, section and junction geometry. The editor and scr
 | 1 · Workspace | In progress | Local status tracks IndexedDB and drafts. A failed write leaves a JSON recovery route. Thirteen storage tests passed against a real model host and simulated transactions. Chromium confirmed saving after Apply, reloading, trapping a stale tab and reopening its recovery JSON separately without overwriting the first tab. | Repeat quota handling on a device, test offline startup and check mobile drawers. Inspect narrow layouts and GPU 3D. |
 | 2 · Alignment | In progress | Local-distance chainage accumulation keeps end snaps and sections consistent. CAD validation checks declared stations, lengths and gradients. 43 tests passed across six suites. | Compare independent reference geometry for transition curves and vertical profiles. |
 | 3 · Corridors | In progress | Shared cross-section frames and offsets verified on Mill Lane. | Independently check assemblies, superelevation, material area and quantities. |
-| 4 · Junctions | In progress | Shared tangent calculations, asymmetric returns, tie propagation and stale edits tested. | Check the browser, undo and mixed native/corridor topology. |
+| 4 · Junctions | In progress | Shared tangent calculations, asymmetric returns, tie propagation, stale edits and browser Undo/Redo tested. | Test larger connected families and compare against an independent design package. Review whether to extend Civil beyond perpendicular connections. |
 | 5 · Infrastructure | Pending review | Existing study tools are included. | Inspect networks, clearances, lighting, signals and component placement. |
 | 6 · Exchange | In progress | The IFC road writer and native alignment export share the existing model-axis context. Independent web-ifc read-back confirmed the 60 m fixture and both Mill Lane meshes. The exported grid now retains EPSG:27700, OSGB36 and Newlyn for the synthetic site. | Check warning details, survey control and desktop CAD round trips. |
 
-## Verification checkpoint · 31 December 2026
+## Earlier verification · before the network changes
 
 - The 20 regression suites below passed across targeted runs. The final IFC and document tab suites were rerun after adding checks for named grids and sheet indicators. Targeted ESLint passed.
 - The first independent read of a browser IFC found both road meshes and all nine alignments. It also exposed a generic CRS label despite a named source grid. The writer now carries the declared name and datums for a metre grid with unit scale. It warns when a named grid is incompatible with the conversion.
 - A bounded `check:changed` run passed the 42 guard suites (176 tests passed, two skipped) and timed out during documentation verification. Documentation generation completed separately. The package type-check was terminated (exit 137). A single-threaded retry scoped to changed TypeScript files timed out without a verdict. Software WebGL reported shader errors. GPU-enabled 3D, Showcase and local MCP verification remain outstanding.
-- The fork is a development checkpoint. The Netlify deployment remains on its prior build. The upstream contribution is pending review and DCO sign-off.
+- At this earlier checkpoint the Netlify test bed still served its prior build. Upstream review and the contributor’s own DCO sign-off remain open.
 
 ### Tested source · `d04068924`
 
@@ -78,10 +88,17 @@ Use a disposable browser profile with no access to real projects. Build from the
 4. In tab B apply a different name without refreshing. Expect **Save failed** and disabled IFC export. Download the recovery JSON. It should contain tab B’s applied name. Tab A must retain its name after a reload.
 5. Open the recovery JSON with **Files → Open JSON** in tab A. Confirm the recovered name in a separate workspace. A recovery file only contains the applied model. It does not recover text still being edited or the branch history.
 
+### Repeat the network and history checks
+
+1. In a new profile expand **Civil → Road network**. Select the Dale Road junction, check **Chainage (m)** equals 1200 and select the Mill Lane junction.
+2. Set **Mainline Ch. (m)** to 1201 and **Left radius (m)** to 7.2. Keep **Right radius (m)** at 6.2. The applied network should still say 1200 until **Apply**.
+3. Check the refreshed stretches split at 1201. The saved opening in mm should be 1190400–1210600 and the new Mill Lane start should be 1000 mm east. Undo the applied change and check 1190400–1209600. Redo and reload. Check the station is still 1201.
+4. With a draft open, select another applied stretch. Cancel and confirm that the unsaved draft survives. Inspect a native strip with the same group id in the editor fixture. Editing its inspection chainage must leave the corridor draft intact.
+
 ### Regression suites
 
 Run Jest with `--runInBand --runTestsByPath` against the relevant tests below. Paths are relative to each package’s `__tests__` directory.
 
-- **bim-editor** · `civil-local-store.test.ts`, `edit-access.test.ts`, `document-tabs-ui.test.tsx`, `civil-native-panels.test.tsx`, `civil-workspace.test.tsx`, `civil-native-tools.test.tsx`.
-- **bim-pack-civil** · `alignment-design.test.ts`, `civil-exchange.test.ts`, `horizontal-design.test.ts`, `vertical-design.test.ts`, `corridor-geometry.test.ts`, `project-landxml.test.ts`, `connected-junction.test.ts`, `c5v-pack.test.ts`.
+- **bim-editor** · `civil-road-network.test.tsx`, `civil-local-store.test.ts`, `edit-access.test.ts`, `document-tabs-ui.test.tsx`, `civil-native-panels.test.tsx`, `civil-workspace.test.tsx`, `civil-native-tools.test.tsx`.
+- **bim-pack-civil** · `mixed-road-network.test.ts`, `shared-road-stations.test.ts`, `junction-seams.test.ts`, `road-junctions.test.ts`, `roads.test.ts`, `alignment-design.test.ts`, `civil-exchange.test.ts`, `horizontal-design.test.ts`, `vertical-design.test.ts`, `corridor-geometry.test.ts`, `project-landxml.test.ts`, `connected-junction.test.ts`, `c5v-pack.test.ts`.
 - **bim-ifc** · `road-alignment-export.test.ts`, `civil-corridor-export.test.ts`, `civil-road-export.test.ts`, `alignment-kinds.test.ts`, `alignment-boundaries.test.ts`, `site-safety-zones-ifc.test.ts`.
