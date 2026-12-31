@@ -294,15 +294,15 @@ Storm catchments, inlets, manholes, outfalls and alignments; rational-method run
 | Calculation sheets | 14 |
 | Calculations | 19 |
 | Commands | 19 |
-| Element classes | 58 |
-| Element kinds | 12 |
+| Element classes | 61 |
+| Element kinds | 13 |
 | Existing conditions | 2 |
 | Export formats | 1 |
 | Field providers | 1 |
 | Form schedules | 5 |
-| IFC relationships | 1 |
+| IFC relationships | 2 |
 | Lint rules | 31 |
-| Materials | 38 |
+| Materials | 40 |
 | Measure rules | 8 |
 | Network adapters | 1 |
 | Pack reads | 49 |
