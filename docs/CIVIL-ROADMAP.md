@@ -4,13 +4,13 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
-## Parabolic vertical curves and horizontal transitions · in progress
+## Parabolic vertical curves and horizontal transitions · verified on the test bed
 
 - [x] [Coordinate with upstream on #311](https://github.com/permitzip/mutinybim/issues/311#issuecomment-8257494462) and bring in the two subsequent commits through `114990788`. The narrower issue and contribution scope are still open for discussion.
 - [x] Use the same clothoids and symmetric parabolas for native path queries, Civil commands and road sections.
 - [x] Make the curves editable from the Civil workspace and script kit, with validation and reversible edits.
 - [x] Verify Mill Lane against independent station and level calculations, reopen the model and pick a strip in 3D.
-- [ ] Redeploy the verified bundle to the existing test bed and repeat the browser checks.
+- [x] Redeploy the verified bundle to the existing test bed and repeat the browser checks.
 
 ### Curve design and verification
 
@@ -31,6 +31,14 @@ The native generator now reads the three original PVIs on each R08 road. Both ve
 Local Chromium checks applied the two changes in one revision. Only `r08-mill-axis` changed among 21 elements. Draft and model Undo/Redo, reload, JSON reopening and a quantity read-back all passed. Changing the left return to 7.2 m then updated only `r08-junction`. The left and right tangencies were Ch 1210.600 and 1190.400 on Dale Road, and Ch 12.200 and 11.200 on Mill Lane. Software WebGL2 picked `r08-mill-l1` on the curved approach. The test used synthetic data.
 
 The native PI editor requires equal transition lengths around a remaining circular arc. New native junctions use `civil.junction`. Existing junctions have independent left and right radii. Next steps include independent comparisons of cross-sections, quantity outputs and junction geometry, physical GPU testing and agreement on the upstream issue scope.
+
+### Deployment and checks · 31 December 2026
+
+The existing [Netlify test bed](https://mutinybim-highways.netlify.app/?stage=native) published [build 6b367328](https://6b36732861513dcfeae13dd3--mutinybim-highways.netlify.app/?stage=native) at 15:22 UTC from [Civil change 48862dd19](https://github.com/CJAndrew84/mutinybim/commit/48862dd19cf0bbfcd0edd2ad285a7674b7024ba1). All 20 selected files on both URLs matched the local bundle. The twelve source model and reference files are unchanged. The separate generated native example now contains the original parabolas.
+
+The live two-dimensional workflow reproduced the alignment edit, refusal checks, history, local reload, JSON reopening and independent kerb-radius change. The first 3D attempt received an HTTP 503 for the orientation controls. That file subsequently matched the tested asset on both URLs. A fresh Chromium 158 session with software WebGL2 rendered the junction, selected `r08-mill-l1` and reported no page or shader errors. Its saved model matched the local result. Optional local policy lookups still return 404 on the static host.
+
+The Civil changes follow the generic path commit in a separate commit. Contribution sign-off, review and any upstream PR remain with the contributor. Hardware rendering, an interactive Showcase and MCP session, and checks against an independent road-design package remain open.
 
 ## Native horizontal and vertical editing · earlier test bed milestone
 

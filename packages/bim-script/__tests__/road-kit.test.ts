@@ -21,10 +21,11 @@ describe("civil.alignment, civil.road and civil.roadReport", () => {
 
   it("runs its example", async () => {
     const [first] = ((await run(example)).report ?? []).map((r) => r.value as { lengthM: string; strips: string[]; levelsAt20m: string[]; problems: string[] });
-    // 30 m + a quarter of a 30 m circle + 20 m.
-    expect(first?.lengthM).toBe((50 + 15 * Math.PI).toFixed(2));
-    // The left lane's middle runs at 28.25 m radius.
-    expect(first?.strips.find((s) => s.startsWith("Lane, left"))).toContain(`${(50 + (28.25 * Math.PI) / 2).toFixed(2)} m, ${(3.5 * (50 + (28.25 * Math.PI) / 2)).toFixed(1)} m²`);
+    // 90° bend with 8 m entry and exit clothoids. The Fresnel series gives a 34.08646 m setback.
+    const axis = 110 - 2 * 34.086463272617 + 15 * Math.PI + 8;
+    const lane = axis - 1.75 * Math.PI / 2;
+    expect(first?.lengthM).toBe(axis.toFixed(2));
+    expect(first?.strips.find(s => s.startsWith("Lane, left"))).toContain(`${lane.toFixed(2)} m, ${(3.5 * lane).toFixed(1)} m²`);
     // 140 m level + 2% of 20 m on the centreline.
     expect(first?.levelsAt20m).toContain("0.00 m: 140.400");
     expect(first?.problems).toEqual(["No depth is given for Cycle lane, right, so there's no volume."]);

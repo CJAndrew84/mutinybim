@@ -26,7 +26,7 @@ export function showcaseRoad(): readonly Command[] {
     commandSchema.parse({
       type: "civil.create_alignment", id: ROAD_SHOWCASE.alignment, name: "Showcase Way", levelId: "L1",
       points: [at(60, -2230), { ...at(380, -2230), radiusMm: ft(120), transitionLengthMm: ft(24) }, at(380, -2030)],
-      profile: [{ stationMm: 0, elevationMm: 0 }, { stationMm: ft(200), elevationMm: ft(4), curveLengthMm: ft(100) }, { stationMm: ft(468), elevationMm: ft(1) }],
+      profile: [{ stationMm: 0, elevationMm: 0 }, { stationMm: ft(200), elevationMm: ft(4), curveLengthMm: ft(100) }, { stationMm: ft(468.1036998204), elevationMm: ft(1) }],
     }),
     commandSchema.parse({ type: "civil.layout_road", roadId: ROAD_SHOWCASE.road, name: "Showcase Way", alignmentId: ROAD_SHOWCASE.alignment, left: [LANE, ...EDGE, VERGE, WALK], right: [LANE, PARKING, ...EDGE, WALK] }),
     {
