@@ -13,17 +13,34 @@ The development target is native MutinyBIM. The static build is a browser-local 
 - [x] Edit each side, hold the two tie levels, specify a signed parabolic midpoint lift and set a per-return kerb depth. Keep the parent widths and upstands.
 - [x] Check both Mill Lane workflows in Chromium, including new connections on disposable copies, independent corner edits, draft and model history, local reload and JSON read-back.
 - [x] Open the edited native model in software WebGL2 and select a strip on Mill Lane.
-- [ ] Redeploy to the existing Netlify test bed and verify the live workflows.
+- [x] Redeploy to the existing Netlify test bed and verify the live workflows.
 
 ### Geometry and coverage
 
-The entry share splits the total turn, measured from the through road. A 6 m arc over 30° followed by a 9 m arc over 60° gives a length of 4π m, a 7.500 m entry setback and an 8.598076 m exit setback. Mill Lane’s 3.4 m half width and the 5 m mainline half width put the native left tangencies at Ch 1210.900 and Ch 13.598076. The corridor left tangency is at Ch 1189.100 because that convention faces the opposite direction. Both browsers and calculated coordinates must agree.
+The entry share splits the total turn, measured from the through road. An entry radius of 6 m over 30° followed by an exit radius of 9 m over 60° gives a length of 4π m, a 7.500 m entry setback and an 8.598076 m exit setback. Mill Lane’s 3.4 m half width and the 5 m mainline half width put the native left tangencies at Ch 1210.900 and Ch 13.598076. The corridor left tangency is at Ch 1189.100 because that convention faces the opposite direction. Both Chromium workflows matched these chainages at the displayed precision.
 
-For a +60 mm midpoint lift and 355 mm kerb depth, the saved native edit changed only the junction and left kerb strip. The parent axes and opposite corner stayed unchanged. A 145 m exit radius ran past the straight approach and was refused. A separate exercise removed the existing connection from disposable copies of both Mill Lane stages, picked the parent edges and created new returns of 7.5 m and 7.2 m. No fixture changes are needed in the published models.
+For a +60 mm midpoint lift and 355 mm kerb depth, the saved native edit changed only the junction and left kerb strip. The parent axes and opposite corner stayed unchanged. The following levels are rounded to the nearest millimetre after calculation. Compare the same physical corner by switching sides when moving between workflows.
+
+| Left return as labelled in the designer | Dale Road tie | Midpoint | Mill Lane tie |
+| --- | ---: | ---: | ---: |
+| Native, looking towards Dale Road (east corner) | −0.197 m | −0.106 m | −0.134 m |
+| Proposed, looking away from Dale Road (west corner) | −0.045 m | −0.029 m | −0.134 m |
+
+On Native, a 145 m exit radius ran past the straight approach and was refused. A separate exercise removed the existing connection from disposable copies of both Mill Lane stages, picked the parent edges and created new returns of 7.5 m and 7.2 m. No fixture changes are needed in the published models.
 
 The direct R08 sweep exercised 70 combinations across Proposed, Existing, Studies, Coordination and Assemblies. It checked both sides, sections, levels, closed kerb solids and parent ties. Connected corridors export the compound return and profile through the existing IFC and LandXML paths. These tests do not establish downstream design-package interoperability or conformance to a road standard.
 
 Native roads support straight skew approaches at 15° or more. The connected corridor tool uses perpendicular approaches. The swept assembly inherits the parent geometry with an optional local kerb depth. Next steps include arbitrary construction offsets, curved approaches, independent assembly transitions and cross-checks in another road-design package.
+
+### Kerb designer deployment and checks
+
+Both Civil branches received [implementation 3cff65e7d](https://github.com/CJAndrew84/mutinybim/commit/3cff65e7df534a530fea6e907d9f170001284950). The existing [test bed](https://mutinybim-highways.netlify.app/?stage=native) published [build 6b367f1d](https://6b367f1d5276a12fa291be43--mutinybim-highways.netlify.app/?stage=native) at 16:13 UTC on 31 December 2026. All 12 model and reference inputs retained their hashes. Of the 821 files in the local build, 21 were compared on each URL. All 42 comparisons matched.
+
+On [Native](https://mutinybim-highways.netlify.app/?stage=native) and [Proposed](https://mutinybim-highways.netlify.app/?stage=proposed), the live tests dragged each radius, applied a compound return, used Undo and Redo, reloaded local edits and picked the connected edges again. Both saved JSON models matched the local results. Chromium 158 with software WebGL2 rendered the native edit and selected the Mill Lane strip `r08-mill-l1` without page or shader errors. Optional policy lookups still return HTTP 404 on the static host. Physical GPU testing remains open.
+
+All 47 tests in nine focused suites passed, as did the five Showcase C-135 cases. Targeted compiler checks passed on all 52 changed TypeScript files. Type-aware lint passed separately on the 41 changed production source files, excluding generated output. The repository guards passed 177 tests with two skipped. All 12 active Station 9 cases passed using `node --import tsx benchmarks/station-9/run.mts --ci` after the default launcher could not open its local pipe. The licence check flagged generated files in the build directory and passed in a clean checkout with 910 packages. It still reported a stale third-party inventory.
+
+The full `npm run check:changed` gate remains open. Repository-wide type checking and type-aware lint were killed under memory pressure. A single-threaded compiler retry also ended with exit 137. The combined run skipped 2,481 related test files and the example step. The road-junction example ran separately and applied 11 edits. Rerun the full checks in CI before proposing upstream integration.
 
 ## Parabolic vertical curves and horizontal transitions · verified on the test bed
 
