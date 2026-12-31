@@ -12,6 +12,7 @@ import { listCivilNetworks } from "./network-design";
 import { buildCorridor, roadAssetSchedule, widthProfile } from "./corridor-geometry";
 import type { KerbReturnDesign } from "./kerb-return";
 import { resolveJunctions } from "./junction";
+import { edgeTarget } from "./target-links";
 import type { CorridorGeometry } from "./corridor-types";
 
 type Frame = ReturnType<typeof gridFrame>;
@@ -92,13 +93,30 @@ export function civilExchange(model: ModelState) {
     ids.add(id);
     const g = buildCorridor(d);
     const pointControls = d.offsets?.filter(o => o.pointControl);
-    const widths = pointControls?.length ? widthProfile(d, g.lengthMm, [], d.template.at(-1)?.offsetMm ?? 0,
+    const names = new Set(d.template.map(t => t.target?.horizontal));
+    const horizontal = d.offsets?.filter(o => names.has(o.name));
+    const widths = edgeTarget(d, "left") || edgeTarget(d, "right") ? widthProfile(d, g.lengthMm, [], d.template.at(-1)?.offsetMm ?? 0,
       -(d.template[0]?.offsetMm ?? 0)).controls.map(p => ({
         stationMm: d.startStationMm + p.distance, leftMm: p.left, rightMm: p.right,
       })) : d.widths;
     return {
       id, revision, levelId, name: d.name, alignment: alignmentRecord(road, model.modelId, site, g),
-      template: d.template.map(t => ({ offsetM: t.offsetMm / 1000, deltaM: t.deltaMm / 1000 })),
+      template: d.template.map(({ offsetMm, deltaMm, target }) => ({
+        offsetM: offsetMm / 1000, deltaM: deltaMm / 1000,
+        ...(target && { target: {
+          horizontal: target.horizontal,
+          vertical: target.vertical && {
+            mode: target.vertical.mode,
+            controls: target.vertical.controls.map(c => ({
+              stationM: c.stationMm * m,
+              levelM: target.vertical?.mode === "absolute" ? f.toGrid({ x: 0, y: 0, z: c.levelMm }).z : c.levelMm * m,
+            })),
+          },
+        } }),
+      })),
+      ...(horizontal?.length ? { horizontalTargets: horizontal.map(o => ({
+        name: o.name, controls: o.controls.map(c => ({ stationM: c.stationMm * m, offsetM: c.offsetMm * m })),
+      })) } : {}),
       depthM: d.depthMm / 1000, intervalM: d.intervalMm * m, sectionDirectionLocalDeg: d.sectionDirectionDeg,
       widths: widths?.map(w => ({ stationM: w.stationMm * m, leftM: w.leftMm / 1000, rightM: w.rightMm / 1000 })),
       ...(pointControls?.length ? { pointControls: pointControls.map(o => ({
@@ -112,6 +130,7 @@ export function civilExchange(model: ModelState) {
       offsets: offsetAlignments(d, g).map(path => ({ name: path.name, kind: path.kind,
         points: path.points.map(p => ({ ...f.toGrid(p), stationM: p.stationMm * m, bulge: p.bulge })) })),
       sections: g.sections.map(r => ({ stationM: r.stationMm * m, gradePct: r.gradePct,
+        ...(r.axis && { axis: f.toGrid(r.axis) }),
         points: r.points.map(p => ({ ...f.toGrid(p), offsetM: p.offsetMm * m })) })),
       faces: g.faces, quantities: { lengthM: g.lengthMm / 1000, planAreaM2: g.planAreaM2, surfaceAreaM2: g.surfaceAreaM2, volumeM3: g.volumeM3 },
       ...(d.assemblies?.length ? { assemblies: assemblyRecords(d, g, id, model.modelId, f) } : {}),

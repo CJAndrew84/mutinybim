@@ -138,6 +138,6 @@ export function designsFromLandXml(xml: string, defaults: CorridorDesign, option
     }
   }
   if (!choices.length) throw new Error("No matching alignment with a design profile. " + notes.join(" "));
-  if (strings.length) notes.push(strings.length + " derived strings in this file. Use the source JSON to retain their relationships.");
+  if (strings.length) notes.push(strings.length + " derived strings in this file. Template targets are read from the parent section feature. Use the source JSON to keep junction links.");
   return { choices, notes };
 }

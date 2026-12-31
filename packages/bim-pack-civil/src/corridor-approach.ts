@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { edgeTarget } from "./target-links";
 import type { CorridorDesign } from "./corridor-types";
 import { corridorPieces, pointAlong } from "./corridor-pieces";
 import { widthProfile } from "./corridor-width";
@@ -20,7 +21,7 @@ export function approachReturn(d: CorridorDesign, side: Side, setback: number,
   const start = initial - setback;
   if (start <= 0) throw new Error("Extend the initial tangent past the through-road edge.");
   const nominal = square.exitMm + setback;
-  const controlled = d.offsets?.some(o => o.pointControl === side);
+  const controlled = edgeTarget(d, side);
   if (nominal < initial && !d.widths && !controlled) return;
   const pieces = corridorPieces(d.alignment);
   const length = pieces.reduce((s, p) => s + p.lengthMm, 0);

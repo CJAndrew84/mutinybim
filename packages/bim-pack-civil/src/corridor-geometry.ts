@@ -12,6 +12,7 @@ import { sampleSuperelevation } from "./superelevation";
 import { addJunctionEvents, addReturnSamples, closeOpeningSeams, flareSections, openingSamples } from "./junction-section";
 import { projectRoadAssets, type RoadAssetInstance } from "./road-assets-projection";
 import { validateOffsetRuns } from "./offset-alignments";
+import { templateTargets } from "./template-targets";
 import { sampleVertical } from "./vertical-design";
 import { MAX_TIN_FACES } from "./landxml";
 import { DEGENERATE_AREA_MM2 } from "./surfaces";
@@ -77,8 +78,10 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
     if (!(item(template, i).offsetMm > item(template, i - 1).offsetMm)) throw new Error("Template offsets must increase strictly from right to left.");
   }
   const right = -item(template, 0).offsetMm, left = item(template, template.length - 1).offsetMm;
+  if (design.junction && (left <= 0 || right <= 0)) throw new Error("A side-road mouth needs pavement on both sides of the alignment.");
   const joins = new Map<number, Join>();
   const events = [0, length];
+  const targets = templateTargets(design, length, events);
   const returns = addJunctionEvents(design, events, length);
   addAssemblyEvents(design, events, length);
   const elevation = sampleVertical(design, length, events, MAX_SECTIONS, limit);
@@ -147,15 +150,17 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
     const tilt = rotation(s);
     const { z, gradePct } = elevation(s);
     const frame = roadFrame(design.startStationMm + s, point, z, section, join?.multiplier);
-    const points = template.map(({ offsetMm, deltaMm }) => {
+    targets?.register(frame);
+    const points = template.map(({ offsetMm, deltaMm }, index) => {
       const original = offsetMm > 0 ? left : right;
       const target = offsetMm > 0 ? width.left : width.right;
       const factor = offsetMm === 0 ? 1 : target / original;
-      // Preserve control widths exactly at the edges.
-      const offset = Math.abs(offsetMm) === original ? Math.sign(offsetMm) * target : offsetMm * factor;
+      // An edge on the axis of a one-sided template can move independently.
+      const offset = index === 0 ? -width.right : index === template.length - 1 ? width.left : offsetMm * factor;
+      const height = frame.z + deltaMm * factor + Math.abs(offsetMm) * factor * (offsetMm > 0 ? tilt.left : tilt.right);
       return {
         ...offsetPoint(frame, offset),
-        z: frame.z + deltaMm * factor + Math.abs(offsetMm) * factor * (offsetMm > 0 ? tilt.left : tilt.right),
+        z: targets?.edgeHeight(frame, index, height) ?? height,
         offsetMm: offset * frame.stretch,
       };
     });
@@ -163,6 +168,7 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
   });
   flareSections(design, rows, returns);
   closeOpeningSeams(design, rows);
+  targets?.finish(rows, returns ? Math.min(returns.plans.left.exitMm, returns.plans.right.exitMm) : 0);
   if (!query) return rows;
   const indices = new Map(samples.map((s, idx) => [s, idx]));
   return query.map(q => item(rows, indices.get(q) ?? -1));

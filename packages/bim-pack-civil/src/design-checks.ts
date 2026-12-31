@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { widthProfile } from "./corridor-geometry";
+import { buildCorridor, widthProfile } from "./corridor-geometry";
 import type { CorridorDesign } from "./corridor-types";
 import { horizontalElements } from "./horizontal-design";
 import { superelevationAt, transverseStations } from "./superelevation";
@@ -58,10 +58,39 @@ export function designChecks(design: CorridorDesign): DesignFinding[] {
       check(side + "Taper", start + a.distance, actual, limit, "%", "Maximum " + side + " taper");
     }
   }
+  // Explicit levels and moving crowns can change crossfall independently
+  // of the nominal banking table. Test the actual sections on those strips.
+  const last = design.template.length - 1;
+  const driven = design.template.map(({ target }, i) => !!target && (!!target.vertical || (i > 0 && i < last)));
+  if (driven.some(Boolean)) {
+    const sections = buildCorridor(design).sections;
+    for (const [i, active] of driven.entries()) {
+      if (i > 0 && (active || driven[i - 1])) {
+        let worst = 0, atMm = start;
+        for (const r of sections) {
+          const a = r.points[i - 1], b = r.points[i];
+          if (!a || !b) continue;
+          const fall = 100 * Math.abs((b.z - a.z) / (b.offsetMm - a.offsetMm));
+          if (fall > worst) { worst = fall; atMm = r.stationMm; }
+        }
+        check("crossfall", atMm, worst, criteria.maxCrossfallPct, "%", "Sampled crossfall between vertices " + i + " and " + (i + 1));
+      }
+      if (!design.template[i]?.target?.vertical) continue;
+      let worst = 0, atMm = start;
+      for (const [j, r] of sections.entries()) {
+        const prev = sections[j - 1], a = prev?.points[i], b = r.points[i];
+        if (!a || !b || !prev?.axis || !r.axis) continue;
+        const runoff = Math.abs((b.z - r.axis.z) - (a.z - prev.axis.z)) * 100 / (r.stationMm - prev.stationMm);
+        if (runoff > worst) { worst = runoff; atMm = prev.stationMm; }
+      }
+      check("runoff", atMm, worst, criteria.maxRunoffPct, "%", "Sampled relative gradient at vertex " + (i + 1));
+    }
+  }
   const rows = transverseStations(design, length).map(s => ({ ...superelevationAt(design, s), ...at(s - start) }));
   for (const [i, b] of rows.entries()) {
     const a = rows[i - 1];
     for (const side of ["left", "right"] as const) {
+      if (driven[side === "left" ? last : 0]) continue;
       const label = side === "left" ? "Left" : "Right";
       const fall = side === "left" ? "leftPct" : "rightPct";
       const value = Math.abs(b[fall]);

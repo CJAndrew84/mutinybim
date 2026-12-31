@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { boundSide, edgeTarget } from "./target-links";
 import { corridorReturnPlan } from "./corridor-return";
 import type { CorridorDesign, CorridorGeometry, CorridorSection } from "./corridor-types";
 
@@ -90,7 +91,7 @@ export function offsetAlignments(d: CorridorDesign, g: CorridorGeometry): Offset
   const out: OffsetAlignment[] = [];
   for (const side of ["left", "right"] as const) {
     const plan = d.junction && corridorReturnPlan(d.junction, side, d);
-    const control = d.offsets?.find(o => o.pointControl === side);
+    const control = edgeTarget(d, side);
     const runs = kerbRuns(d, g, side);
     for (const [i, path] of runs.entries()) {
       let points = path;
@@ -117,10 +118,16 @@ export function offsetAlignments(d: CorridorDesign, g: CorridorGeometry): Offset
       });
     }
   }
-  // A point control owns the actual pavement edge. Never show a second
-  // untrimmed line continuing across its tangent returns or openings.
-  for (const path of d.offsets ?? []) if (!path.pointControl)
-    out.push({ name: path.name, kind: "offset", points: g.sections.map(r => offsetAt(path, r)) });
+  // A targeted string follows the solved vertex, including the junction
+  // blend and mitre. A standalone guide projects onto the finished surface.
+  for (const path of d.offsets ?? []) {
+    if (boundSide(d, path)) continue;
+    const vertex = d.template.findIndex(t => t.target?.horizontal === path.name);
+    out.push({ name: path.name, kind: "offset", points: g.sections.map(r => {
+      const p = r.points[vertex];
+      return p ? { x: p.x, y: p.y, z: p.z, stationMm: r.stationMm } : offsetAt(path, r);
+    }) });
+  }
   return out;
 }
 
@@ -130,12 +137,12 @@ export function validateOffsetRuns(d: CorridorDesign, rows: readonly CorridorSec
   if (!d.offsets?.length) return;
   const axis = d.template.findIndex(p => p.offsetMm === 0);
   for (const path of d.offsets) {
-    // The driven edge is already checked by the corridor triangulation.
-    if (path.pointControl) continue;
+    // The driven vertex is already checked by the corridor triangulation.
+    if (path.pointControl || d.template.some(t => t.target?.horizontal === path.name)) continue;
     let prior: OffsetPoint | undefined;
     for (const [i, row] of rows.entries()) {
       const p = offsetAt(path, row);
-      const a = rows[i - 1]?.points[axis], b = row.points[axis];
+      const a = rows[i - 1]?.axis ?? rows[i - 1]?.points[axis], b = row.axis ?? row.points[axis];
       if (prior && a && b) {
         const dx = b.x - a.x, dy = b.y - a.y;
         const forward = (p.x - prior.x) * dx + (p.y - prior.y) * dy;

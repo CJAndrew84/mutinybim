@@ -4,9 +4,23 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
-## Corridor dependencies and point controls · 31 December 2026
+## Template targets · 31 December 2026
 
-[Mill Lane walkthrough](HIGHWAY-CORRIDORS.md#check-what-drives-a-corridor) · [Dependency tests](../packages/bim-pack-civil/__tests__/corridor-dependencies.test.ts) · [Edge tests](../packages/bim-pack-civil/__tests__/corridor-point-controls.test.ts) · [Editor tests](../packages/bim-editor/__tests__/civil-point-controls.test.tsx)
+[Designer walkthrough](HIGHWAY-CORRIDORS.md#template-targets) · [Geometry tests](../packages/bim-pack-civil/__tests__/template-targets.test.ts) · [Exchange tests](../packages/bim-pack-civil/__tests__/template-target-exchange.test.ts)
+
+- [x] Pick any corridor template vertex, including the crown, and assign an offset alignment, a height relative to the design profile or a fixed local level.
+- [x] Keep horizontal and vertical chainages independent. Restore either direction separately. Retain the original alignment, nominal template and width tables.
+- [x] Follow the solved pavement in plan, cross sections, 3D and take-off. Preserve the shared opening and reject crossed points, missing strings and duplicate assignments.
+- [x] Persist the relationships through editable JSON and the MutinyBIM LandXML section extension. Reopen older edge-only models. Include a working civil-junction script example.
+- [x] Verify staged Mill Lane R08 in a 414 × 810 touch viewport and a separate Chromium session with software WebGL2. Both sessions saved identical model JSON. Reopening restored both targets. Releasing one kept the other active.
+- [x] With both crown targets active, increase the left kerb radius from 6.2 to 15 m. The return exit moved from Ch 11.200 to 20.000, the Dale Road opening began at Ch 1181.600 and all three shared vertices stayed coincident. The Ch 25 crown kept its position.
+- [ ] Repeat the browser checks on the deployed test bed and compare the served files with the staged build.
+
+The horizontal source is a named offset on the same corridor. Vertical targets are profiles defined by chainage with linear interpolation. Live targets from separate alignments, terrain surfaces and external reference strings remain future work.
+
+## Corridor dependencies and edge targets · 31 December 2026
+
+[Mill Lane walkthrough](HIGHWAY-CORRIDORS.md#check-what-drives-a-corridor) · [Dependency tests](../packages/bim-pack-civil/__tests__/corridor-dependencies.test.ts) · [Edge tests](../packages/bim-pack-civil/__tests__/corridor-edge-targets.test.ts) · [Editor tests](../packages/bim-editor/__tests__/civil-template-targets.test.tsx)
 
 - [x] Solve affected connected roads from the through road outwards. Recalculate return openings, profiles and tie levels in one edit. Move the tie PVI on narrowing as well as widening. Repair the old opening on detach or reparenting.
 - [x] Allow a named horizontal offset to drive either pavement edge. Keep manual widths as the fallback. Use effective widths for return tangencies, the pavement surface, kerb solids, checks, quantities and exchange.
@@ -22,11 +36,9 @@ The 12 Civil pack suites passed 116 tests. Five editor suites passed 25 tests. T
 
 Both Civil branches received [the dependency changes](https://github.com/CJAndrew84/mutinybim/commit/e73500674da5c10a21cbde6d7cb418f595740aee). The [Netlify test bed](https://6b369e55ea1781a86b1acf75--mutinybim-highways.netlify.app/?stage=proposed) uses the same bundle tested locally. The site URL and the deployment URL each matched all 21 sampled files, including the Civil workflow, local models, linked references and licences.
 
-In both the local and live WebGL2 sessions we set the Mill Lane left radius to 15 m and applied it. We then set the first left point control to 3.8 m at Ch 25.000 m, leaving the next at 3.0 m, and applied again with the fixed IFC hidden. The opening runs from Dale Road Ch 1181.200 to 1209.600 m. Both edges and the centre of the Mill Lane interface coincide with Dale Road in X, Y and Z. All 143 sampled left pavement points up to Ch 20.000 lie on the 15 m arc within 0.001 mm. Summing 1,072 surface triangles independently gave 518.864 m², matching the saved quantity. This is a consistency check on synthetic data.
+In both the local and live WebGL2 sessions we set the Mill Lane left radius to 15 m and applied it. We then set the first left offset target to 3.8 m at Ch 25.000 m, leaving the next at 3.0 m, and applied again with the fixed IFC hidden. The opening runs from Dale Road Ch 1181.200 to 1209.600 m. Both edges and the centre of the Mill Lane interface coincide with Dale Road in X, Y and Z. All 143 sampled left pavement points up to Ch 20.000 lie on the 15 m arc within 0.001 mm. Summing 1,072 surface triangles independently gave 518.864 m², matching the saved quantity. This is a consistency check on synthetic data.
 
 Software WebGL2 was slow during model rebuilds. The first live attempt saved the revised radius but exceeded the 12-second browser click timeout on the next menu. With a longer wait, both edits saved. The local and live JSON files matched byte for byte, including all elements and Civil exchange records. Both 3D views opened with a 772 × 624 drawing buffer. The live phone-sized test reached revision 7, including two reloads. The plan images matched the local test with the reference both hidden and shown. These are emulated viewport and software rendering checks. Physical handset performance remains unverified.
-
-Point controls currently target the left and right pavement edges of their own alignment. A new attachment does not infer a link to an independent construction string or an IFC object. Arbitrary interior template vertices and separate vertical point targets remain future work.
 
 ## Curved approaches, construction strings and independent sections · 31 December 2026
 

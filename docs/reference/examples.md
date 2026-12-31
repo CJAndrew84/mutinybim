@@ -45763,9 +45763,24 @@ export default defineScript({
           "offsetMm": 0,
           "deltaMm": 0.0
         },
+        // A separate string sets the lane break in plan. Its level follows
+        // a second schedule relative to the Mill Lane design profile.
+        {
+          "offsetMm": 1500,
+          "deltaMm": -37.5,
+          "target": {
+            "horizontal": "Lane break",
+            "vertical": { "mode": "relative", "controls": [
+              { "stationMm": 25000, "levelMm": -42.5 },
+              { "stationMm": 36000, "levelMm": -35 },
+              { "stationMm": 45008.7409939, "levelMm": -37.5 }
+            ] }
+          }
+        },
         {
           "offsetMm": 3000,
-          "deltaMm": -75.0
+          "deltaMm": -75.0,
+          "target": { "horizontal": "Mill Lane west" }
         }
       ],
       "kerb": {
@@ -45784,11 +45799,16 @@ export default defineScript({
           "rightMm": 3000
         }
       ],
-      // The left pavement follows this signed offset. Releasing it restores the widths above.
-      "offsets": [{ "name": "Mill Lane west", "pointControl": "left", "controls": [
-        { "stationMm": 25000, "offsetMm": 3400 },
-        { "stationMm": 45008.7409939, "offsetMm": 3000 }
-      ] }],
+      "offsets": [
+        { "name": "Mill Lane west", "controls": [
+          { "stationMm": 25000, "offsetMm": 3400 },
+          { "stationMm": 45008.7409939, "offsetMm": 3000 }
+        ] },
+        { "name": "Lane break", "controls": [
+          { "stationMm": 25000, "offsetMm": 1700 },
+          { "stationMm": 45008.7409939, "offsetMm": 1500 }
+        ] }
+      ],
       "junction": {
         "mainId": "r08-dale",
         "stationMm": 1200000,

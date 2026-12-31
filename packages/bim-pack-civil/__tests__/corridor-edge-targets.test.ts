@@ -126,7 +126,7 @@ it("retains controlled offsets through station shifts, axis extension and local 
 it("rejects duplicate targets, ambiguous names, wrong-side, zero and out-of-range controls", () => {
   const left = target("One", "left", [1100000, 3400]);
   const check = (...offsets: NonNullable<CorridorDesign["offsets"]>) => () => buildCorridor({ ...dale, offsets });
-  expect(check(left, target("Two", "left", [1110000, 3500]))).toThrow(/one point control/);
+  expect(check(left, target("Two", "left", [1110000, 3500]))).toThrow(/one horizontal target/);
   expect(check(left, target("one", undefined, [1110000, 1200]))).toThrow(/unique/);
   expect(() => buildCorridor({ ...dale, openings: [{ side: "left", fromMm: 1181600, toMm: 1209600 }],
     offsets: [left, target("One 1", undefined, [1110000, 1200])] })).toThrow(/unique/);

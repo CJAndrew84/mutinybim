@@ -156,7 +156,7 @@ export function readAlignmentRecords(text: string, defaults: CorridorDesign, sit
     function draft(profileName: string, vertical: CorridorDesign["profile"]) {
       const { depthMm, template, intervalMm } = defaults;
       const design = corridorDesignSchema.parse({ name: a.Name, startStationMm,
-        alignment, profile: vertical, depthMm, template, intervalMm });
+        alignment, profile: vertical, depthMm, template: template.map(({ offsetMm, deltaMm }) => ({ offsetMm, deltaMm })), intervalMm });
       buildCorridor(design);
       return { design, profileName, declaredGrid: !!data?.CRS };
     }

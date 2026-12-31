@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { surfaceCentre } from "./target-links";
 import type { CorridorDesign, CorridorSection } from "./corridor-types";
 import { corridorPieces, corridorSectionAt, corridorWidthsAt, widthProfile } from "./corridor-geometry";
 import { corridorReturnPlan } from "./corridor-return";
@@ -10,11 +11,6 @@ type Road = { id: string; design: CorridorDesign; levelId?: string };
 type Opening = NonNullable<CorridorDesign["openings"]>[number];
 const DEG = Math.PI / 180;
 const angle = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
-const axisOf = (s: CorridorSection) => {
-  const a = s.points.find(p => !p.offsetMm);
-  if (!a) throw new Error("Include the centreline in both templates.");
-  return a;
-};
 
 /** Solve against the uncut through road so stale openings cannot change the
  * three tie levels during an edit or a read-only network check. */
@@ -26,7 +22,7 @@ export function solveCorridorConnection(through: CorridorDesign, d: CorridorDesi
   const first = d.alignment[0], second = d.alignment[1];
   if (!first || !second || first.bulge || first.transition) throw new Error("The side road needs a straight first tangent.");
   const at = corridorSectionAt(main, stationMm);
-  const axis = axisOf(at), sign = j.side === "left" ? 1 : -1;
+  const axis = surfaceCentre(at), sign = j.side === "left" ? 1 : -1;
   const edge = (s: CorridorSection) => sign > 0 ? s.points.at(-1) : s.points[0];
   const p = edge(at);
   if (!p || Math.abs(p.offsetMm) < 1) throw new Error("Choose an edge with positive width.");

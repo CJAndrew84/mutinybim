@@ -4,7 +4,7 @@
 import { useState } from 'react'
 import { Crosshair, Plus, Trash2 } from 'lucide-react'
 import { Alert, Button, FieldHint, Label, NativeSelect } from '@permitzip/bim-ui'
-import { corridorLengthMm, corridorWidthsAt, horizontalElements, type CorridorDesign } from '@permitzip/bim-pack-civil/ui'
+import { edgeTarget, corridorLengthMm, corridorWidthsAt, horizontalElements, type CorridorDesign } from '@permitzip/bim-pack-civil/ui'
 import { SuperelevationDesigner } from './SuperelevationDesigner'
 import { templates } from './corridor-draft'
 import { Measure } from './CivilMeasure'
@@ -26,10 +26,13 @@ const widthsGrid = 'grid min-w-56 grid-cols-[28px_1.25fr_1fr_1fr_28px] items-cen
 function Vertices({ design, reject, change }: Edit) {
   const { template } = design
   const full = template.length >= 64
+  const hasTargets = template.some(p => p.target) || design.offsets?.some(o => o.pointControl)
+  const bound = (i: number) => !!template[i]?.target ||
+    (i === 0 && !!edgeTarget(design, 'right')) || (i === template.length - 1 && !!edgeTarget(design, 'left'))
   function update(next: Template) {
     if (next.some(p => Math.abs(p.offsetMm) > 1e6 || Math.abs(p.deltaMm) > 1e6)) return reject('Offset or height exceeds 1,000 m.')
     if (next.some((point, i) => point.offsetMm <= (next[i - 1]?.offsetMm ?? -Infinity))) return reject('Keep points in order with distinct offsets.')
-    if ((design.widths || design.superelevation || design.offsets?.some(p => p.pointControl)) && (!next.some(p => p.offsetMm < 0) || !next.some(p => p.offsetMm > 0))) {
+    if ((design.widths || design.superelevation || hasTargets) && (!next.some(p => p.offsetMm < 0) || !next.some(p => p.offsetMm > 0))) {
       return reject('Keep both sides of the template while width or crossfall controls are active.')
     }
     change({ template: next })
@@ -42,7 +45,8 @@ function Vertices({ design, reject, change }: Edit) {
   }
   return <div className={group}>
     <strong>Typical section</strong>
-    <NativeSelect aria-label="Apply typical section" className="h-8 px-2 text-xs" value="" onChange={e => {
+    {hasTargets && <FieldHint>Release targets before replacing the template or removing a targeted point. The values below are the underlying section.</FieldHint>}
+    <NativeSelect disabled={!!hasTargets} aria-label="Apply typical section" className="h-8 px-2 text-xs" value="" onChange={e => {
       const preset = templates[e.target.value]
       if (preset) update(preset.map(([offset, height]) => ({ offsetMm: Number(offset) * 1000, deltaMm: Number(height) * 1000 })))
     }}>
@@ -77,13 +81,13 @@ function Vertices({ design, reject, change }: Edit) {
               update([...template.slice(0, at), middle, ...template.slice(at)])
             }}><Plus /></Button>
           <Button variant="ghost" size="icon-sm" aria-label={'Remove template point ' + point} title="Remove point"
-            disabled={axis || template.length <= 3} onClick={() => update(template.filter((_, j) => i !== j))}><Trash2 /></Button>
+            disabled={axis || bound(i) || template.length <= 3} onClick={() => update(template.filter((_, j) => i !== j))}><Trash2 /></Button>
         </div>
       }).reverse()}
     </div>
     <div className={pair}>
-      <Button size="sm" variant="outline" disabled={full} onClick={() => extend(true)}><Plus /> Left edge</Button>
-      <Button size="sm" variant="outline" disabled={full} onClick={() => extend(false)}><Plus /> Right edge</Button>
+      <Button size="sm" variant="outline" disabled={full || bound(template.length - 1)} onClick={() => extend(true)}><Plus /> Left edge</Button>
+      <Button size="sm" variant="outline" disabled={full || bound(0)} onClick={() => extend(false)}><Plus /> Right edge</Button>
     </div>
     <FieldHint>Positive offsets lie to the left. Negative crossfall slopes away from the axis. Editing a fall shifts all points farther out on that side.</FieldHint>
   </div>
@@ -93,8 +97,8 @@ export function WidthControls({ design, stationMm, change, reject, seek }: Edit)
   const { startStationMm: start, widths = [] } = design
   const end = start + corridorLengthMm(design.alignment)
   const at = Math.max(start, Math.min(end, stationMm))
-  const left = design.offsets?.find(o => o.pointControl === 'left')
-  const right = design.offsets?.find(o => o.pointControl === 'right')
+  const left = edgeTarget(design, 'left')
+  const right = edgeTarget(design, 'right')
   const occupied = widths.some(p => Math.abs(p.stationMm - at) < 0.001)
   function update(next: Widths, focus?: number) {
     if (next.some(w => w.stationMm < start || w.stationMm > end + 0.001)) return reject('Width chainage lies outside the alignment.')
@@ -114,7 +118,7 @@ export function WidthControls({ design, stationMm, change, reject, seek }: Edit)
       <strong>Width controls</strong>
       {!left && !right && widths.length > 0 && <Button variant="ghost" size="sm" className="px-1 text-xs" onClick={() => update([])}>Use template</Button>}
     </div>
-    {(left || right) && <FieldHint>Point controls override the greyed-out widths. Edit them in Offset alignments.
+    {(left || right) && <FieldHint>Horizontal targets override the greyed-out widths. Edit them in Template targets.
       {left && ' Left · ' + left.name}{right && ' Right · ' + right.name}</FieldHint>}
     {widths.length > 0 && <div className="flex max-h-56 flex-col gap-1 overflow-auto">
       <div className={widthsGrid + ' sticky top-0 z-10 bg-(--mutiny-panel) pb-1 text-(--mutiny-muted)'}>

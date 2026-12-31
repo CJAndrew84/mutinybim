@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { boundSide, edgeTarget } from "./target-links";
 import type { CorridorDesign } from "./corridor-types";
 import { corridorLengthMm } from "./corridor-pieces";
 
@@ -13,7 +14,7 @@ function item<T>(points: readonly T[], index: number): T {
 }
 
 /** Build two independent width functions before applying any return widening.
- * Keep manual widths intact, so releasing a point control restores that side. */
+ * Keep manual widths intact, so releasing a horizontal target restores that side. */
 function edgeKnots(design: CorridorDesign, length: number) {
   const { offsets, widths, startStationMm } = design;
   const sides: Record<Side, Knot[]> = { left: [], right: [] };
@@ -29,11 +30,19 @@ function edgeKnots(design: CorridorDesign, length: number) {
     sides.right.push({ distance, width: rightMm });
     previous = distance;
   }
+  for (const side of ["left", "right"] as const) {
+    const name = design.template.at(side === "left" ? -1 : 0)?.target?.horizontal;
+    if (!name) continue;
+    const source = edgeTarget(design, side);
+    if (!source) throw new Error("Missing horizontal target " + name + " for the " + side + " edge.");
+    if (boundSide(design, source) !== side || source.pointControl)
+      throw new Error("Choose only one horizontal target for each edge.");
+  }
   const bound = new Set<Side>();
   for (const path of offsets ?? []) {
-    const side = path.pointControl;
+    const side = boundSide(design, path);
     if (!side) continue;
-    if (bound.has(side)) throw new Error("Choose only one point control for the " + side + " edge.");
+    if (bound.has(side)) throw new Error("Choose only one horizontal target for the " + side + " edge.");
     bound.add(side);
     const name = path.name.trim().toLowerCase();
     const names = new Set([name]);
@@ -41,15 +50,17 @@ function edgeKnots(design: CorridorDesign, length: number) {
     if (openings) for (let i = 1; i <= openings + 1; i++) names.add(name + " " + i);
     if (!name || /[\r\n\t]/.test(name) || /^(left|right) (edge( \d+)?|kerb return)$/.test(name) ||
         offsets?.some(o => o !== path && names.has(o.name.trim().toLowerCase())))
-      throw new Error("Give the " + side + " point control a unique name distinct from generated edges and returns.");
+      throw new Error("Give the " + side + " target a unique name distinct from generated edges and returns.");
     if (!path.controls.length || path.controls.length > 500) throw new Error("Supply between 1 and 500 offset controls.");
     previous = -Infinity;
+    const atAxis = design.template.at(side === "left" ? -1 : 0)?.offsetMm === 0;
     sides[side] = path.controls.map(({ stationMm, offsetMm }) => {
       // Grid conversion can round either end of the axis by a few nanometres.
       const distance = Math.max(0, Math.min(length, stationMm - startStationMm));
       if (stationMm < startStationMm - EPS_MM || stationMm > startStationMm + length + EPS_MM || !(distance > previous + EPS_MM))
         throw new Error("Use increasing offset stations within this alignment.");
       const width = side === "left" ? offsetMm : -offsetMm;
+      if (atAxis && width === 0) return { distance, width: 0 };
       if (!(width >= 1 && width <= 1e6)) throw new Error(path.name + " needs " + (side === "left" ? "positive" : "negative") +
         " offsets of 0.001 to 1,000 m magnitude for the " + side + " edge.");
       previous = distance;
@@ -75,7 +86,7 @@ function interpolate(points: Knot[], base: number, s: number) {
 
 export function widthProfile(design: CorridorDesign, length: number, events: number[], left: number, right: number) {
   const knots = edgeKnots(design, length);
-  if ((knots.left.length || knots.right.length) && (left <= 0 || right <= 0))
+  if ((design.widths || design.offsets?.some(o => o.pointControl)) && (left <= 0 || right <= 0))
     throw new Error("Width controls need template offsets on both sides of the centreline.");
   const at = (s: number) => ({
     left: interpolate(knots.left, left, s),

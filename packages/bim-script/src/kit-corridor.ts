@@ -67,8 +67,19 @@ export interface CivilCorridorDesign {
   /** Absolute chainages from start to end. Optional parabolic curve lengths at interior grade intersections. */
   readonly profile: readonly { readonly stationMm: number; readonly elevationMm: number; readonly curveLengthMm?: number }[];
   readonly intervalMm: number;
-  /** Increasing offsets from right to left, including the origin (0,0). Heights are relative to the profile. */
-  readonly template: readonly { readonly offsetMm: number; readonly deltaMm: number }[];
+  /** Increasing nominal offsets from right to left, including (0,0). Any vertex can carry one or both template targets.
+   * Horizontal names a signed offset alignment. Vertical levels are local elevations or differences above the profile.
+   * Use increasing stations in mm. Values interpolate linearly and hold at either end. */
+  readonly template: readonly {
+    readonly offsetMm: number; readonly deltaMm: number;
+    readonly target?: {
+      readonly horizontal?: string;
+      readonly vertical?: {
+        readonly mode: "relative" | "absolute";
+        readonly controls: readonly { readonly stationMm: number; readonly levelMm: number }[];
+      };
+    };
+  }[];
   /** Optional station controls for left and right half widths in mm. Scale the template, preserving crossfall. */
   readonly widths?: readonly { readonly stationMm: number; readonly leftMm: number; readonly rightMm: number }[];
   /** Outward axis-to-edge slopes in percent. Negative falls away from the centreline. */
@@ -82,7 +93,7 @@ export interface CivilCorridorDesign {
   };
   /** Fixed section direction towards the left, degrees anticlockwise from east. Omit for normal sections. */
   readonly sectionDirectionDeg?: number;
-  /** Set pointControl to drive a pavement edge before junction widening. Use positive left and negative right offsets. Omit for a guide. */
+  /** Use positive offsets to the left and negative to the right. Reference the name in template[].target.horizontal to drive that vertex. */
   readonly offsets?: readonly { readonly name: string; readonly pointControl?: "left" | "right"; readonly controls: readonly { readonly stationMm: number; readonly offsetMm: number }[] }[];
   /** Nominal kerb strip on each unobstructed road edge. */
   readonly kerb?: { readonly widthMm: number; readonly upstandMm: number };
@@ -184,6 +195,8 @@ export interface CivilCorridorReport extends CivilCorridorRecord {
     readonly stationMm: number;
     readonly directionDeg: number;
     readonly gradePct: number;
+    /** Alignment reference in mm when the nominal centre vertex follows a template target. */
+    readonly axis?: { readonly x: number; readonly y: number; readonly z: number };
     /** World coordinates in mm, ordered as in the template. Offset includes any width variation. */
     readonly points: readonly { readonly x: number; readonly y: number; readonly z: number; readonly offsetMm: number }[];
   }[];

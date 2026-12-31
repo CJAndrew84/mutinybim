@@ -26,7 +26,13 @@ export function project(row: CorridorSection, offsetMm: number): AssetPoint {
 }
 
 function stopLine(row: CorridorSection, side: number) {
-  return row.points.filter(p => side * p.offsetMm >= 0).map(p => project(row, p.offsetMm));
+  const line = row.points.filter(p => side * p.offsetMm >= 0).map(p => project(row, p.offsetMm));
+  if (row.axis && !line.some(p => p.offsetMm === 0)) {
+    const centre = project(row, 0);
+    if (side < 0) line.push(centre);
+    else line.unshift(centre);
+  }
+  return line;
 }
 function length(points: readonly AssetPoint[]) {
   return points.reduce((total, p, i) => {

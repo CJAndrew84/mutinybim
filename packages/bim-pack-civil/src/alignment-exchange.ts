@@ -94,7 +94,7 @@ export function alignmentRecord(road: CorridorSummary, modelId: string, site: Si
   const SampleLines = geometry.sections.map((section, i) => {
     const n = section.points.length;
     function p(index: number) {
-      const pt = section.points[index];
+      const pt = index === axis && section.axis ? section.axis : section.points[index];
       if (!pt) throw new Error("Missing section point.");
       const { x, y, z } = f.toGrid(pt);
       return point(x, y, z);

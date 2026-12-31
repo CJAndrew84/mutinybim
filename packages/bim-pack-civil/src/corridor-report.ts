@@ -59,6 +59,8 @@ export function previewCorridor(design: CorridorDesign, model: ModelState, groun
   }
   return {
     ...geometry,
+    ...(geometry.sections[0]?.axis ? { axisGroundMm: geometry.sections.map(({ axis }) =>
+      axis ? evaluator.elevationAt(axis.x, axis.y) : null) } : {}),
     groundMm: geometry.sections.map(section => section.points.map(p => evaluator.elevationAt(p.x, p.y))),
     earthwork: { cutM3: to(volumes.cut, "m3"), fillM3: to(volumes.fill, "m3"), overlapM2, issues },
   };

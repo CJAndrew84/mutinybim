@@ -36,7 +36,7 @@ function elementsOf(profile: CorridorDesign['profile']) {
 function verticalFrame(props: Props, width: number, height: number, zoom: number, exaggeration: number) {
   const { design, report, expanded, stationMm } = props
   const axis = design.template.findIndex(t => t.offsetMm === 0)
-  const ground = report?.sections.map((s, i) => ({ s: s.stationMm, z: report.groundMm?.[i]?.[axis] })) ?? []
+  const ground = report?.sections.map((s, i) => ({ s: s.stationMm, z: report.axisGroundMm ? report.axisGroundMm[i] : report.groundMm?.[i]?.[axis] })) ?? []
   const data = design.profile.flatMap(p => [p.elevationMm, p.elevationMm - design.depthMm])
   for (const p of ground) if (p.z != null) data.push(p.z)
   const start = design.profile[0]?.stationMm ?? 0, end = design.profile.at(-1)?.stationMm ?? 0

@@ -182,12 +182,29 @@ In **Proposed**, select **Mill Lane → Road junction**. Leave the right radius 
 
 The linked IFC is a fixed reference. In a corridor model the plan starts with the Paving, Kerbs and Markings layers hidden. Click **IFC roads off** to compare them with the design. Select **Files → Linked IFC in 3D** to hide or restore all linked 3D references for this session. The two switches are independent. Neither edits the reference or the design.
 
-1. Open **Offset alignments** and choose **Control left edge** or **Control right edge** to start with the current half widths. Alternatively, pick an existing named offset and set **Point control** to the corresponding pavement edge. Existing guides stay unbound until you assign them.
-2. Enter signed offsets from the alignment in metres. Positive is left looking ahead. Negative is right. Each side accepts one horizontal control. Values interpolate linearly and hold beyond the end stations. The template and crossfall still set heights. Return widening is applied once, after the edge controls.
+1. Open **Offset alignments** and choose **Target left edge** or **Target right edge** to start with the current half widths. Alternatively, pick an existing named offset and set **Target point** to the corresponding pavement edge. Existing guides stay unbound until you assign them.
+2. Enter signed offsets from the alignment in metres. Positive is left looking ahead. Negative is right. Each side accepts one horizontal control. Values interpolate linearly and hold beyond the end stations. The template and crossfall set heights unless a vertical target overrides them. Return widening is applied once, after the edge controls.
 3. For example, set the first left offset on Mill Lane to 3.8 m. With the 15 m return the Dale Road opening starts at Ch 1181.200 m. To adjust the through road, keep its edge constant across the opening. Change both endpoints of the plateau before applying. An invalid intermediate design cannot be applied.
 4. Choose **Guide only** to release a bound edge and use its manual widths again. Apply to save the relationship. Save the editable JSON to keep the source controls and fallback widths. An IFC export is a snapshot.
 
 An alignment edit rebuilds its connected corridors in order, including tie levels, pavement, kerb openings, sections and quantities. Changing the chainage origin relabels the direct junction stations without moving them. Each downstream junction must clear both returns of its parent. The editor rejects circular dependencies and overlapping openings. Independent construction strings and unbound guides do not move a road.
+
+### Template targets
+
+Choose **Civil → Connect → Template targets**, or open **Corridor template → Template targets**. Click a vertex in the cross section or select it from **Template point**. The list follows the template from right to left looking ahead. The highlight in plan follows the selected point. The readout gives its solved offset and Z at the current chainage.
+
+| Setting | Effect |
+| --- | --- |
+| **Horizontal target** | Use an existing signed offset alignment on this road or choose **Create offset target**. A new offset starts at the nominal position including any width taper. A positive value moves left. |
+| **Height above profile** | Enter a signed difference from the alignment design profile. The point follows future profile edits. |
+| **Absolute model level** | Enter a fixed local Z. On the R08 model a local 0.310 m corresponds to a grid elevation of 100.310 m. |
+| **Use template offset** or **Use template height** | Release just that direction. **Release both targets** restores the underlying template, widths and crossfall. The named offset remains available as a guide. |
+
+You can use either direction on its own. Each schedule has its own chainages. Set the station in the bottom bar and choose **Add offset**, **Add height** or **Add level**. The new row starts at the interpolated value. A single row supplies a constant value. Beyond a series, the nearest end value holds. Changing the height datum converts each existing row at its own station. Review the interpolation between rows on a curved profile.
+
+On a fresh [Mill Lane Proposed](https://mutinybim-highways.netlify.app/?stage=proposed), select **Mill Lane** and the middle point, **2 · Crown**. Create an offset of 0.250 m and a height above profile of 0.075 m. At Ch 25.000 the crown is 250 mm left of the alignment with a local elevation of 0.334 m. The profile stays at 0.259 m. **Apply changes** updates the 3D model. Save JSON to retain editable targets. LandXML keeps target definitions in the MutinyBIM section extension. Other readers may use only the solved sections and surface.
+
+Targets are attached to vertices. Inserting an adjacent vertex keeps the target on the original vertex. Release targets before deleting their point or replacing a template. Link a different offset to each point and keep points in order. Crossings and coincident points prevent Apply. The side-road mouth stays on the main road, with interior targets blended in by the nearer return exit. The kerb returns and opening still control the shared boundary.
 
 ## Start a project
 

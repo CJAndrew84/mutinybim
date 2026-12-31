@@ -4,6 +4,16 @@ import { kerbReturnDesignSchema, type KerbReturnDesign } from "./kerb-return";
 import { z } from "zod";
 
 /** World X east, Y north and Z above project zero, all in mm. Positive offsets are left looking ahead. */
+export interface TemplateTarget {
+  /** Name of a signed offset alignment on this corridor. */
+  readonly horizontal?: string;
+  /** Elevations in model coordinates or signed heights above the design profile. */
+  readonly vertical?: {
+    readonly mode: "relative" | "absolute";
+    readonly controls: readonly { readonly stationMm: number; readonly levelMm: number }[];
+  };
+}
+
 export interface CorridorDesign {
   readonly name: string;
   readonly startStationMm: number;
@@ -12,13 +22,13 @@ export interface CorridorDesign {
   /** Absolute chainages and PVI elevations. Curve lengths define symmetric vertical parabolas. */
   readonly profile: readonly { readonly stationMm: number; readonly elevationMm: number; readonly curveLengthMm?: number }[];
   readonly intervalMm: number;
-  readonly template: readonly { readonly offsetMm: number; readonly deltaMm: number }[];
+  readonly template: readonly { readonly offsetMm: number; readonly deltaMm: number; readonly target?: TemplateTarget }[];
   /** Each side scales in offset and height. Interpolate by chainage and hold outside the control range. */
   readonly widths?: readonly { readonly stationMm: number; readonly leftMm: number; readonly rightMm: number }[];
   /** Optional fixed section ray toward the left, anticlockwise from world +X in degrees. */
   readonly sectionDirectionDeg?: number;
-  /** Signed offsets are positive to the left. A point control drives that pavement
-   * edge in place of the corresponding half-width, before any junction flare. */
+  /** Signed offsets are positive to the left. The optional legacy edge link is
+   * retained for reopening older models. Author new targets on template vertices. */
   readonly offsets?: readonly { readonly name: string; readonly pointControl?: "left" | "right"; readonly controls: readonly { readonly stationMm: number; readonly offsetMm: number }[] }[];
   readonly kerb?: { readonly widthMm: number; readonly upstandMm: number };
   /** The side road starts at the mainline axis. Radii are relative to travel along the side road. */
@@ -46,6 +56,13 @@ export interface CorridorDesign {
 }
 
 const coordinate = z.number().min(-1e10).max(1e10);
+const templateTarget = z.strictObject({
+  horizontal: z.string().trim().min(1).max(80).optional(),
+  vertical: z.strictObject({
+    mode: z.enum(["relative", "absolute"]),
+    controls: z.array(z.strictObject({ stationMm: coordinate, levelMm: coordinate })).min(1).max(500),
+  }).optional(),
+}).refine(t => !!(t.horizontal || t.vertical), "Choose at least one template target.");
 const kerb = z.strictObject({ widthMm: z.number().min(1).max(2000), upstandMm: z.number().min(1).max(2000) });
 const halfWidth = z.number().min(1).max(1e6);
 export const corridorDesignSchema: z.ZodType<CorridorDesign> = z.strictObject({
@@ -59,7 +76,7 @@ export const corridorDesignSchema: z.ZodType<CorridorDesign> = z.strictObject({
   })).min(2).max(500),
   intervalMm: z.number().min(1).max(1e7),
   template: z.array(z.strictObject({
-    offsetMm: z.number().min(-1e6).max(1e6), deltaMm: z.number().min(-1e6).max(1e6),
+    offsetMm: z.number().min(-1e6).max(1e6), deltaMm: z.number().min(-1e6).max(1e6), target: templateTarget.optional(),
   })).min(3).max(64),
   widths: z.array(z.strictObject({ stationMm: coordinate, leftMm: halfWidth, rightMm: halfWidth })).min(1).max(500).optional(),
   sectionDirectionDeg: z.number().min(-360).max(360).optional(),
@@ -87,6 +104,8 @@ export const corridorDesignSchema: z.ZodType<CorridorDesign> = z.strictObject({
 });
 
 export interface CorridorSection {
+  /** Authored alignment and profile position when the surface has template targets. */
+  readonly axis?: { readonly x: number; readonly y: number; readonly z: number };
   readonly stationMm: number;
   readonly directionDeg: number;
   readonly gradePct: number;
@@ -110,5 +129,6 @@ export interface CorridorReport extends CorridorGeometry {
     readonly overlapM2: number;
     readonly issues: readonly string[];
   };
+  readonly axisGroundMm?: readonly (number | null)[];
   readonly groundMm?: readonly (readonly (number | null)[])[];
 }

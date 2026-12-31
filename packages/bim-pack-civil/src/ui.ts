@@ -23,7 +23,8 @@ export const ADDON_UI = {
   ],
 } as const;
 
-export type { CorridorDesign, CorridorReport, CorridorSection } from "./corridor-types";
+export { edgeTarget, boundSide, surfaceCentre } from "./target-links";
+export type { CorridorDesign, CorridorReport, CorridorSection, TemplateTarget } from "./corridor-types";
 export { corridorLengthMm, corridorPath, buildCorridor } from "./corridor-geometry";
 export { listCorridors, corridorCommand, type CorridorSummary } from "./corridor-model";
 export { corridorGrounds, previewCorridor } from "./corridor-report";

@@ -22,16 +22,16 @@ function Plan({ report, index, axis }: PlotProps) {
   const plot = (p: Point) => `${112 + (p.x - (minX + maxX) / 2) * scale},${46 - (p.y - (minY + maxY) / 2) * scale}`
   return <svg viewBox="0 0 224 92" role="img" aria-label="Plan with active chainage, north up">
     <polygon points={outline.map(plot).join(' ')} stroke={muted} fill={muted} fillOpacity=".15" />
-    <polyline points={rows.map(r => plot(item(r, axis))).join(' ')} stroke="currentColor" strokeDasharray="5 3" fill="none" />
+    <polyline points={rows.map((r, i) => plot(report.sections[i]?.axis ?? item(r, axis))).join(' ')} stroke="currentColor" strokeDasharray="5 3" fill="none" />
     <polyline points={item(rows, index).map(plot).join(' ')} stroke={ink} strokeWidth="3" fill="none" />
-    <g transform={`translate(${plot(item(item(rows, index), axis))})`}><circle r="3" fill={ink} /></g>
+    <g transform={`translate(${plot(report.sections[index]?.axis ?? item(item(rows, index), axis))})`}><circle r="3" fill={ink} /></g>
   </svg>
 }
 
 function Profile({ report, index, axis, design, cross }: PlotProps & { design: CorridorDesign, cross?: boolean }) {
   const xy = cross
     ? item(report.sections, index).points.map((p, i) => ({ x: -p.offsetMm, z: p.z, ground: report.groundMm?.[index]?.[i] }))
-    : report.sections.map((s, i) => ({ x: s.stationMm, z: item(s.points, axis).z, ground: report.groundMm?.[i]?.[axis] }))
+    : report.sections.map((s, i) => ({ x: s.stationMm, z: s.axis?.z ?? item(s.points, axis).z, ground: report.axisGroundMm ? report.axisGroundMm[i] : report.groundMm?.[i]?.[axis] }))
   const levels = xy.flatMap(p => [p.z, p.z - design.depthMm, p.ground ?? p.z])
   const lo = Math.min(...levels)
   const hi = Math.max(...levels)
@@ -64,7 +64,7 @@ export function CorridorReview({ report, design }: { report: CorridorReport, des
   const section = item(report.sections, index)
   const axis = design.template.findIndex(p => p.offsetMm === 0)
   const plot = { report, index, axis }
-  const ground = report.groundMm?.[index]?.[axis]
+  const ground = report.axisGroundMm ? report.axisGroundMm[index] : report.groundMm?.[index]?.[axis]
   const ew = report.earthwork
   const metrics = [
     ['Length', m(report.lengthMm) + ' m'],
@@ -83,7 +83,7 @@ export function CorridorReview({ report, design }: { report: CorridorReport, des
       <span className="font-medium">Ch. {m(section.stationMm)} m</span>
       {design.widths && <span>Width {m((section.points.at(-1)?.offsetMm ?? 0) - (section.points[0]?.offsetMm ?? 0))} m</span>}
       <Badge variant="secondary">{index + 1} of {last + 1}</Badge>
-      <span>{m(item(section.points, axis).z)} m · {section.gradePct.toFixed(2)}%</span>
+      <span>{m(section.axis?.z ?? item(section.points, axis).z)} m · {section.gradePct.toFixed(2)}%</span>
     </div>
     <div className="flex gap-3">
       <Button size="icon-sm" variant="outline" aria-label="Previous section" disabled={index === 0} onClick={() => setPicked(index - 1)}><ChevronLeft /></Button>

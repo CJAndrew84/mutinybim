@@ -15,7 +15,7 @@ import { connectedSide, useKerbSession } from './kerb-session'
 import { toDesign, toDraft } from './corridor-draft'
 
 export type CivilServices = Pick<WorkflowServices, 'selectedIds' | 'editBlocked' | 'modelToolsOff' | 'submit' | 'select' | 'levelId' | 'serverFeatures'>
-export type Mode = 'Horizontal' | 'Vertical' | 'Corridor' | 'Sections' | 'Quantities' | 'Terrain' | 'Site' | 'Junction' | 'Kerb' | 'Offsets' | 'Checks' | 'Networks' | 'Assets' | 'Exchange' | 'Tracking' | 'Library'
+export type Mode = 'Horizontal' | 'Vertical' | 'Corridor' | 'Sections' | 'Quantities' | 'Terrain' | 'Site' | 'Junction' | 'Kerb' | 'Targets' | 'Offsets' | 'Checks' | 'Networks' | 'Assets' | 'Exchange' | 'Tracking' | 'Library'
 export type Change = (patch: Partial<CorridorDesign>) => void
 export const metres = (n: number) => (n / 1000).toFixed(3)
 export const reason = (e: unknown) => e instanceof Error ? e.message : 'Check the design parameters.'
@@ -81,6 +81,8 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
   }, [roads, state.design, draftId])
   const design = family.result
   const [mode, modeTo] = useState<Mode>(initialMode ?? (initialAssemblyId ? 'Library' : 'Horizontal'))
+  const [selectedVertex, selectVertex] = useState(0)
+  const vertex = Math.min(selectedVertex, design.template.length - 1)
   const [h, hPoint] = useState(0)
   const [v, vPoint] = useState(0)
   const [ground, setGround] = useState('')
@@ -197,7 +199,7 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
       set(next)
       selectOffset('')
       seek(next.design.startStationMm)
-      hPoint(0); vPoint(0); reset()
+      hPoint(0); vPoint(0); selectVertex(0); reset()
       if (!target || mode === 'Kerb') modeTo('Horizontal')
       if (target && target.id !== road?.id) services.select([target.id])
       onChosen?.()
@@ -245,7 +247,7 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
   }
   return {
     model, native, axis, construction, strips, openNative, junctions, editBlocked: services.editBlocked, serverFeatures: services.serverFeatures, signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
-    networkLimits, setNetworkLimits, networkDraft, setNetworkDraft, strings, highlight, selectOffset, labelled, roads, grounds, ground, setGround, road, current, design, report, section, stationMm, seek, end,
+    vertex, selectVertex, networkLimits, setNetworkLimits, networkDraft, setNetworkDraft, strings, highlight, selectOffset, labelled, roads, grounds, ground, setGround, road, current, design, report, section, stationMm, seek, end,
     dirty, saving, blocked, notice, problem, fail, notify, issue, reset, levelId,
     mode, modeTo, others, otherDesigns, change, record, choose, withDiscard, pending, confirmDiscard, cancelDiscard: () => request(null), apply, undo, redo, past, future,
     h: Math.min(h, design.alignment.length - 1), hPoint, v: Math.min(v, design.profile.length - 1), vPoint,

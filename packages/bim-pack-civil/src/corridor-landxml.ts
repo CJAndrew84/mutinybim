@@ -7,7 +7,7 @@ import { corridorDesignSchema, type CorridorDesign } from "./corridor-types";
 import { gridFrame } from "./landxml-frame";
 import { type LandXmlAlignment, type LandXmlProfile, parseLandXmlAlignments } from "./landxml-networks";
 import type { LandXmlPlacement } from "./landxml";
-import { axisXml, documentStart, finishedSurfaceXml } from "./landxml-write";
+import { axisXml, documentStart, finishedSurfaceXml, transformTarget } from "./landxml-write";
 
 /** LandXML 1.2, model-local coordinates. Preserve the analytic elements as well as the sampled finished TIN. */
 export function corridorLandXml(input: CorridorDesign, generatedAt?: Date): string {
@@ -18,16 +18,29 @@ export function corridorLandXml(input: CorridorDesign, generatedAt?: Date): stri
     ...documentStart(undefined, undefined, generatedAt),
     "<Surfaces>", finishedSurfaceXml(frame, design, geometry), "</Surfaces>",
     '<Alignments name="Corridors">', axisXml(frame, design, geometry.lengthMm, undefined, undefined,
-      design.offsets?.some(o => o.pointControl) ? design : undefined), "</Alignments></LandXML>",
+      design.offsets?.length || design.template.some(t => t.target) ? design : undefined), "</Alignments></LandXML>",
   ].join("\n");
 }
 
+const offsetName = z.string().trim().min(1).max(80);
+const side = z.enum(["left", "right"]);
+const offsetSchedule = z.array(z.strictObject({ stationMm: z.number(), offsetMm: z.number() })).min(1).max(500);
 const sectionSchema = z.strictObject({
-  template: z.array(z.strictObject({ offsetMm: z.number(), deltaMm: z.number() })).max(64),
+  template: z.array(z.strictObject({
+    offsetMm: z.number(), deltaMm: z.number(),
+    target: z.strictObject({
+      horizontal: offsetName.optional(),
+      vertical: z.strictObject({
+        mode: z.enum(["relative", "absolute"]),
+        controls: z.array(z.strictObject({ stationMm: z.number(), levelMm: z.number() })).min(1).max(500),
+      }).optional(),
+    }).optional(),
+  })).max(64),
   widths: z.array(z.strictObject({ stationMm: z.number(), leftMm: z.number(), rightMm: z.number() })).max(500).optional(),
+  offsets: z.array(z.strictObject({ name: offsetName, pointControl: side.optional(), controls: offsetSchedule })).max(40).optional(),
+  // Previous section features stored only the active edge schedules.
   pointControls: z.array(z.strictObject({
-    name: z.string().trim().min(1).max(80), pointControl: z.enum(["left", "right"]),
-    controls: z.array(z.strictObject({ stationMm: z.number(), offsetMm: z.number() })).min(1).max(500),
+    name: offsetName, pointControl: side, controls: offsetSchedule,
   })).min(1).max(2).optional(),
   kerb: z.strictObject({ widthMm: z.number(), upstandMm: z.number() }).optional(),
   depthMm: z.number(), intervalMm: z.number(), sectionDirectionDeg: z.number().optional(),
@@ -41,15 +54,24 @@ function feature<T>(value: string, schema: z.ZodType<T>, label: string) {
 
 function sectionDefaults(route: LandXmlAlignment, defaults: CorridorDesign, frame: ReturnType<typeof gridFrame>) {
   // An alignment import is a new design. Never inherit identifiers, links, assets or caches from either model.
-  if (!route.sectionJson) return { template: defaults.template, intervalMm: defaults.intervalMm, depthMm: defaults.depthMm };
+  if (!route.sectionJson) return {
+    template: defaults.template.map(({ offsetMm, deltaMm }) => ({ offsetMm, deltaMm })),
+    intervalMm: defaults.intervalMm, depthMm: defaults.depthMm,
+  };
   const section = feature(route.sectionJson, sectionSchema, "section");
+  if (section.offsets && section.pointControls) throw new Error("Ambiguous LandXML offset schedules.");
+  const offsets = section.offsets ?? section.pointControls;
   const { scale } = frame;
+  const elevation = (z: number) => frame.toLocal({ x: 0, y: 0, z: z / 1000 }).z;
   const direction = section.sectionDirectionDeg === undefined ? undefined : (section.sectionDirectionDeg - frame.rotationDeg) % 360;
   return {
-    template: section.template.map(p => ({ offsetMm: p.offsetMm / scale, deltaMm: p.deltaMm / scale })),
+    template: section.template.map(p => ({
+      offsetMm: p.offsetMm / scale, deltaMm: p.deltaMm / scale,
+      ...(p.target && { target: transformTarget(p.target, 1 / scale, elevation) }),
+    })),
     depthMm: section.depthMm / scale, intervalMm: section.intervalMm / scale,
     widths: section.widths?.map(p => ({ stationMm: p.stationMm / scale, leftMm: p.leftMm / scale, rightMm: p.rightMm / scale })),
-    ...(section.pointControls ? { offsets: section.pointControls.map(o => ({ ...o,
+    ...(offsets ? { offsets: offsets.map(o => ({ ...o,
       controls: o.controls.map(c => ({ stationMm: c.stationMm / scale, offsetMm: c.offsetMm / scale })),
     })) } : {}),
     sectionDirectionDeg: direction,

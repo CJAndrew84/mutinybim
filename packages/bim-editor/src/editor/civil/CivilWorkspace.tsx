@@ -97,7 +97,7 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
     !s.dirty && s.road ? 'No alignment changes to apply.' : null)
   const selection = s.construction.design?.name ?? (kerb?.mode === 'create' ? 'Kerb returns' : native ? native.base?.name ?? native.target?.id : civilSelection(s))
   const table = showTable && (mode === 'Horizontal' || mode === 'Vertical') && !!report && !full
-  const section = mode === 'Library' || mode === 'Sections' || mode === 'Corridor' || mode === 'Quantities'
+  const section = mode === 'Targets' || mode === 'Library' || mode === 'Sections' || mode === 'Corridor' || mode === 'Quantities'
   const alert = s.problem || s.issue || s.blocked
   const requestInspector = () => inspect(n => n + 1)
   const activate = () => {

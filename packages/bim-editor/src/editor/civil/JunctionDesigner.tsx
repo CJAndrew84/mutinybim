@@ -7,7 +7,8 @@ import { Button, FieldHint, Input, Label, NativeSelect } from '@permitzip/bim-ui
 import { corridorHit, type CorridorDesign, type OffsetAlignment } from '@permitzip/bim-pack-civil/ui'
 import { Measure } from './CivilMeasure'
 import { metres, type CivilSession } from './civil-session'
-import { PointControls } from './PointControls'
+import { OffsetLinks } from './OffsetLinks'
+import { edgeSide, targetOwner } from './target-edit'
 import { TaperDesigner } from './TaperDesigner'
 import { returnExits } from './kerb-session'
 import { WidthControls } from './TemplateDesigner'
@@ -37,12 +38,15 @@ function shape(path: OffsetAlignment) {
 }
 
 export function OffsetOverlay({ s }: Props) {
-  const emphasis = s.mode === 'Offsets' || s.mode === 'Junction'
+  const emphasis = s.mode === 'Targets' || s.mode === 'Offsets' || s.mode === 'Junction'
   const items = [{ design: s.design, paths: s.strings }, ...s.labelled]
   return <g fill="none" aria-label="Kerb and offset geometry">
+    {s.mode === 'Targets' && s.report && <polyline aria-label="Selected template string"
+      points={s.report.sections.map(row => row.points[s.vertex]).map(p => p ? p.x + ',' + p.y : '').join(' ')}
+      stroke="var(--mutiny-danger)" strokeWidth="3" vectorEffect="non-scaling-stroke" pointerEvents="none" />}
     {items.map(({ paths, design }, i) => <g key={i}>
       {paths.map((path, j) => {
-        const active = !i && (path.name === s.highlight || path.controlName === s.highlight)
+        const active = !i && s.mode !== 'Targets' && (path.name === s.highlight || path.controlName === s.highlight)
         const arc = path.kind === 'return'
         const custom = path.kind === 'offset'
         const ink = active ? 'danger' : arc ? 'warning' : custom || path.pointControl || emphasis ? 'viewer-axis-z' : 'text'
@@ -188,10 +192,15 @@ export function OffsetDesigner({ s }: Props) {
   const current = paths.find(o => o.name === (chosen?.controlName ?? s.highlight)) ?? paths.at(-1)
   function edit(path?: Offset) {
     if (!current) return
-    if (path?.pointControl && path.controls.some(c => path.pointControl === 'left' ? c.offsetMm < 1 : c.offsetMm > -1))
+    const index = targetOwner(design, current)
+    const side = index < 0 ? undefined : edgeSide(design, index)
+    if (side && path?.controls.some(c => side === 'left' ? c.offsetMm < 1 : c.offsetMm > -1))
       return s.fail('Keep offsets positive for a left edge and negative for a right edge.')
     const offsets = path ? paths.map(p => p === current ? path : p) : paths.filter(p => p !== current)
-    change({ offsets: offsets.length ? offsets : undefined })
+    if (index >= 0 && !path) return s.fail('Release the horizontal target before removing this offset.')
+    const rename = path && path.name !== current.name && index >= 0 && !current.pointControl
+    change({ offsets: offsets.length ? offsets : undefined, ...(rename ? { template: design.template.map((p, i) =>
+      index === i ? { ...p, target: { ...p.target, horizontal: path.name } } : p) } : {}) })
     s.selectOffset(path?.name ?? '')
   }
   function add() {
@@ -209,7 +218,7 @@ export function OffsetDesigner({ s }: Props) {
     <FieldHint>Edges follow the half widths. Offset controls vary linearly along the road. Positive is left. Returns start at local chainage zero.</FieldHint>
     {chosen && <div className="flex justify-between"><strong>{chosen.name}</strong><span>{chosen.points.length} points</span></div>}
     <Button size="sm" variant="outline" onClick={add} disabled={paths.length >= 40}><Plus /> New offset alignment</Button>
-    <PointControls s={s} current={current} edit={edit} />
+    <OffsetLinks s={s} current={current} />
     {current && <>
       <Input aria-label="Offset name" defaultValue={current.name} key={current.name} maxLength={80} onBlur={e => {
         const name = e.target.value.trim()
@@ -233,7 +242,7 @@ export function OffsetDesigner({ s }: Props) {
             (next.offsetMm - prev.offsetMm) * (stationMm - prev.stationMm) / (next.stationMm - prev.stationMm)
           edit({ ...current, controls: [...current.controls, { stationMm, offsetMm }].sort((a, b) => a.stationMm - b.stationMm) })
         }}>Insert control at {metres(stationMm)} m</Button>
-      <Button size="sm" variant="ghost" disabled={!!current.pointControl} onClick={() => edit()}>Remove offset alignment</Button>
+      <Button size="sm" variant="ghost" disabled={targetOwner(design, current) >= 0} onClick={() => edit()}>Remove offset alignment</Button>
     </>}
     <TaperDesigner key={s.road?.id} s={s} />
     <WidthControls {...{ design, change, stationMm, seek, reject: s.fail }} />

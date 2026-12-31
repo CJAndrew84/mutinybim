@@ -3,7 +3,7 @@ import type { SiteFrame, SitePoint, Vec2 } from "@permitzip/bim-kernel";
 import { spiralPI } from "./clothoid";
 import { surfacePointsMm } from "./contours";
 import { corridorPieces } from "./corridor-geometry";
-import type { CorridorDesign, CorridorGeometry } from "./corridor-types";
+import type { CorridorDesign, CorridorGeometry, TemplateTarget } from "./corridor-types";
 import { roadwayRef } from "./landxml";
 import { gridFrame } from "./landxml-frame";
 import { escapeXml } from "./landxml-networks";
@@ -67,7 +67,7 @@ export function finishedSurfaceXml(frame: Frame, design: CorridorDesign, g: Corr
   const rows = g.sections.map(r => r.points.map(p => nez(frame, p)));
   const breaks = design.template.map((point, index) => {
     const role = index === 0 ? "Right edge" : index === design.template.length - 1 ? "Left edge"
-      : point.offsetMm === 0 ? "Centreline" : "Template " + (index + 1);
+      : point.offsetMm === 0 ? (point.target ? "Crown" : "Centreline") : "Template " + (index + 1);
     return '<Breakline brkType="standard" name="' + escapeXml(design.name + " - " + role) + '"><PntList3D>' +
       rows.map(r => r[index]).join(" ") + "</PntList3D></Breakline>";
   });
@@ -116,6 +116,23 @@ function sectionsXml(frame: Frame, { design, geometry, withSurface }: RoadSectio
   return ['<CrossSects name="' + ref + '">', ...rows, "</CrossSects>"].join("\n");
 }
 
+/** The section feature uses millimetres on the exchange grid. A relative
+ * level is a distance and must never acquire the grid height translation. */
+export function transformTarget(target: TemplateTarget, scale: number, absolute: (z: number) => number): TemplateTarget {
+  const { vertical } = target;
+  if (!vertical) return target;
+  return {
+    ...target,
+    vertical: {
+      mode: vertical.mode,
+      controls: vertical.controls.map(({ stationMm, levelMm }) => ({
+        stationMm: stationMm * scale,
+        levelMm: vertical.mode === "relative" ? levelMm * scale : absolute(levelMm),
+      })),
+    },
+  };
+}
+
 type Axis = Pick<CorridorDesign, "name" | "alignment" | "profile" | "startStationMm" | "superelevation">;
 
 export function axisXml(frame: Frame, design: Axis, lengthMm: number, parent?: string, road?: RoadSection, section = road?.design) {
@@ -160,14 +177,18 @@ export function axisXml(frame: Frame, design: Axis, lengthMm: number, parent?: s
       escapeXml(JSON.stringify(controls)) + '"/></Feature>');
   }
   if (section) {
-    const driven = section.offsets?.filter(o => o.pointControl);
     const { scale, rotationDeg } = frame;
+    const elevation = (z: number) => frame.toGrid({ x: 0, y: 0, z }).z * 1000;
     const settings = {
-      template: section.template.map(p => ({ offsetMm: p.offsetMm * scale, deltaMm: p.deltaMm * scale })),
+      template: section.template.map(p => ({
+        offsetMm: p.offsetMm * scale, deltaMm: p.deltaMm * scale,
+        ...(p.target && { target: transformTarget(p.target, scale, elevation) }),
+      })),
       depthMm: section.depthMm * scale, intervalMm: section.intervalMm * scale,
       widths: section.widths?.map(p => ({ stationMm: p.stationMm * scale, leftMm: p.leftMm * scale, rightMm: p.rightMm * scale })),
-      pointControls: driven?.length ? driven.map(o => ({ name: o.name, pointControl: o.pointControl,
-        controls: o.controls.map(c => ({ stationMm: c.stationMm * scale, offsetMm: c.offsetMm * scale })) })) : undefined,
+      // Include the source schedules even when the caller omits derived axes.
+      offsets: section.offsets?.map(o => ({ ...o,
+        controls: o.controls.map(c => ({ stationMm: c.stationMm * scale, offsetMm: c.offsetMm * scale })) })),
       sectionDirectionDeg: section.sectionDirectionDeg === undefined ? undefined : section.sectionDirectionDeg + rotationDeg,
       kerb: section.kerb && { widthMm: section.kerb.widthMm * scale, upstandMm: section.kerb.upstandMm * scale },
     };

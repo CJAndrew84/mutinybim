@@ -109,7 +109,7 @@ export function assemblyGeometry(design: CorridorDesign, g: CorridorGeometry): A
       if (faces > 16000) throw new Error("Assemblies exceed 16,000 triangles. Simplify components or split this corridor.");
       return { ...row, points };
     });
-    const reference = span ? first.points.findIndex(v => v.offsetMm === 0) :
+    const reference = span ? design.template.findIndex(v => v.offsetMm === 0) :
       side === "left" ? 0 : (sections[0]?.points.length ?? 2) - 1;
     return { ...item, ...civilLoft(sections, bottomMm, label, reference) };
   });

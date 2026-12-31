@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useState } from 'react'
 import { Alert, Button, FieldHint } from '@permitzip/bim-ui'
+import { edgeTarget } from '@permitzip/bim-pack-civil/ui'
 import { Measure } from './CivilMeasure'
 import { returnExits } from './kerb-session'
 import { metres, type CivilSession } from './civil-session'
@@ -31,7 +32,7 @@ export function TaperDesigner({ s }: { s: CivilSession }) {
   const [issue, warn] = useState('')
   const [open, toggle] = useState(false)
   if ((!mouth && !tie) || (d.openings?.length ?? 0) > 1) return null
-  if (d.offsets?.some(o => o.pointControl)) return <FieldHint>Use Offset alignments to edit the controlled taper. To generate new width controls on both sides, release the point controls first.</FieldHint>
+  if (edgeTarget(d, 'left') || edgeTarget(d, 'right')) return <FieldHint>Edit the taper in Template targets. Release the horizontal edge targets to generate new widths on both sides.</FieldHint>
   const before = (mouth?.fromMm ?? start) - lead * 1000
   const after = (mouth?.toMm ?? tie ?? start) + hold * 1000
   const a = mouth ? before - approach * 1000 : start, b = after + exit * 1000

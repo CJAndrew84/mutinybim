@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
-  ArrowRightLeft, Cable, Calculator, ChartSpline, Construction, GitMerge, HardHat, LibraryBig, ListChecks,
+  ArrowRightLeft, Cable, Calculator, ChartSpline, Crosshair, Construction, GitMerge, HardHat, LibraryBig, ListChecks,
   Mountain, Radius, ScanLine, Spline, TrafficCone, Truck, Waypoints,
 } from 'lucide-react'
 import type { Mode } from './civil-session'
@@ -39,6 +39,11 @@ export const civilModes = {
     id: 'kerb', label: 'Kerb Return Alignment Designer', icon: Radius,
     description: 'Pick two road edges and design linked kerb returns in plan and profile',
     keywords: ['kerb return', 'curb return', 'corner', 'fillet', 'compound radius', 'kerb alignment'],
+  },
+  Targets: {
+    id: 'targets', label: 'Template targets', icon: Crosshair,
+    description: 'Set independent horizontal offsets and vertical levels for a template point',
+    keywords: ['target', 'template point', 'vertex', 'profile', 'crown', 'offset', 'level'],
   },
   Offsets: {
     id: 'offsets', label: 'Offset alignments', icon: Waypoints,

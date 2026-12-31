@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { boundSide } from "./target-links";
 import type { CorridorDesign } from "./corridor-types";
 
 type Cant = NonNullable<CorridorDesign["superelevation"]>[number];
@@ -32,7 +33,7 @@ export function superelevationAt(design: CorridorDesign, stationMm: number): Can
 export function transverseStations(design: CorridorDesign, length: number) {
   const start = design.startStationMm, end = start + length;
   const stations = [start, end];
-  const bound = design.offsets?.filter(o => o.pointControl) ?? [];
+  const bound = design.offsets?.filter(o => boundSide(design, o)) ?? [];
   for (const rows of [bound.length < 2 ? design.widths : undefined, ...bound.map(o => o.controls), design.superelevation]) {
     for (const r of rows ?? []) stations.push(Math.max(start, Math.min(end, r.stationMm)));
   }

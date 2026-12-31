@@ -17,6 +17,7 @@ import { CriteriaDesigner } from './CriteriaDesigner'
 import { Exchange, Quantities, SiteTools, Terrain } from './CivilTools'
 import { HorizontalDesigner } from './HorizontalDesigner'
 import { VerticalDesigner } from './VerticalDesigner'
+import { TemplateTargets } from './TemplateTargets'
 import { TemplateDesigner } from './TemplateDesigner'
 import type { CivilRibbon } from './civil-tab'
 import { civilModes } from './civil-modes'
@@ -31,6 +32,7 @@ export function civilSelection(s: CivilSession) {
       const asset = s.design.assets?.find(a => 'asset/' + a.id === s.highlight) ?? s.design.assets?.at(-1)
       return asset && asset.id + ' · ' + asset.kind
     }
+    case 'Targets': return 'Template point ' + (s.vertex + 1)
     case 'Junction':
     case 'Offsets': return s.strings.find(o => o.name === s.highlight)?.name
     case 'Terrain': return s.grounds.find(g => g.id === s.ground)?.name
@@ -83,6 +85,7 @@ export function CivilProperties({ s, services, model, review, actions, exit }: {
         {mode === 'Vertical' && <VerticalDesigner {...controls} index={s.v} select={s.vPoint} />}
         {mode === 'Corridor' && <>
           <Button variant="outline" size="sm" onClick={() => s.modeTo('Library')}><LibraryBig /> Components & assemblies ({design.assemblies?.length ?? 0})</Button>
+          <Button variant="outline" size="sm" onClick={() => s.modeTo('Targets')}>Template targets</Button>
           <TemplateDesigner {...controls} />
         </>}
         {mode === 'Library' && <CivilLibrary s={s} />}
@@ -102,6 +105,7 @@ export function CivilProperties({ s, services, model, review, actions, exit }: {
           </NativeSelect>
         </>}
         {mode === 'Junction' && <JunctionDesigner s={s} />}
+        {mode === 'Targets' && <TemplateTargets s={s} />}
         {mode === 'Offsets' && <OffsetDesigner s={s} />}
         {mode === 'Checks' && <CriteriaDesigner design={design} change={change} seek={seek} />}
         {mode === 'Terrain' && <Terrain s={s} services={services} />}

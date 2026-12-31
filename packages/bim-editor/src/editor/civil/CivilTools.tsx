@@ -58,7 +58,7 @@ export function Exchange({ s }: {s: CivilSession}) {
       <Button variant="outline" size="sm" disabled={!s.report} onClick={() => save(true)}><Download /> LandXML</Button>
       <Button variant="outline" size="sm" disabled={!s.report} onClick={() => save(false)}><Download /> Sections CSV</Button>
     </div>
-    <FieldHint>Export uses the current design. Import uses the active template with normal sections and no width controls.</FieldHint>
+    <FieldHint>Export uses the current design. A MutinyBIM section restores its template targets and widths. A bare alignment uses the nominal template.</FieldHint>
   </div>
 }
 

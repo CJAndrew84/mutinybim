@@ -15,7 +15,10 @@ function centreline(el: BimElement) {
   const r = decodeCorridor(el);
   if (!r.ok) return [];
   const j = r.item.design.template.findIndex(p => p.offsetMm === 0);
-  return r.geometry.sections.flatMap(s => s.points[j] ? [s.points[j]] : []);
+  return r.geometry.sections.flatMap(s => {
+    const origin = s.axis ?? s.points[j];
+    return origin ? [origin] : [];
+  });
 }
 
 /** A closed mesh in the viewer. File exports use the exact same faces as closed, pitched prisms. */
@@ -98,8 +101,14 @@ export const CORRIDOR_KIND_ROW: ElementKindItem = {
     const graphics: PlanGraphic[] = [{ form: "polyline", closed: true, pen: "medium", points: footprint(r.geometry) }];
     for (const [j, v] of design.template.entries()) {
       if (j === 0 || j === design.template.length - 1 || (v.offsetMm && ctx.detail === "coarse")) continue;
+      if (v.offsetMm === 0 && v.target?.horizontal) {
+        graphics.push({ form: "polyline", closed: false, pen: "thin", dash: "center",
+          points: sections.flatMap(s => s.axis ? [s.axis] : []) });
+        if (ctx.detail === "coarse") continue;
+      }
       graphics.push({ form: "polyline", closed: false, pen: "thin",
-        points: sections.flatMap(s => s.points[j] ? [s.points[j]] : []), ...(v.offsetMm === 0 ? { dash: "center" } : {}) });
+        points: sections.flatMap(s => s.points[j] ? [s.points[j]] : []),
+        ...(v.offsetMm === 0 && !v.target?.horizontal ? { dash: "center" } : {}) });
     }
     if (ctx.discipline === "civil" && ctx.detail !== "coarse") {
       let last = -Infinity;

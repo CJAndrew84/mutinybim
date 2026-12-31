@@ -8,7 +8,7 @@ import { Measure } from './CivilMeasure'
 
 export function StationBar({ s }: { s: CivilSession }) {
   const { report, stationMm, seek, section, end } = s
-  const axis = section?.points.find(p => p.offsetMm === 0)
+  const axis = section?.axis ?? section?.points.find(p => p.offsetMm === 0)
   const prev = report?.sections.findLast(row => row.stationMm < stationMm - 0.00001)
   const next = report?.sections.find(row => row.stationMm > stationMm + 0.00001)
   const start = s.design.startStationMm
@@ -57,7 +57,7 @@ export function SectionDrawing({ s }: { s: CivilSession }) {
     const z = ground?.[i]
     return z == null ? '' : (ground?.[i - 1] == null ? 'M' : 'L') + vertex(p.offsetMm, z)
   }).join(' ')
-  return <svg role="img" aria-label="Cross section looking ahead" viewBox="0 0 800 285" className="h-full w-full">
+  return <svg role={s.mode === 'Targets' ? 'group' : 'img'} aria-label="Cross section looking ahead" viewBox="0 0 800 285" className="h-full w-full">
     {[0, 1, 2, 3, 4, 5].map(i => <path key={i} d={'M30,' + (82 + i * 28) + 'H770'} stroke="var(--mutiny-border)" />)}
     <polygon points={surface + ' ' + formation} fill="var(--mutiny-muted)" fillOpacity=".2" stroke="var(--mutiny-muted)" />
     <polyline points={surface} stroke="var(--mutiny-selection)" fill="none" strokeWidth="3" />
@@ -71,10 +71,17 @@ export function SectionDrawing({ s }: { s: CivilSession }) {
     {pts.map((p, i) => {
       const q = pts[i - 1]
       const gap = q ? x(q.offsetMm) - x(p.offsetMm) : 0
-      const label = p === first || p === last || (p.offsetMm === 0 && x(0) > 160 && x(0) < 640)
+      const selected = s.mode === 'Targets' && s.vertex === i
+      const label = p === first || p === last || selected || (p.offsetMm === 0 && x(0) > 160 && x(0) < 640)
       return <g key={i} textAnchor="middle" fontSize="14" fill="currentColor">
-        <circle cx={x(p.offsetMm)} cy={y(p.z)} r="3" />
-        {label && <><text x={x(p.offsetMm)} y="24">{p.offsetMm === 0 ? 'CL' : p.offsetMm > 0 ? 'Left' : 'Right'}</text>
+        {s.mode === 'Targets' ? <g role="button" aria-label={'Select template point ' + (i + 1)} tabIndex={0}
+          aria-pressed={selected} className="cursor-pointer" onClick={() => s.selectVertex(i)}
+          onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); s.selectVertex(i) } }}>
+          <circle cx={x(p.offsetMm)} cy={y(p.z)} r="14" fill="transparent" />
+          <circle cx={x(p.offsetMm)} cy={y(p.z)} r={selected ? 8 : 5} stroke="currentColor" strokeWidth="2"
+            fill={selected ? 'var(--mutiny-danger)' : 'var(--mutiny-selection)'} />
+        </g> : <circle cx={x(p.offsetMm)} cy={y(p.z)} r="3" />}
+        {label && <><text x={x(p.offsetMm)} y="24">{selected ? 'Point ' + (i + 1) : p.offsetMm === 0 ? 'CL' : p.offsetMm > 0 ? 'Left' : 'Right'}</text>
           <text x={x(p.offsetMm)} y={y(p.z) - 14}>{metres(p.z)} m</text>
           <text x={x(p.offsetMm)} y="256">{metres(p.offsetMm)} m</text></>}
         {q && gap > 165 && <text x={x(p.offsetMm) + gap / 2} y={y((p.z + q.z) / 2) - 8}>
