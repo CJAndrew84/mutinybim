@@ -6,7 +6,7 @@ The development target is native MutinyBIM. The static build is a browser-local 
 
 ## Native editing · work in progress
 
-- [x] Integrate the 18 upstream commits between `603fc260a` and `9cd93bc96`, preserving both histories. The one conflict in the add-on reference was resolved by regenerating it. The merge includes the upstream Civil site example and sheet pile wall calculation.
+- [x] Integrate the 18 upstream commits between `603fc260a` and `9cd93bc96`, preserving both histories. The one conflict in the add-on reference was resolved by regenerating it. The merge includes the upstream Civil site example and sheet pile wall calculation. A second merge brings in the subsequent tools-only preflight change at `258df0c29`.
 - [ ] Edit native strips and junctions directly. Preserve strip and alignment identities and reject incompatible or stale changes.
 - [ ] Add a separate synthetic Mill Lane native road stage and verify its geometry, material quantities and editing history.
 - [ ] Test Proposed with its reference context and the new stage in 3D, then redeploy only to the existing Netlify test bed.
@@ -60,7 +60,7 @@ The [Netlify test bed](https://mutinybim-highways.netlify.app/) published [build
 
 | Phase | Status | Implemented and checked | Next acceptance check |
 | --- | --- | --- | --- |
-| 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `9cd93bc96`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. The integrated static build opened Mill Lane with no build warnings. | Complete the whole-repository checks and interactive MCP/Showcase verification. Review the shared road boundary with maintainers. |
+| 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `258df0c29`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. The integrated static build opened Mill Lane with no build warnings. | Complete the whole-repository checks and interactive MCP/Showcase verification. Review the shared road boundary with maintainers. |
 | 1 · Workspace | In progress | Local status tracks IndexedDB and drafts. A failed write leaves a JSON recovery route. Thirteen storage tests passed against a real model host and simulated transactions. Chromium confirmed saving after Apply, reloading, trapping a stale tab and reopening its recovery JSON separately without overwriting the first tab. | Repeat quota handling on a device, test offline startup and check mobile drawers. Inspect narrow layouts and GPU 3D. |
 | 2 · Alignment | In progress | Local-distance chainage accumulation keeps end snaps and sections consistent. CAD validation checks declared stations, lengths and gradients. 43 tests passed across six suites. | Compare independent reference geometry for transition curves and vertical profiles. |
 | 3 · Corridors | In progress | Shared cross-section frames and offsets verified on Mill Lane. | Independently check assemblies, superelevation, material area and quantities. |
