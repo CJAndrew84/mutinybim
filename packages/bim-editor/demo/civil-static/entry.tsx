@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { z } from 'zod'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { Toaster, toast } from 'sonner'
 import { Download, FileUp, FolderOpen } from 'lucide-react'
@@ -18,6 +17,7 @@ import { NewProject } from './NewProject'
 import { Popover, PopoverTrigger, PopoverContent } from '../../src/ui/popover'
 import { editorIfcExport } from '../browser-exports'
 import { mutinyToShadcnVars } from '../theme'
+import { appliedIfc, type AppliedIfcState } from './applied-ifc'
 import { authorityUrl, useHost } from './transport'
 import { openLocal, importLocal } from './store'
 import { staticLinks } from './static-links'
@@ -53,6 +53,44 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
   const dock = useMemo(() => ({ enabled, setEnabled, layers, setDirty,
     ...(model.modelId === 'mill-lane-assemblies' ? { initialAssemblyId: 'bus-stop', initialPlacementId: 'stop-1' } : {}) }), [enabled, layers, model.modelId])
   const ifcExport = useMemo(() => editorIfcExport('Local user'), [])
+  const [ifcState, setIfcState] = useState<AppliedIfcState>()
+  const applied = useMemo(() => appliedIfc(ifcExport, model.modelId, setIfcState), [ifcExport, model.modelId])
+  const selected = useMemo(() => {
+    const active = () => branch ? host.open(model.modelId + '~' + branch) : Promise.resolve(host.main)
+    async function saved() {
+      await session.drain()
+      const line = await active()
+      if (!line) throw new Error('Close this copy and select Main before downloading.')
+      const head = await line.store.head()
+      if (line.sequencer.durableRevision(head.revision) < head.revision) throw new Error('Wait for saving to finish, then export again.')
+      return head
+    }
+    return { active, saved }
+  }, [branch, host, model.modelId, session])
+  const selection = useRef<typeof selected | null>(null)
+  useLayoutEffect(() => {
+    let off: (() => void) | undefined
+    selection.current = selected
+    let closed = false
+    void selected.active().then(line => {
+      if (closed || !line) return
+      // Wait for a persisted edit on this copy. Drafts, refusals and
+      // coordination bookkeeping must never queue a file.
+      off = line.sequencer.onDurable((_, commits) => {
+        if (!commits.length) return
+        void selected.saved().then(head => {
+          if (!closed) void applied.refresh(head)
+        }, () => { /* The local save indicator reports persistence failures. */ })
+      })
+    }).catch(e => { if (!closed) toast.error(message(e)) })
+    return () => {
+      closed = true
+      off?.()
+      selection.current = null
+      applied.clear()
+      setIfcState(undefined)
+    }
+  }, [selected, applied])
   const editor = useMemo(() => createLocalEditorHost({
     authorityUrl, linked, userId, displayName: 'You', ifcExport,
   }), [userId, linked, ifcExport])
@@ -78,31 +116,23 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
   async function download(ifc = false) {
     setBusy(true)
     try {
-      if (ifc) await session.drain()
-      else await session.drainForBackup()
-      const active = branch ? await host.open(model.modelId + '~' + branch) : host.main
-      if (!active) throw new Error('Close this copy and select Main before downloading.')
-      const head = await active.store.head()
       if (ifc) {
-        if (!ifcExport.startFromModel) throw new Error('The IFC writer is unavailable.')
-        const projectId = model.modelId, modelId = head.modelId
-        const result = await ifcExport.startFromModel({ projectId, modelId, model: head, project: { name: title } })
-        const job = z.object({
-          file: z.object({ artifactId: z.string(), name: z.string() }).nullish(),
-          error: z.string().nullish(), warnings: z.number().optional(),
-          review: z.object({ skipped: z.array(z.unknown()).optional() }).nullish(),
-        }).parse(await result.json())
-        if (!job.file) throw new Error(job.error ?? 'No file was written.')
-        const output = await ifcExport.download({ projectId, modelId, artifactId: job.file.artifactId })
-        const file = z.object({ url: z.string().startsWith('blob:') }).parse(await output.json())
+        const head = await selected.saved()
+        if (selection.current !== selected) throw new Error('The open copy changed. Export again.')
+        const file = await applied.download(head)
+        if (await selected.saved() !== head || selection.current !== selected) throw new Error('The saved model changed. Export IFC again.')
         const save = document.createElement('a')
         save.href = file.url
-        save.download = job.file.name
+        save.download = file.name
         save.click()
-        if (job.warnings || job.review?.skipped?.length) toast.warning('Review export notes in BIM model → Sheets → Issue → Export IFC.')
-        else toast.success('IFC 4.3 · Applied model exported without linked references.')
+        if (file.notes) toast.warning('Review export notes in BIM model → Sheets → Issue → Export IFC.')
+        else toast.success('IFC 4.3 · Exported revision ' + head.revision + ' without linked references.')
         return
       }
+      await session.drainForBackup()
+      const active = await selected.active()
+      if (!active) throw new Error('Close this copy and select Main before downloading.')
+      const head = await active.store.head()
       const { civilProjectJson } = await import('@permitzip/bim-pack-civil/ui')
       const href = URL.createObjectURL(new Blob([civilProjectJson({ ...head, modelId: model.modelId })], { type: 'application/json' }))
       const link = document.createElement('a')
@@ -117,6 +147,10 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
   }
   const stage = /^mill-lane-(existing|proposed|studies|coordination|assemblies|native)$/.exec(model.modelId)?.[1]
   const title = model.modelId.replace(/[-_]+/g, ' ')
+  const ifcDetail = !ifcState ? 'Export the applied model without linked references' :
+    ifcState.state === 'failed' ? 'IFC update failed. Select IFC 4.3 to retry.' :
+    ifcState.state === 'updating' ? 'Updating IFC for revision ' + ifcState.revision :
+      'Download IFC revision ' + ifcState.revision + ' without linked references'
   const projectActions = <>
     <Popover>
       <PopoverTrigger asChild>
@@ -158,8 +192,11 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
       <Download />{failed && <span className="sr-only">Download recovery JSON</span>}
     </Button>
     <Button size="sm" variant="outline" disabled={locked} aria-label="Export IFC 4.3"
-      title="Export the applied model without linked references" onClick={() => void download(true)}>
-      IFC 4.3
+      title={ifcDetail} data-ifc-state={ifcState?.state} onClick={() => void download(true)}>
+      IFC 4.3{ifcState && <span aria-live="polite">
+        <span className="sr-only">{ifcDetail}</span>
+        <span aria-hidden="true">{ifcState.state === 'failed' ? 'Retry' : ifcState.state === 'updating' ? '…' : 'r' + ifcState.revision}</span>
+      </span>}
     </Button>
   </>
   return <EditorHostProvider host={editor}>

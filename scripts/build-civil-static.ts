@@ -84,6 +84,10 @@ ${native ? '<meta name="civil-native-stage" content="available">' : ''}
       await copy(src, file.name)
     }
   }
+  if (directory) {
+    const { convertExampleRoads } = await import('./mill-lane-details')
+    await convertExampleRoads(site)
+  }
   await rm(output, { recursive: true, force: true })
   await rename(site, output)
   console.log('Serve ' + output + ' at the site root.')

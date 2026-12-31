@@ -8,6 +8,8 @@ import { PLANT_SCANS } from "./plant-scans";
  * clean 2D plan/section poché fills.
  */
 export const CIVIL_MATERIAL = {
+  markingWhite: "civil.marking_white",
+  markingYellow: "civil.marking_yellow",
   asphaltPaving: "civil.asphalt_paving",
   concreteSidewalk: "civil.concrete_sidewalk",
   turfLawn: "civil.turf_lawn",
@@ -78,6 +80,14 @@ const WATER_BODY = {
 } as const satisfies Partial<MaterialDef>;
 
 export const CIVIL_MATERIALS: readonly MaterialDef[] = [
+  {
+    id: CIVIL_MATERIAL.markingWhite, name: "White road marking", category: "concrete",
+    color: "#f6f5ed", roughness: 0.8, metalness: 0, planCutFill: "#f6f5ed", planCutHatch: "solid",
+  },
+  {
+    id: CIVIL_MATERIAL.markingYellow, name: "Yellow road marking", category: "concrete",
+    color: "#f4c13d", roughness: 0.8, metalness: 0, planCutFill: "#f4c13d", planCutHatch: "solid",
+  },
   {
     id: CIVIL_MATERIAL.asphaltPaving,
     name: "Bituminous Asphalt Paving (Heavy Duty)",

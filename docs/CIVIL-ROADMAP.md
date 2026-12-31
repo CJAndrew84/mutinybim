@@ -4,6 +4,19 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
+## Applied road and IFC regeneration · 31 December 2026
+
+[Highways guide](HIGHWAY-CORRIDORS.md) · [IFC refresh regression](../packages/bim-editor/__tests__/civil-applied-ifc.test.ts) · [Mill Lane corridor regression](../packages/bim-pack-civil/__tests__/corridor-edge-targets.test.ts) · [Markings regression](../packages/bim-pack-civil/__tests__/linked-markings.test.ts)
+
+- [x] Derive the applied IFC from the durable, selected model revision; start regeneration only after a saved commit, discard obsolete jobs, reuse ready exports and retry when a file is evicted.
+- [x] Use the common corridor geometry for the linked pavement courses, tactile paving and road markings in the plan, saved 3D model and IFC writer. Keep reference files immutable and retain the original IFC comparison controls.
+- [x] Repair closely spaced width-break samples without relaxing the loft's folded-mesh validation. In the supplied R08 example the 45.009 m transition now retains all six previously failing footway courses.
+- [x] Read back independent IFC4X3_ADD2 files from the saved Proposed and Existing examples. Proposed: all 67 derived details (65 original products, with two split at the junction) have bodies, both before and after changing the left radius from 6.2 to 15 m. Existing: all 47 have bodies before and after. The exported files had zero warnings or skipped objects. The Studies model had all 67 bodies before and after.
+- [x] Independently measure the two Proposed carriageway meshes: left return 6.2 → 15 m, right return stays 6.2 m, main-road opening start 1190.4 → 1181.6 m, end remains 1209.6 m. Both road GlobalIds are unchanged.
+- [ ] General-purpose third-party IFC road-product conversion, user-authored detail bindings, script kit exposure and full native Showcase integration beyond the R08 static test bed.
+
+**Scope.** The IFC output describes the editable model, not an in-place revision of a linked IFC. Geometry mapping is scoped to the exact synthetic R08 reference digest. Non-road context stays linked. This does not imply all highway assets or imported IFC objects become editable. A wider change may require revising the detail definition.
+
 ## Template targets from other geometry · 31 December 2026
 
 [Mill Lane walkthrough](HIGHWAY-CORRIDORS.md#link-a-separate-alignment-survey-string-or-terrain) · [Dependency checks](../packages/bim-pack-civil/__tests__/linked-corridor-dependencies.test.ts) · [Section sampling](../packages/bim-pack-civil/__tests__/target-sampling.test.ts) · [Editor checks](../packages/bim-editor/__tests__/civil-linked-targets.test.tsx)

@@ -15,6 +15,7 @@ import { NetworkOverlay } from './NetworkDesigner'
 import { RoadAssetsOverlay } from './RoadAssets'
 import { AssemblyOverlay } from './AssemblyDrawing'
 import { ReviewOverlay, useRoadReview } from './RoadReview'
+import { CorridorDetails } from './CorridorDetails'
 import { OffsetOverlay } from './JunctionDesigner'
 import { AlignmentTable } from './AlignmentTable'
 import { CivilExplorer, PlanReferences } from './CivilExplorer'
@@ -88,7 +89,7 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
   const comparison = refs.length > 0 && <Button variant="ghost" size="sm" className="h-6 shrink-0 px-1.5 text-xs"
     aria-pressed={comparing} aria-label="Compare IFC road layers" title="Compare fixed IFC paving, kerbs and markings with the Civil design"
     onClick={() => hide([...hidden.filter(name => !roadLayers.includes(name)), ...(comparing ? roadLayers : [])])}>
-    {comparing ? <Eye /> : <EyeOff />} IFC roads {comparing ? 'on' : 'off'}
+    {comparing ? <Eye /> : <EyeOff />} Original IFC {comparing ? 'on' : 'off'}
   </Button>
   const kerb = mode === 'Kerb' ? s.kerb : null
   const native = s.native.target ? s.native : null
@@ -225,7 +226,7 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
           table ? 'grid-rows-[3fr_2fr]' : mode === 'Vertical' ? 'grid-rows-[2fr_3fr]' : 'grid-rows-[3fr_2fr]')}>
           {((!full && (!table || mode !== 'Vertical')) || full === 'plan') && <Plot {...focus('plan')} summary={design.name} compare={comparison}>
             <PlanDrawing commands={plan} key={s.road?.id ?? 'new'} {...controls} index={s.h} select={i => { s.hPoint(i); if (mode !== 'Horizontal' && !section) show('Horizontal') }}
-              overlay={<><OffsetOverlay s={s} /><NetworkOverlay s={s} model={model} /><AssemblyOverlay s={s} /><RoadAssetsOverlay s={s} /><ReviewOverlay review={review} /></>}
+              overlay={<><CorridorDetails model={model} s={s} /><OffsetOverlay s={s} /><NetworkOverlay s={s} model={model} /><AssemblyOverlay s={s} /><RoadAssetsOverlay s={s} /><ReviewOverlay review={review} /></>}
               onPick={pick => pickCivilObject(s, show, pick)} others={s.otherDesigns} onChoose={i => s.choose(s.others[i])}
               underlay={<><PlanReferences layers={layers} hidden={hidden} /><SurfacePlan id={s.ground} model={model} /></>} />
           </Plot>}

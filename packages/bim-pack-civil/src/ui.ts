@@ -72,3 +72,5 @@ export { kerbAssemblyAt, kerbReturnPlan, kerbLiftAt, type KerbReturnDesign } fro
 export { corridorKerbAt, corridorReturnPlan } from "./corridor-return";
 export { roadJunctions } from "./road-junction-solve";
 export * from "./string-return";
+
+export { attachExampleDetails, corridorDetailPlan } from "./corridor-details";

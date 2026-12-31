@@ -13,6 +13,8 @@ import { type CorridorDesign } from "../src/corridor-types";
 import { designChecks } from "../src/design-checks";
 import { solveCorridorConnection } from "../src/junction";
 import { kerbStrips } from "../src/kerb-solids";
+import { linkedPaving } from "../src/linked-paving";
+import { detailRecord, DETAIL_KIND } from "../src/corridor-details";
 import { offsetAlignments } from "../src/offset-alignments";
 import { designsFromLandXml, designsLandXml } from "../src/project-landxml";
 
@@ -136,4 +138,31 @@ it("rejects duplicate targets, ambiguous names, wrong-side, zero and out-of-rang
   expect(check(target("West", "left", [1330000, 4500]))).toThrow(/within/);
   const kink = target("West", "left", [11200, 3400], [25000, 3000]);
   expect(() => solveCorridorConnection(dale, { ...mill, widths: undefined, offsets: [kink] })).toThrow(/taper break/);
+});
+
+it("keeps both Mill Lane footway courses valid at the close width break and moves the return detail with the host", () => {
+  const main = commit(syntheticSiteModel("mill-linked-paving"), corridorCommand("dale", "lvl-site", dale));
+  const before = commit(main, corridorCommand("mill", "lvl-site", mill));
+  const host = before.elements.mill;
+  if (!host) throw new Error("Missing Mill Lane.");
+  const original = readCorridor(host);
+  const changed = commit(before, corridorCommand("mill", "lvl-site", {
+    ...original.design, junction: { ...junction, leftRadiusMm: 15000 },
+  }, original.version));
+  for (const head of [before, changed]) {
+    const road = readCorridor(head.elements.mill).design;
+    for (const side of ["left", "right"] as const) {
+      const parts = linkedPaving({ kind: "course", side, zone: "approach", toMm: 45008.741,
+        widthMm: 2850, depthMm: 25, coverMm: 0, crossfall: .02 }, road, buildCorridor(road));
+      expect(parts.length).toBeGreaterThan(0);
+      expect(parts.every(p => p.geometry.volumeM3 > 0)).toBe(true);
+    }
+  }
+  const part = detailRecord(host, "return-walk", "Return footway", { kind: "course", side: "left",
+    zone: "return", widthMm: 2850, depthMm: 25, coverMm: 0, crossfall: .02 }, "synthetic");
+  const shape = (head: typeof before) => DETAIL_KIND.solid?.(part, { elements: head.elements, floorMm: 0, whole: true });
+  const a = shape(before), b = shape(changed);
+  expect(a?.form).toBe("mesh");
+  expect(b?.form).toBe("mesh");
+  expect(a).not.toEqual(b);
 });

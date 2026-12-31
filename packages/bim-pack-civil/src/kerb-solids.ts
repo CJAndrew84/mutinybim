@@ -62,7 +62,7 @@ export function kerbFrames(design: CorridorDesign, g: CorridorGeometry, side: Si
 export function kerbStrips(design: CorridorDesign, g: CorridorGeometry) {
   const { kerb } = design;
   if (!kerb) return [];
-  const result: (CorridorGeometry & { bottomMm: readonly number[] })[] = [];
+  const result: (CorridorGeometry & { side: Side; bottomMm: readonly number[] })[] = [];
   for (const side of ["left", "right"] as const) {
     const sign = side === "left" ? 1 : -1;
     const changes = (design.assemblies ?? []).flatMap(p => p.definition.components.flatMap(c =>
@@ -97,7 +97,7 @@ export function kerbStrips(design: CorridorDesign, g: CorridorGeometry) {
         return { stationMm, directionDeg: 0, gradePct: 0, points: sign === 1 ? [top, outer] : [outer, top] };
       });
       const { geometry } = civilLoft(sections, bottomMm, "The kerb", sign === 1 ? 0 : 1);
-      result.push({ ...geometry, bottomMm });
+      result.push({ ...geometry, side, bottomMm });
     }
   }
   return result;

@@ -83,8 +83,7 @@ function put(db: IDBDatabase, slot: string, expected: number, content: string): 
   })
 }
 
-async function startupModel() {
-  const stage = new URLSearchParams(location.search).get('stage')
+async function startupModel(stage = new URLSearchParams(location.search).get('stage')) {
   const filename = stage === 'existing' || stage === 'studies' || stage === 'coordination' || stage === 'assemblies' || stage === 'native' ? stage + '.json' : 'model.json'
   const response = await fetch('/' + filename, { cache: 'no-store' })
   if (!response.ok) throw new Error('Could not open ' + filename + '. Check the site build.')
@@ -120,8 +119,16 @@ type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed'
 
 async function openSession(db: IDBDatabase, slot: string, first: ModelState | undefined, onFailure: (error: unknown) => void) {
   const { version, snapshot } = await fetchSlot(db, slot, first?.modelId)
-  const model: ModelState | undefined = snapshot?.main.head ?? first
+  let model: ModelState | undefined = snapshot?.main.head ?? first
   if (!model) throw new Error('This link points to a model stored in another browser. Open the site model or import a local JSON file.')
+  // Upgrade only the connected example. The immutable source files, history,
+  // original four approaches and older local snapshots are left untouched on open.
+  const stage = /^mill-lane-(proposed|existing|studies)$/.exec(model.modelId)?.[1]
+  if (snapshot && stage && model.elements['r08-dale'] && model.elements['r08-mill'] &&
+      !Object.values(model.elements).some(el => String(el.kind) === 'civil.corridor_detail')) {
+    const { attachExampleDetails } = await import('@permitzip/bim-pack-civil/ui')
+    model = attachExampleDetails(model, first ?? await startupModel(stage))
+  }
   bindPinnedPacks(model)
   let current = version
   let host: InMemoryBranchHost
@@ -152,7 +159,8 @@ async function openSession(db: IDBDatabase, slot: string, first: ModelState | un
     })
     return attempt
   }
-  host = await InMemoryBranchHost.start(model, { schedules: kernelScheduleEvaluator(), meetingVoice: false }, null, {}, snapshot, { save })
+  host = await InMemoryBranchHost.start(model, { schedules: kernelScheduleEvaluator(), meetingVoice: false }, null, {},
+    snapshot ? { ...snapshot, main: { ...snapshot.main, head: model } } : undefined, { save })
   host.onChange(what => { if (what === 'records') void save() })
   const drain = async () => { await host.drain(); await writing }
   return {
