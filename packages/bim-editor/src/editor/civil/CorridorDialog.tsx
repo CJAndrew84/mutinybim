@@ -42,7 +42,7 @@ function download(file: string, type: string, text: string) {
 // The compact table cannot represent these controls. Keep the complete model
 // for read-only reports and exports, and never save a lossy table conversion.
 function needsWorkspace(d: CorridorDesign) {
-  return !!(d.junction || d.openings || d.template.some(v => v.target) || d.offsets || d.kerb || d.tie || d.superelevation ||
+  return !!(d.junction || d.openings || d.targetSources?.length || d.template.some(v => v.target) || d.offsets || d.kerb || d.tie || d.superelevation ||
     d.assemblies || d.assemblyLibrary || d.assets || d.criteria || d.alignment.some(p => p.transition))
 }
 

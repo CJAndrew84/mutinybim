@@ -8,6 +8,7 @@ import { edgeTarget, corridorLengthMm, corridorWidthsAt, horizontalElements, typ
 import { SuperelevationDesigner } from './SuperelevationDesigner'
 import { templates } from './corridor-draft'
 import { Measure } from './CivilMeasure'
+import { edgeName } from './target-edit'
 
 interface Props {
   design: CorridorDesign
@@ -97,8 +98,8 @@ export function WidthControls({ design, stationMm, change, reject, seek }: Edit)
   const { startStationMm: start, widths = [] } = design
   const end = start + corridorLengthMm(design.alignment)
   const at = Math.max(start, Math.min(end, stationMm))
-  const left = edgeTarget(design, 'left')
-  const right = edgeTarget(design, 'right')
+  const left = edgeName(design, 'left')
+  const right = edgeName(design, 'right')
   const occupied = widths.some(p => Math.abs(p.stationMm - at) < 0.001)
   function update(next: Widths, focus?: number) {
     if (next.some(w => w.stationMm < start || w.stationMm > end + 0.001)) return reject('Width chainage lies outside the alignment.')
@@ -110,7 +111,9 @@ export function WidthControls({ design, stationMm, change, reject, seek }: Edit)
   function add() {
     try {
       const points = widths.length ? [at] : [start, ...(at - start >= 0.001 && end - at >= 0.001 ? [at] : []), end]
-      update([...widths, ...points.map(s => corridorWidthsAt({ ...design, offsets: undefined }, s))].sort((a, b) => a.stationMm - b.stationMm))
+      // A new manual row must preserve the fallback widths under both kinds of target.
+      const manual = { ...design, offsets: undefined, template: design.template.map(({ target: _, ...vertex }) => vertex) }
+      update([...widths, ...points.map(s => corridorWidthsAt(manual, s))].sort((a, b) => a.stationMm - b.stationMm))
     } catch (e) { reject(e instanceof Error ? e.message : 'Check width controls.') }
   }
   return <div className={group}>
@@ -119,7 +122,7 @@ export function WidthControls({ design, stationMm, change, reject, seek }: Edit)
       {!left && !right && widths.length > 0 && <Button variant="ghost" size="sm" className="px-1 text-xs" onClick={() => update([])}>Use template</Button>}
     </div>
     {(left || right) && <FieldHint>Horizontal targets override the greyed-out widths. Edit them in Template targets.
-      {left && ' Left · ' + left.name}{right && ' Right · ' + right.name}</FieldHint>}
+      {left && ' Left · ' + left}{right && ' Right · ' + right}</FieldHint>}
     {widths.length > 0 && <div className="flex max-h-56 flex-col gap-1 overflow-auto">
       <div className={widthsGrid + ' sticky top-0 z-10 bg-(--mutiny-panel) pb-1 text-(--mutiny-muted)'}>
         <span /><span>Ch. m</span><span>Left m</span><span>Right m</span>

@@ -101,14 +101,14 @@ export const CORRIDOR_KIND_ROW: ElementKindItem = {
     const graphics: PlanGraphic[] = [{ form: "polyline", closed: true, pen: "medium", points: footprint(r.geometry) }];
     for (const [j, v] of design.template.entries()) {
       if (j === 0 || j === design.template.length - 1 || (v.offsetMm && ctx.detail === "coarse")) continue;
-      if (v.offsetMm === 0 && v.target?.horizontal) {
+      if (v.offsetMm === 0 && (v.target?.horizontal || v.target?.horizontalSource)) {
         graphics.push({ form: "polyline", closed: false, pen: "thin", dash: "center",
           points: sections.flatMap(s => s.axis ? [s.axis] : []) });
         if (ctx.detail === "coarse") continue;
       }
       graphics.push({ form: "polyline", closed: false, pen: "thin",
         points: sections.flatMap(s => s.points[j] ? [s.points[j]] : []),
-        ...(v.offsetMm === 0 && !v.target?.horizontal ? { dash: "center" } : {}) });
+        ...(v.offsetMm === 0 && !v.target?.horizontal && !v.target?.horizontalSource ? { dash: "center" } : {}) });
     }
     if (ctx.discipline === "civil" && ctx.detail !== "coarse") {
       let last = -Infinity;

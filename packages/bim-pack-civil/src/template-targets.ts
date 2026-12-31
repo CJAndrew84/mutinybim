@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { Vec2 } from "@permitzip/bim-kernel";
+import { linkedHeight, linkedOffset } from "./target-sampling";
 import type { CorridorDesign, CorridorSection } from "./corridor-types";
 import { offsetPoint, type RoadStation } from "./road-geometry";
 
@@ -37,23 +39,27 @@ function source(d: CorridorDesign, name: string) {
 /** Resolve once per corridor build, including the events for direct section queries.
  * Edge offsets are included by widthProfile before bends and returns are solved.
  * The junction uses the actual edge elevations at both tangencies. */
-export function templateTargets(d: CorridorDesign, length: number, events: number[]) {
+export function templateTargets(d: CorridorDesign, length: number, events: number[], extra?: Set<number>) {
   if (!d.template.some(t => t.target)) return;
   const names = new Set<string>();
   const last = d.template.length - 1;
   const heights = new Set<number>();
   const values = d.template.map(({ target }, i) => {
     if (!target) return;
-    const { horizontal, vertical } = target;
-    if (horizontal === undefined && !vertical) throw new Error("Select a horizontal or vertical template target.");
-    let offset: Evaluate | undefined;
+    const { horizontal, vertical, horizontalSource, verticalSource } = target;
+    if ((horizontalSource && horizontal) || (verticalSource && vertical)) throw new Error("Choose only one target in each direction.");
+    if (horizontal === undefined && !vertical && !horizontalSource && !verticalSource) throw new Error("Select a horizontal or vertical template target.");
+    let offset: ((f: RoadStation) => number) | undefined;
+    if (horizontalSource && i > 0 && i < last) offset = linkedOffset(d, horizontalSource, events).offset;
     if (horizontal !== undefined) {
       const path = source(d, horizontal);
       if (names.has(path.name) || path.pointControl)
         throw new Error("Use a separate horizontal target at each template vertex.");
       names.add(path.name);
-      offset = series(path.controls, p => p.offsetMm);
+      const at = series(path.controls, p => p.offsetMm);
+      offset = f => at(f.stationMm);
     }
+    if (verticalSource) return { offset, height: linkedHeight(d, verticalSource, events, extra) };
     if (!vertical) return { offset };
     const { mode, controls } = vertical;
     if ((mode !== "relative" && mode !== "absolute") || !controls.length || controls.length > 500)
@@ -74,8 +80,8 @@ export function templateTargets(d: CorridorDesign, length: number, events: numbe
   const frames: RoadStation[] = [];
   return {
     register(f: RoadStation) { frames.push(f); },
-    edgeHeight(f: RoadStation, i: number, z: number) {
-      return i === 0 || i === last ? values[i]?.height?.(f) ?? z : z;
+    edgeHeight(f: RoadStation, i: number, z: number, xy: Vec2) {
+      return i === 0 || i === last ? values[i]?.height?.(f, xy) ?? z : z;
     },
     /** Keep the actual alignment as the reference even when the nominal crown
      * moves. At a junction keep the complete mouth on the solved mainline
@@ -90,13 +96,12 @@ export function templateTargets(d: CorridorDesign, length: number, events: numbe
         const points = row.points.map((p, i) => {
           const v = values[i];
           if (!v || !i || i === last || t === 0) return p;
-          const station = f.stationMm;
-          const offset = v.offset?.(station);
-          const target = v.height?.(f);
+          const offset = v.offset?.(f);
+          const x = offset === undefined ? undefined : t === 1 ? offset : t * offset + (1 - t) * p.offsetMm / f.stretch;
+          const xy = x === undefined ? p : { ...offsetPoint(f, x), offsetMm: x * f.stretch };
+          const target = v.height?.(f, xy);
           const z = target === undefined ? p.z : t === 1 ? target : p.z + t * (target - p.z);
-          if (offset === undefined) return { ...p, z };
-          const x = t === 1 ? offset : t * offset + (1 - t) * p.offsetMm / f.stretch;
-          return { ...offsetPoint(f, x), z, offsetMm: x * f.stretch };
+          return { ...xy, z };
         });
         for (const [i, p] of points.entries()) {
           const prior = points[i - 1];

@@ -9,6 +9,8 @@ import { buildCorridor } from "./corridor-geometry";
 import { corridorDesignSchema, type CorridorDesign, type CorridorGeometry } from "./corridor-types";
 import { kerbStrips } from "./kerb-solids";
 import { resolveJunctions } from "./junction";
+import { sourceLinks } from "./target-sources";
+import { decodeFeatureLineRecord } from "./feature-lines";
 import { CIVIL_CLASS } from "./ids";
 
 export const CORRIDOR_KIND = CIVIL_CLASS.corridor;
@@ -98,7 +100,7 @@ export const SAVE_CORRIDOR_COMMAND: PackCommandDef = {
       const roads = listCorridors(model);
       let family: Map<string, CorridorDesign>;
       try {
-        family = resolveJunctions(roads, id, design);
+        family = resolveJunctions(roads, id, design, model, reader);
       } catch (error) {
         refuse("invalid_value", error instanceof Error ? error.message : "Invalid road junction.", [id]);
       }
@@ -129,3 +131,39 @@ export const SAVE_CORRIDOR_COMMAND: PackCommandDef = {
     });
   },
 };
+
+/** Native path and TIN edits use their existing authorisation and transaction.
+ * Refresh all direct consumers (including surface-relative feature lines) and
+ * the junctions and secondary links below them before the edit can commit. */
+export function rebuildTargetConsumers(reader: TrackedReader, working: ReturnType<typeof draftElements>, source: string) {
+  const touched: ReturnType<typeof asElementId>[] = [];
+  const roads = listCorridors(reader.model);
+  const direct = roads.filter(({ design }) => sourceLinks(design).some(link => {
+    if (link.id === source) return true;
+    if (link.kind !== "string" || link.id.startsWith("import:") || link.id.startsWith("shared:")) return false;
+    const line = reader.find(asElementId(link.id));
+    if (!line) return false;
+    const decoded = decodeFeatureLineRecord(line);
+    return decoded.ok && decoded.featureLine.vertices.some(v => v.relativeToSurfaceId === source);
+  }));
+  const first = direct[0];
+  if (!first) return touched;
+  try {
+    const solved = resolveJunctions(roads, first.id, first.design, { ...reader.model, elements: working }, reader, direct.map(r => r.id));
+    for (const [key, design] of solved) {
+      const id = asElementId(key);
+      const original = reader.get(id);
+      const before = readCorridor(original);
+      const corridor = corridorDesignSchema.parse(design);
+      if (JSON.stringify(corridor) === JSON.stringify(before.design)) continue;
+      const record = { ...original, corridor };
+      const decoded = decodeCorridor(record);
+      if (!decoded.ok) throw new Error(before.design.name + ": " + decoded.reason);
+      working[id] = record;
+      touched.push(id);
+    }
+  } catch (error) {
+    refuse("invalid_value", error instanceof Error ? error.message : "Unable to rebuild connected corridors.", [asElementId(source)]);
+  }
+  return touched;
+}

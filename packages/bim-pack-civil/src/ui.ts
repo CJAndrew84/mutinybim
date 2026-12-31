@@ -24,7 +24,7 @@ export const ADDON_UI = {
 } as const;
 
 export { edgeTarget, boundSide, surfaceCentre } from "./target-links";
-export type { CorridorDesign, CorridorReport, CorridorSection, TemplateTarget } from "./corridor-types";
+export type { CorridorDesign, CorridorReport, CorridorSection, TemplateTarget, TargetLink, TargetSource } from "./corridor-types";
 export { corridorLengthMm, corridorPath, buildCorridor } from "./corridor-geometry";
 export { listCorridors, corridorCommand, type CorridorSummary } from "./corridor-model";
 export { corridorGrounds, previewCorridor } from "./corridor-report";
@@ -36,13 +36,14 @@ export { templateFalls, superelevationAt } from "./superelevation";
 export { designChecks, type DesignFinding } from "./design-checks";
 export { updateAlignment } from "./alignment-design";
 export { corridorSectionAt, corridorWidthsAt } from "./corridor-geometry";
-export { corridorDesignSchema } from "./corridor-types";
+export { corridorDesignSchema, targetSourceSchema } from "./corridor-types";
 export { decodeGradingRecord } from "./surfaces";
 export { surfacePointsMm } from "./contours";
 export { importLandXml } from "./landxml";
 export { importLandXmlCommandSchema } from "./grading-command";
 export { corridorPieces, pointAlong, corridorHit } from "./corridor-geometry";
 export { resolveJunctions } from "./junction";
+export { corridorTargetOptions } from "./target-sources";
 export { roadNetwork, type RoadNetwork } from "./road-network";
 export { roadReport, type RoadReport } from "./road-report";
 export { readNativeAlignmentEdit, previewNativeAlignmentEdit, type NativeAlignmentEdit, type NativeAlignmentReport, type EditAlignmentCommand } from "./native-alignment-edit";

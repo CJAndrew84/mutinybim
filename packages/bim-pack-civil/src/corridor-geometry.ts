@@ -81,7 +81,8 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
   if (design.junction && (left <= 0 || right <= 0)) throw new Error("A side-road mouth needs pavement on both sides of the alignment.");
   const joins = new Map<number, Join>();
   const events = [0, length];
-  const targets = templateTargets(design, length, events);
+  const extra = !query && template.some(p => p.target?.verticalSource?.kind === "terrain") ? new Set<number>() : undefined;
+  const targets = templateTargets(design, length, events, extra);
   const returns = addJunctionEvents(design, events, length);
   addAssemblyEvents(design, events, length);
   const elevation = sampleVertical(design, length, events, MAX_SECTIONS, limit);
@@ -158,9 +159,10 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
       // An edge on the axis of a one-sided template can move independently.
       const offset = index === 0 ? -width.right : index === template.length - 1 ? width.left : offsetMm * factor;
       const height = frame.z + deltaMm * factor + Math.abs(offsetMm) * factor * (offsetMm > 0 ? tilt.left : tilt.right);
+      const xy = offsetPoint(frame, offset);
       return {
-        ...offsetPoint(frame, offset),
-        z: targets?.edgeHeight(frame, index, height) ?? height,
+        ...xy,
+        z: targets?.edgeHeight(frame, index, height, xy) ?? height,
         offsetMm: offset * frame.stretch,
       };
     });
@@ -169,6 +171,11 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
   flareSections(design, rows, returns);
   closeOpeningSeams(design, rows);
   targets?.finish(rows, returns ? Math.min(returns.plans.left.exitMm, returns.plans.right.exitMm) : 0);
+  if (extra?.size) {
+    const refined = [...stations, ...extra].sort((a, b) => a - b).filter((s, i, list) => s - (list[i - 1] ?? -Infinity) > EPS_MM);
+    if (refined.length > MAX_SECTIONS || (refined.length - 1) * (template.length - 1) * 2 > MAX_TIN_FACES) limit();
+    return sampleSections(design, pieces, length, refined);
+  }
   if (!query) return rows;
   const indices = new Map(samples.map((s, idx) => [s, idx]));
   return query.map(q => item(rows, indices.get(q) ?? -1));

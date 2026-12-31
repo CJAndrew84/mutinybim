@@ -21,14 +21,15 @@ export function approachReturn(d: CorridorDesign, side: Side, setback: number,
   const start = initial - setback;
   if (start <= 0) throw new Error("Extend the initial tangent past the through-road edge.");
   const nominal = square.exitMm + setback;
-  const controlled = edgeTarget(d, side);
+  const linked = d.template.at(side === "left" ? -1 : 0)?.target?.horizontalSource;
+  const controlled = linked || edgeTarget(d, side);
   if (nominal < initial && !d.widths && !controlled) return;
   const pieces = corridorPieces(d.alignment);
   const length = pieces.reduce((s, p) => s + p.lengthMm, 0);
   const widths = widthProfile(d, length, [], d.template.at(-1)?.offsetMm ?? 0, -(d.template[0]?.offsetMm ?? 0));
   const width = widths.at(setback)[side];
   if (nominal < initial && Math.abs(widths.at(nominal)[side] - width) < .000001 &&
-      !widths.controls.some(p => p.distance > setback && p.distance < nominal && p[side] !== width)) {
+      !widths.controls.some(p => p.distance > setback && p.distance < nominal && Math.abs(p[side] - width) > .000001)) {
     // A control exactly at the nominal exit can start a taper there. An
     // unchanged width up to the exit alone doesn't guarantee a tangent join.
     if (controlled && Math.abs(widths.at(nominal + .001)[side] - width) > 1e-8)
@@ -57,7 +58,10 @@ export function approachReturn(d: CorridorDesign, side: Side, setback: number,
     const s = run + setback, f = frame(run), w = widths.at(s)[side];
     const i = widths.controls.findIndex(p => p.distance > s);
     const a = widths.controls[i - 1], b = widths.controls[i];
-    const slope = a && b ? (b[side] - a[side]) / (b.distance - a.distance) : 0;
+    // On a curved reference the slope between knots is not constant.
+    const lo = Math.max(0, s - .0005), hi = Math.min(length, s + .0005);
+    const slope = linked ? (widths.at(hi)[side] - widths.at(lo)[side]) / (hi - lo) :
+      a && b ? (b[side] - a[side]) / (b.distance - a.distance) : 0;
     const speed = 1 - f.k * w;
     if (speed <= 0) return null;
     const heading = Math.atan2(speed * Math.sin(f.h) + slope * f.ny, speed * Math.cos(f.h) + slope * f.nx);

@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { elementsOfKind, type ModelState } from '@permitzip/bim-kernel'
 import {
-  corridorCommand, corridorDesignSchema, corridorGrounds, corridorLengthMm, corridorSectionAt, horizontalElements, listCivilNetworks, listCorridors, previewCorridor, roadJunctions, type NativeJunctionEdit,
+  corridorTargetOptions, corridorCommand, corridorDesignSchema, corridorGrounds, corridorLengthMm, corridorSectionAt, horizontalElements, listCivilNetworks, listCorridors, previewCorridor, roadJunctions, type NativeJunctionEdit,
   updateAlignment, resolveJunctions, offsetAlignments, buildCorridor, kerbStrips, type CorridorDesign, type CorridorSummary,
 } from '@permitzip/bim-pack-civil/ui'
 import type { NetworkDraft } from './NetworkDesigner'
@@ -71,15 +71,16 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
   const [highlight, selectOffset] = useState(initialPlacement ? 'assembly/' + initialPlacement.id : initialAssemblyId ? 'preset/' + initialAssemblyId : '')
   const family = useMemo(() => {
     try {
-      const linked = resolveJunctions(roads, draftId, state.design)
+      const linked = resolveJunctions(roads, draftId, state.design, model)
       const result = linked.get(draftId) ?? state.design
       for (const [id, related] of linked) if (id !== draftId) kerbStrips(related, buildCorridor(related))
       return { linked, result, error: '' }
     } catch (e) {
       return { linked: new Map<string, CorridorDesign>(), result: state.design, error: reason(e) }
     }
-  }, [roads, state.design, draftId])
+  }, [roads, state.design, draftId, model])
   const design = family.result
+  const targetOptions = useMemo(() => corridorTargetOptions(model, roads, draftId, design), [model, roads, draftId, design])
   const [mode, modeTo] = useState<Mode>(initialMode ?? (initialAssemblyId ? 'Library' : 'Horizontal'))
   const [selectedVertex, selectVertex] = useState(0)
   const vertex = Math.min(selectedVertex, design.template.length - 1)
@@ -215,7 +216,7 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
       const next = updateAlignment(design, patch)
       if (patch.alignment) horizontalElements(next.alignment)
       if (patch.junction) {
-        const result = resolveJunctions(roads, draftId, next).get(draftId)
+        const result = resolveJunctions(roads, draftId, next, model).get(draftId)
         if (result) return record(result)
       }
       record(next)
@@ -247,7 +248,7 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
   }
   return {
     model, native, axis, construction, strips, openNative, junctions, editBlocked: services.editBlocked, serverFeatures: services.serverFeatures, signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
-    vertex, selectVertex, networkLimits, setNetworkLimits, networkDraft, setNetworkDraft, strings, highlight, selectOffset, labelled, roads, grounds, ground, setGround, road, current, design, report, section, stationMm, seek, end,
+    targetOptions, vertex, selectVertex, networkLimits, setNetworkLimits, networkDraft, setNetworkDraft, strings, highlight, selectOffset, labelled, roads, grounds, ground, setGround, road, current, design, report, section, stationMm, seek, end,
     dirty, saving, blocked, notice, problem, fail, notify, issue, reset, levelId,
     mode, modeTo, others, otherDesigns, change, record, choose, withDiscard, pending, confirmDiscard, cancelDiscard: () => request(null), apply, undo, redo, past, future,
     h: Math.min(h, design.alignment.length - 1), hPoint, v: Math.min(v, design.profile.length - 1), vPoint,

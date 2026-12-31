@@ -119,7 +119,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 
 ## civil.saveCorridor
 
-Create a 3D road or edit one using its expectedVersion. Use local millimetres, increasing profile chainages and template offsets increasing from right to left through (0,0). Set widths for tapers and kerb for strips. Set template[].target.horizontal to the name of a signed offset alignment (left positive, right negative). Independently set target.vertical.mode to relative for a difference above the alignment profile or absolute for local elevation. Supply vertical.controls in increasing stationMm order with a levelMm at each station. Both targets interpolate linearly and hold end values. Removing a target restores the corresponding nominal dimension. For a T-junction save a continuous mainline first. Set junction on the side road with mainId, mainline stationMm, side and both return radii. The first tangent meets a straight, constant-width main edge at right angles. The command solves connected corridors in dependency order, including ties, kerb returns and openings. Read affected records again after saving.
+Create a 3D road or edit one using its expectedVersion. Use local millimetres, increasing profile chainages and template offsets increasing from right to left through (0,0). Set widths for tapers and kerb for strips. Set template[].target.horizontal to the name of a signed offset alignment (left positive, right negative). Independently set target.vertical.mode to relative for a difference above the alignment profile or absolute for local elevation. Supply vertical.controls in increasing stationMm order with a levelMm at each station. These schedules interpolate linearly and hold end values. For linked template targets, replace the corresponding schedule with horizontalSource or verticalSource. Give kind (alignment, string or, for levels only, terrain), source id and optional adjustMm (positive left or up). Use the other corridor, feature line or surface ID for model links. For external reference strings and TINs, attach targetSources with stable import: IDs, local XYZ in mm and zero-based faces. Removing a target restores the corresponding nominal dimension. For a T-junction save a continuous mainline first. Set junction on the side road with mainId, mainline stationMm, side and both return radii. The first tangent meets a straight, constant-width main edge at right angles. The command solves connected corridors in dependency order, including ties, kerb returns and openings. Read affected records again after saving.
 
 ```ts
 saveCorridor(ctx: ScriptContext, spec: CivilCorridorSpec): string
@@ -127,7 +127,7 @@ saveCorridor(ctx: ScriptContext, spec: CivilCorridorSpec): string
 
 Topics: civil, civil infrastructure, roads, road design, road corridor, highway, carriageway, horizontal alignment, vertical alignment, vertical profile, vertical curve, cross section template, chainage, stationing, crossfall, pavement, T-junction, kerb returns, mainline, side road, offset alignments, width controls, kerbs, Mill Lane, street lighting, traffic signals, road markings, highway assets, traffic signs, barriers
 
-Search phrases: create a road, design a highway, highway corridor, create a road corridor, edit a road corridor, road alignment and profile, road widening, carriageway taper, variable road width, connect side road to mainline, create a junction, generate kerb returns, create offset alignments, taper road edges, template targets, horizontal target, vertical target, dependent alignments
+Search phrases: create a road, design a highway, highway corridor, create a road corridor, edit a road corridor, road alignment and profile, road widening, carriageway taper, variable road width, connect side road to mainline, create a junction, generate kerb returns, create offset alignments, taper road edges, template targets, horizontal target, vertical target, dependent alignments, separate alignment target, terrain surface target, external reference string, link a feature line, drape template point on a TIN
 
 <details><summary>Example script</summary>
 
@@ -177,10 +177,32 @@ export default defineScript({
         }
       ],
       "depthMm": 475,
+      // Synthetic survey string south of Dale Road. Keep the import ID when revising its XYZ.
+      "targetSources": [{
+        "kind": "string", "id": "import:dale-survey", "name": "Dale Road south survey",
+        "points": [
+          { "x": -120000, "y": -2050, "z": 1067.5 },
+          { "x": -45000, "y": -2050, "z": 317.5 },
+          { "x": -22500, "y": -2050, "z": 109.375 },
+          { "x": 0, "y": -2050, "z": -65 },
+          { "x": 22500, "y": -2050, "z": -205.625 },
+          { "x": 45000, "y": -2050, "z": -312.5 },
+          { "x": 120000, "y": -2050, "z": -612.5 }
+        ]
+      }],
       "template": [
         {
           "offsetMm": -3500,
           "deltaMm": -87.5
+        },
+        // Set the lane break 50 mm left of the string and 15 mm above it.
+        {
+          "offsetMm": -2000,
+          "deltaMm": -50,
+          "target": {
+            "horizontalSource": { "kind": "string", "id": "import:dale-survey", "adjustMm": 50 },
+            "verticalSource": { "kind": "string", "id": "import:dale-survey", "adjustMm": 15 }
+          }
         },
         {
           "offsetMm": 0,

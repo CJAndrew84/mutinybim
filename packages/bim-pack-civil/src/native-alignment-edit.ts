@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { rebuildTargetConsumers } from "./corridor-model";
 import { z } from "zod";
 import {
   asElementId, draftElements, executeCommand, finish, guard, pathPieces, refuse, TrackedReader, unitSystemOf,
@@ -216,7 +217,8 @@ function editAlignment(model: ModelState, command: PackCommand): ExecuteResult {
   const working = draftElements(model.elements);
   working[id] = { ...axis.element, typeName: data.name, placement, position: placement.start };
   checkArms(reader, working, data.alignmentId);
-  return finish(reader, working, [id], [], () => [], { summary: [`Edited centreline ${data.name}.`] });
+  const related = rebuildTargetConsumers(reader, working, id);
+  return finish(reader, working, [id, ...related], [], () => [], { summary: [`Edited centreline ${data.name}.`] });
 }
 
 export const EDIT_ALIGNMENT_COMMAND: PackCommandDef = {

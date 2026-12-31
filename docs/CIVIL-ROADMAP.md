@@ -4,6 +4,21 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
+## Template targets from other geometry · 31 December 2026
+
+[Mill Lane walkthrough](HIGHWAY-CORRIDORS.md#link-a-separate-alignment-survey-string-or-terrain) · [Dependency checks](../packages/bim-pack-civil/__tests__/linked-corridor-dependencies.test.ts) · [Section sampling](../packages/bim-pack-civil/__tests__/target-sampling.test.ts) · [Editor checks](../packages/bim-editor/__tests__/civil-linked-targets.test.tsx)
+
+- [x] Use a separate Civil or native alignment and evaluate its own profile at the section intersection. Keep a signed adjustment per direction.
+- [x] Link 3D feature lines, grading surfaces and imported XYZ or triangulated CSV data. Reuse an import on another corridor. Reload revisions by stable ID.
+- [x] Rebuild affected corridors and junctions on source edits. Block dependency cycles, missing sources, ambiguous intersections, lost terrain coverage and crossing points.
+- [x] Extend the script kit, JSON view and LandXML section extension. Run the Civil example and a separate read-only script preview.
+- [x] Verify the combined model in Chromium WebGL2 with the linked R08 site visible. Reopen the revised design in a fresh tab. Exercise CSV import, replacement, a terrain revision, independent adjustments and refused coverage in a 414 × 810 touch viewport.
+- [ ] Repeat the Mill Lane checks on the deployed test bed and compare the served files with the staged build.
+
+**Staged checks.** The 23 focused suites passed all 201 tests. The Civil example ran successfully. Eight searches through a separate local MCP client returned `civil.saveCorridor` first. The seven-step preview reported five creations and left the model summary unchanged. The synthetic [XYZ string](civil-samples/Mill-Lane-survey-string.csv) and [trial terrain](civil-samples/Mill-Lane-trial-terrain.csv) match the data checked in the browser.
+
+**Scope.** Survey files use model-local metres. Replace the file on the owning corridor to bring in a revision. Future work includes station-limited links, picking branches of intersecting strings, transforming third-party survey grids on import and synchronisation with remote reference files.
+
 ## Template targets · 31 December 2026
 
 [Designer walkthrough](HIGHWAY-CORRIDORS.md#template-targets) · [Geometry tests](../packages/bim-pack-civil/__tests__/template-targets.test.ts) · [Exchange tests](../packages/bim-pack-civil/__tests__/template-target-exchange.test.ts)
@@ -36,7 +51,7 @@ In a separate local MCP session, searching for “template targets” returned `
 
 The combined repository check passed 42 source guard suites (177 tests passed, two skipped), 50 generated document checks, lockfile, dependency licence and package boundary checks. Its benchmark launcher could not open a local socket. All 12 benchmark cases passed separately through the Node loader. The combined run timed out during type checking. The standalone repository-wide type check was killed with exit code 137. The full type check remains open. The checked-in third-party notice differs from this machine’s installed dependency list, including platform-specific binaries. No dependencies changed in this work. Full type-aware lint, wider tests and contributor sign-off remain open for upstream review.
 
-The horizontal source is a named offset on the same corridor. Vertical targets are profiles defined by chainage with linear interpolation. Live targets from separate alignments, terrain surfaces and external reference strings remain future work.
+The original offset and level schedules remain available. The extension above adds separate geometry sources to both selectors.
 
 ## Corridor dependencies and edge targets · 31 December 2026
 

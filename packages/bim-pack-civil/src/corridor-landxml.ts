@@ -3,11 +3,11 @@ import { z } from "zod";
 import type { SiteFrame } from "@permitzip/bim-kernel";
 import { landXmlSpiral } from "./clothoid";
 import { buildCorridor, corridorPieces } from "./corridor-geometry";
-import { corridorDesignSchema, type CorridorDesign } from "./corridor-types";
+import { corridorDesignSchema, targetLinkSchema, targetSourceSchema, type CorridorDesign } from "./corridor-types";
 import { gridFrame } from "./landxml-frame";
 import { type LandXmlAlignment, type LandXmlProfile, parseLandXmlAlignments } from "./landxml-networks";
 import type { LandXmlPlacement } from "./landxml";
-import { axisXml, documentStart, finishedSurfaceXml, transformTarget } from "./landxml-write";
+import { axisXml, documentStart, finishedSurfaceXml, transformSource, transformTarget } from "./landxml-write";
 
 /** LandXML 1.2, model-local coordinates. Preserve the analytic elements as well as the sampled finished TIN. */
 export function corridorLandXml(input: CorridorDesign, generatedAt?: Date): string {
@@ -18,7 +18,7 @@ export function corridorLandXml(input: CorridorDesign, generatedAt?: Date): stri
     ...documentStart(undefined, undefined, generatedAt),
     "<Surfaces>", finishedSurfaceXml(frame, design, geometry), "</Surfaces>",
     '<Alignments name="Corridors">', axisXml(frame, design, geometry.lengthMm, undefined, undefined,
-      design.offsets?.length || design.template.some(t => t.target) ? design : undefined), "</Alignments></LandXML>",
+      design.offsets?.length || design.targetSources?.length || design.template.some(t => t.target) ? design : undefined), "</Alignments></LandXML>",
   ].join("\n");
 }
 
@@ -26,9 +26,11 @@ const offsetName = z.string().trim().min(1).max(80);
 const side = z.enum(["left", "right"]);
 const offsetSchedule = z.array(z.strictObject({ stationMm: z.number(), offsetMm: z.number() })).min(1).max(500);
 const sectionSchema = z.strictObject({
+  targetSources: z.array(targetSourceSchema).max(16).optional(),
   template: z.array(z.strictObject({
     offsetMm: z.number(), deltaMm: z.number(),
     target: z.strictObject({
+      horizontalSource: targetLinkSchema.optional(), verticalSource: targetLinkSchema.optional(),
       horizontal: offsetName.optional(),
       vertical: z.strictObject({
         mode: z.enum(["relative", "absolute"]),
@@ -69,6 +71,8 @@ function sectionDefaults(route: LandXmlAlignment, defaults: CorridorDesign, fram
       offsetMm: p.offsetMm / scale, deltaMm: p.deltaMm / scale,
       ...(p.target && { target: transformTarget(p.target, 1 / scale, elevation) }),
     })),
+    ...(section.targetSources && { targetSources: section.targetSources.map(source =>
+      transformSource(source, 1 / scale, p => frame.toLocal({ x: p.x / 1000, y: p.y / 1000, z: p.z / 1000 }))) }),
     depthMm: section.depthMm / scale, intervalMm: section.intervalMm / scale,
     widths: section.widths?.map(p => ({ stationMm: p.stationMm / scale, leftMm: p.leftMm / scale, rightMm: p.rightMm / scale })),
     ...(offsets ? { offsets: offsets.map(o => ({ ...o,

@@ -61,7 +61,7 @@ export function designChecks(design: CorridorDesign): DesignFinding[] {
   // Explicit levels and moving crowns can change crossfall independently
   // of the nominal banking table. Test the actual sections on those strips.
   const last = design.template.length - 1;
-  const driven = design.template.map(({ target }, i) => !!target && (!!target.vertical || (i > 0 && i < last)));
+  const driven = design.template.map(({ target }, i) => !!target && (!!target.vertical || !!target.verticalSource || (i > 0 && i < last)));
   if (driven.some(Boolean)) {
     const sections = buildCorridor(design).sections;
     for (const [i, active] of driven.entries()) {
@@ -75,7 +75,7 @@ export function designChecks(design: CorridorDesign): DesignFinding[] {
         }
         check("crossfall", atMm, worst, criteria.maxCrossfallPct, "%", "Sampled crossfall between vertices " + i + " and " + (i + 1));
       }
-      if (!design.template[i]?.target?.vertical) continue;
+      if (!design.template[i]?.target?.vertical && !design.template[i]?.target?.verticalSource) continue;
       let worst = 0, atMm = start;
       for (const [j, r] of sections.entries()) {
         const prev = sections[j - 1], a = prev?.points[i], b = r.points[i];

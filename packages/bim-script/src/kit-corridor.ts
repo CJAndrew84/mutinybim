@@ -54,6 +54,23 @@ export interface CivilAssemblyItem {
 }
 export interface CivilImportedRoad { design: CivilCorridorDesign; profileName: string; declaredGrid: boolean }
 
+/** Link by model ID or by the stable import: ID of an attached survey. Positive adjustments go left or up. */
+export interface CivilTargetLink {
+  readonly id: string;
+  readonly kind: "alignment" | "string" | "terrain";
+  readonly adjustMm?: number;
+}
+export type CivilTargetSource = {
+  readonly id: string;
+  readonly name: string;
+} & (
+  | { readonly kind: "alignment"; readonly startStationMm: number;
+      readonly alignment: CivilCorridorDesign["alignment"]; readonly profile: CivilCorridorDesign["profile"] }
+  | { readonly kind: "string"; readonly points: readonly { readonly x: number; readonly y: number; readonly z: number }[] }
+  | { readonly kind: "terrain"; readonly points: readonly { readonly x: number; readonly y: number; readonly z: number }[];
+      readonly faces: readonly { readonly a: number; readonly b: number; readonly c: number }[] }
+);
+
 /** Numeric millimetres throughout. East is +x, north is +y and elevations use project zero. */
 export interface CivilCorridorDesign {
   readonly assemblyLibrary?: readonly CivilAssemblyDefinition[];
@@ -67,12 +84,19 @@ export interface CivilCorridorDesign {
   /** Absolute chainages from start to end. Optional parabolic curve lengths at interior grade intersections. */
   readonly profile: readonly { readonly stationMm: number; readonly elevationMm: number; readonly curveLengthMm?: number }[];
   readonly intervalMm: number;
+  /** Local XYZ in mm and zero-based TIN faces. Supply imported strings and surfaces here.
+   * Linked project sources are resolved again on save. */
+  readonly targetSources?: readonly CivilTargetSource[];
   /** Increasing nominal offsets from right to left, including (0,0). Any vertex can carry one or both template targets.
    * Horizontal names a signed offset alignment. Vertical levels are local elevations or differences above the profile.
    * Use increasing stations in mm. Values interpolate linearly and hold at either end. */
   readonly template: readonly {
     readonly offsetMm: number; readonly deltaMm: number;
     readonly target?: {
+      /** Choose a separate alignment or string instead of a local offset. */
+      readonly horizontalSource?: CivilTargetLink;
+      /** Choose an alignment profile, string level or terrain instead of a level schedule. */
+      readonly verticalSource?: CivilTargetLink;
       readonly horizontal?: string;
       readonly vertical?: {
         readonly mode: "relative" | "absolute";

@@ -13,7 +13,7 @@ import { buildCorridor, roadAssetSchedule, widthProfile } from "./corridor-geome
 import type { KerbReturnDesign } from "./kerb-return";
 import { resolveJunctions } from "./junction";
 import { edgeTarget } from "./target-links";
-import type { CorridorGeometry } from "./corridor-types";
+import type { CorridorGeometry, TargetLink, TargetSource } from "./corridor-types";
 
 type Frame = ReturnType<typeof gridFrame>;
 const zero = { x: 0, y: 0, z: 0 };
@@ -67,10 +67,34 @@ function assets(road: CorridorSummary, geometry: CorridorGeometry, modelId: stri
   });
 }
 
+/** Keep the independent source geometry inspectable on the exchange grid.
+ * Adjustment distances never include the site's origin translation. */
+function sourceRecord(source: TargetSource, frame: Frame) {
+  if (source.kind !== "alignment") return { ...source, points: source.points.map(frame.toGrid) };
+  const m = frame.scale / 1000;
+  return {
+    id: source.id, name: source.name, kind: source.kind, startStationM: source.startStationMm * m,
+    alignment: source.alignment.map(p => {
+      const { x, y } = frame.toGrid({ x: p.xMm, y: p.yMm, z: 0 });
+      const t = p.transition;
+      return { x, y, bulge: p.bulge, transition: t && {
+        lengthM: t.lengthMm * m, startCurvaturePerM: t.startCurvaturePerM / frame.scale, endCurvaturePerM: t.endCurvaturePerM / frame.scale,
+      } };
+    }),
+    profile: source.profile.map(p => ({
+      stationM: p.stationMm * m, elevationM: frame.toGrid({ x: 0, y: 0, z: p.elevationMm }).z,
+      curveLengthM: p.curveLengthMm === undefined ? undefined : p.curveLengthMm * m,
+    })),
+  };
+}
+
 /** The civil view is derived. The native records remain the sole source for editing. */
 export function civilExchange(model: ModelState) {
   const site = siteOf(model), f = gridFrame(site);
   const m = f.scale / 1000;
+  const link = (t?: TargetLink) => t && ({
+    kind: t.kind, id: t.id, adjustM: t.adjustMm === undefined ? undefined : t.adjustMm * m,
+  });
   const controls = (r?: KerbReturnDesign) => r && ({
     exitRadiusM: r.exitRadiusMm === undefined ? undefined : r.exitRadiusMm * m, splitPct: r.splitPct,
     liftM: r.liftMm === undefined ? undefined : r.liftMm / 1000,
@@ -95,15 +119,18 @@ export function civilExchange(model: ModelState) {
     const pointControls = d.offsets?.filter(o => o.pointControl);
     const names = new Set(d.template.map(t => t.target?.horizontal));
     const horizontal = d.offsets?.filter(o => names.has(o.name));
-    const widths = edgeTarget(d, "left") || edgeTarget(d, "right") ? widthProfile(d, g.lengthMm, [], d.template.at(-1)?.offsetMm ?? 0,
+    const linkedEdge = d.template[0]?.target?.horizontalSource || d.template.at(-1)?.target?.horizontalSource;
+    const widths = linkedEdge || edgeTarget(d, "left") || edgeTarget(d, "right") ? widthProfile(d, g.lengthMm, [], d.template.at(-1)?.offsetMm ?? 0,
       -(d.template[0]?.offsetMm ?? 0)).controls.map(p => ({
         stationMm: d.startStationMm + p.distance, leftMm: p.left, rightMm: p.right,
       })) : d.widths;
     return {
       id, revision, levelId, name: d.name, alignment: alignmentRecord(road, model.modelId, site, g),
+      ...(d.targetSources?.length && { targetSources: d.targetSources.map(s => sourceRecord(s, f)) }),
       template: d.template.map(({ offsetMm, deltaMm, target }) => ({
         offsetM: offsetMm / 1000, deltaM: deltaMm / 1000,
         ...(target && { target: {
+          horizontalSource: link(target.horizontalSource), verticalSource: link(target.verticalSource),
           horizontal: target.horizontal,
           vertical: target.vertical && {
             mode: target.vertical.mode,
@@ -183,11 +210,15 @@ export function readCivilProject(text: string, source: string): ModelState {
   const priorById = new Map(roads.map(r => [r.id, r.design]));
   const checked = new Set<string>();
   for (const r of roads) {
-    if (checked.has(r.id) || (!r.design.junction && !r.design.openings && !r.design.tie)) continue;
-    for (const [id, resolved] of resolveJunctions(roads, r.id, r.design)) {
+    const linked = r.design.template.some(t => t.target?.horizontalSource || t.target?.verticalSource);
+    if (checked.has(r.id) || (!linked && !r.design.junction && !r.design.openings && !r.design.tie)) continue;
+    for (const [id, resolved] of resolveJunctions(roads, r.id, r.design, model)) {
       checked.add(id);
       const prior = priorById.get(id);
-      if (!agrees(JSON.parse(finiteJson(resolved)), JSON.parse(finiteJson(prior)))) throw new Error("Inconsistent junction geometry in " + source + ".");
+      if (!agrees(JSON.parse(finiteJson(resolved)), JSON.parse(finiteJson(prior)))) {
+        const kind = prior?.targetSources?.length ? "template target" : "junction";
+        throw new Error("Inconsistent " + kind + " geometry in " + source + ".");
+      }
     }
   }
   if (view !== undefined) {

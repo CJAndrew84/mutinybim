@@ -43,10 +43,32 @@ export default defineScript({
         }
       ],
       "depthMm": 475,
+      // Synthetic survey string south of Dale Road. Keep the import ID when revising its XYZ.
+      "targetSources": [{
+        "kind": "string", "id": "import:dale-survey", "name": "Dale Road south survey",
+        "points": [
+          { "x": -120000, "y": -2050, "z": 1067.5 },
+          { "x": -45000, "y": -2050, "z": 317.5 },
+          { "x": -22500, "y": -2050, "z": 109.375 },
+          { "x": 0, "y": -2050, "z": -65 },
+          { "x": 22500, "y": -2050, "z": -205.625 },
+          { "x": 45000, "y": -2050, "z": -312.5 },
+          { "x": 120000, "y": -2050, "z": -612.5 }
+        ]
+      }],
       "template": [
         {
           "offsetMm": -3500,
           "deltaMm": -87.5
+        },
+        // Set the lane break 50 mm left of the string and 15 mm above it.
+        {
+          "offsetMm": -2000,
+          "deltaMm": -50,
+          "target": {
+            "horizontalSource": { "kind": "string", "id": "import:dale-survey", "adjustMm": 50 },
+            "verticalSource": { "kind": "string", "id": "import:dale-survey", "adjustMm": 15 }
+          }
         },
         {
           "offsetMm": 0,

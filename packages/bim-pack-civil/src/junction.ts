@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { asElementId, type ModelState, type TrackedReader } from "@permitzip/bim-kernel";
+import { bindSources, sharedSources, sourceLinks } from "./target-sources";
 import { surfaceCentre } from "./target-links";
 import type { CorridorDesign, CorridorSection } from "./corridor-types";
 import { corridorPieces, corridorSectionAt, corridorWidthsAt, widthProfile } from "./corridor-geometry";
@@ -30,11 +32,23 @@ export function solveCorridorConnection(through: CorridorDesign, d: CorridorDesi
   const heading = at.directionDeg * DEG + sign * Math.PI / 2;
   if (Math.hypot(axis.x + Math.cos(heading) * setbackMm - p.x, axis.y + Math.sin(heading) * setbackMm - p.y) > .001)
     throw new Error("Use normal sections at the mainline opening.");
-  const widths = corridorWidthsAt(d, d.startStationMm + setbackMm);
+  // Preserve the side road's bends by transforming all points with one rigid motion.
+  const rotation = angle(heading - Math.atan2(second.yMm - first.yMm, second.xMm - first.xMm));
+  const c = Math.cos(rotation), s = Math.sin(rotation);
+  // Re-solving the same pose must not introduce round-off drift in descendants.
+  const unchanged = first.xMm === axis.x && first.yMm === axis.y && Math.abs(rotation) < 1e-13;
+  const alignment = unchanged ? d.alignment : d.alignment.map(pt => {
+    const dx = pt.xMm - first.xMm, dy = pt.yMm - first.yMm;
+    return { ...pt, xMm: axis.x + dx * c - dy * s, yMm: axis.y + dx * s + dy * c };
+  });
+  // A section intersects its source in the final plan position.
+  const positioned = { ...d, alignment, ...(d.sectionDirectionDeg === undefined ? {} :
+    { sectionDirectionDeg: (heading / DEG + 450) % 360 }) };
+  const widths = corridorWidthsAt(positioned, d.startStationMm + setbackMm);
   // Follow the side-road offsets at their true chainages, even when the
   // return ends on the first bend or a width taper before or on that bend.
-  const left = widths.leftMm + corridorReturnPlan(j, "left", d, setbackMm).entryMm;
-  const right = widths.rightMm + corridorReturnPlan(j, "right", d, setbackMm).entryMm;
+  const left = widths.leftMm + corridorReturnPlan(j, "left", positioned, setbackMm).entryMm;
+  const right = widths.rightMm + corridorReturnPlan(j, "right", positioned, setbackMm).entryMm;
   const fromMm = stationMm - (j.side === "left" ? left : right);
   const toMm = stationMm + (j.side === "left" ? right : left);
   // A connected approach can carry further junctions only on the built road
@@ -72,15 +86,6 @@ export function solveCorridorConnection(through: CorridorDesign, d: CorridorDesi
     const station = main.startStationMm + w.distance;
     if (station > fromMm && station < toMm && station !== stationMm) grade(station);
   }
-  // Preserve the side road's bends by transforming all points with one rigid motion.
-  const rotation = angle(heading - Math.atan2(second.yMm - first.yMm, second.xMm - first.xMm));
-  const c = Math.cos(rotation), s = Math.sin(rotation);
-  // Re-solving the same pose must not introduce round-off drift in descendants.
-  const unchanged = first.xMm === axis.x && first.yMm === axis.y && Math.abs(rotation) < 1e-13;
-  const alignment = unchanged ? d.alignment : d.alignment.map(pt => {
-    const dx = pt.xMm - first.xMm, dy = pt.yMm - first.yMm;
-    return { ...pt, xMm: axis.x + dx * c - dy * s, yMm: axis.y + dx * s + dy * c };
-  });
   const profile = [...d.profile];
   const secondPvi = profile[1];
   if (!secondPvi) throw new Error("Add a side road profile.");
@@ -104,71 +109,99 @@ export function solveCorridorConnection(through: CorridorDesign, d: CorridorDesi
   if (tapered && (!d.kerb || !main.kerb)) throw new Error("A kerb transition needs kerbs on both connected roads.");
   const tie = { setbackMm, grade: (backGrade + aheadGrade) / 2, backGrade, aheadGrade, levelMm: p.z,
     ...(tapered && main.kerb ? { mainKerb: main.kerb } : {}) };
-  const design = { ...d, alignment, profile, tie, ...(d.sectionDirectionDeg === undefined ? {} :
-    { sectionDirectionDeg: (heading / DEG + 450) % 360 }) };
+  const design = { ...positioned, profile, tie };
   return { design, opening: { side: j.side, fromMm, toMm, stationMm } };
 }
 
-/** Find each affected root before solving. Following parent IDs iteratively
- * also catches indirect cycles without recursion over user-supplied links. */
-function rootOf(roads: ReadonlyMap<string, CorridorDesign>, key: string) {
-  const seen = new Set<string>();
-  for (;;) {
-    const current = roads.get(key);
-    if (!current) throw new Error("The referenced mainline is missing.");
-    if (seen.has(key)) throw new Error("A junction needs distinct roads. The proposed connection creates a dependency cycle.");
-    if (!current.junction) return key;
-    seen.add(key);
-    key = current.junction.mainId;
-  }
-}
-
-/** Rebuild parent first, then descendants in one preview or model edit. A
- * reparent or detach must also heal the opening on the former parent. */
-export function resolveJunctions(roads: readonly Road[], id: string, draft: CorridorDesign): Map<string, CorridorDesign> {
+/** Rebuild the impacted junction families and every downstream target once.
+ * Parent pose and profile precede the side road. Opening cuts are applied last
+ * and never feed back into the uncut source alignment. */
+export function resolveJunctions(roads: readonly Road[], id: string, draft: CorridorDesign,
+  model?: ModelState, reader?: TrackedReader, additional: readonly string[] = []): Map<string, CorridorDesign> {
   const all = new Map(roads.map(r => [r.id, r.design]));
-  const levels = new Map(roads.map(r => [r.id, r.levelId]));
   const previous = all.get(id);
-  // Never accept caller-supplied cuts or an old cached level as a new constraint.
   const { openings: _openings, tie: _tie, ...clean } = draft;
   all.set(id, draft.junction && previous?.tie ? { ...clean, tie: previous.tie } : clean);
-  // A new chainage datum changes labels, not the physical tie positions.
-  // Only direct children reference chainages on the edited alignment.
   const delta = previous ? draft.startStationMm - previous.startStationMm : 0;
   if (delta) for (const [key, road] of all) {
     const j = road.junction;
     if (j?.mainId === id) all.set(key, { ...road, junction: { ...j, stationMm: j.stationMm + delta } });
   }
   validateRoadSignals(all.values());
-  const children = new Map<string, string[]>();
+  const files = sharedSources(all);
+  const affected = new Set([id, ...additional]);
+  if (previous?.junction) affected.add(previous.junction.mainId);
+  const downstream = new Map<string, Set<string>>();
+  const inputs = new Map<string, Set<string>>();
+  const levels = new Map(roads.map(r => [r.id, r.levelId]));
   for (const [key, road] of all) {
+    const before = new Set<string>();
     const parent = road.junction?.mainId;
-    if (!parent) continue;
-    const list = children.get(parent) ?? [];
-    list.push(key);
-    children.set(parent, list);
-  }
-  const pending = new Set([rootOf(all, id)]);
-  if (previous?.junction) pending.add(rootOf(all, previous.junction.mainId));
-  const changed = new Map<string, CorridorDesign>();
-  for (const key of pending) {
-    const main = all.get(key);
-    if (!main) throw new Error("The referenced mainline is missing.");
-    const openings: Opening[] = [];
-    for (const child of children.get(key) ?? []) {
-      const side = all.get(child);
-      if (!side) throw new Error("The connected side road is missing.");
-      if (levels.get(key) && levels.get(child) && levels.get(key) !== levels.get(child))
-        throw new Error("Join roads on the same site level.");
-      const result = solveCorridorConnection(main, side);
-      if (openings.some(o => o.side === result.opening.side && openingsOverlap(o, result.opening, 0)))
-        throw new Error("The kerb returns overlap another junction.");
-      openings.push(result.opening);
-      all.set(child, result.design);
-      pending.add(child);
+    if (parent) before.add(parent);
+    for (const link of sourceLinks(road)) {
+      if (link.kind === "alignment" && all.has(link.id)) before.add(link.id);
+      const owner = files.get(link.id)?.owner;
+      if (owner) before.add(owner);
+      // The removed source must also invalidate all its former consumers.
+      if (link.id.startsWith("shared:") && !owner) affected.add(key);
     }
-    const { openings: _old, ...base } = main;
-    changed.set(key, openings.length ? { ...base, openings } : base);
+    inputs.set(key, before);
+    for (const source of before) {
+      const children = downstream.get(source) ?? new Set<string>();
+      children.add(key);
+      downstream.set(source, children);
+    }
+  }
+  // Visiting a junction also heals the parent's cut and all sibling openings.
+  for (const key of affected) {
+    const road = all.get(key);
+    if (!road) throw new Error("The referenced mainline is missing.");
+    if (road.junction) affected.add(road.junction.mainId);
+    for (const child of downstream.get(key) ?? []) affected.add(child);
+  }
+  const ready: string[] = [];
+  for (const key of affected) {
+    const needs = inputs.get(key);
+    if (needs) for (const input of needs) if (!affected.has(input)) needs.delete(input);
+    if (!needs?.size) ready.push(key);
+  }
+  const cuts = new Map<string, Opening>();
+  const changed = new Map<string, CorridorDesign>();
+  for (const key of ready) {
+    const road = all.get(key);
+    if (!road) throw new Error("Missing road " + key);
+    const { openings: _old, ...base } = road;
+    let solved = bindSources(base, all, files, model, reader);
+    const parent = road.junction?.mainId;
+    if (parent) {
+      const main = changed.get(parent);
+      if (!main) throw new Error("The referenced mainline is missing.");
+      if (levels.get(key) && levels.get(parent) && levels.get(key) !== levels.get(parent))
+        throw new Error("Join roads on the same site level.");
+      reader?.find(asElementId(parent));
+      const { design, opening } = solveCorridorConnection(main, solved);
+      cuts.set(key, opening);
+      solved = design;
+    }
+    all.set(key, solved);
+    changed.set(key, solved);
+    for (const child of downstream.get(key) ?? []) {
+      const needs = inputs.get(child);
+      if (needs?.delete(key) && !needs.size) ready.push(child);
+    }
+  }
+  if (changed.size !== affected.size) throw new Error("A junction or template target creates a dependency cycle. Choose a different source.");
+  // Preserve model order regardless of which sibling initiated a rebuild.
+  for (const [key, road] of all) {
+    const opening = cuts.get(key);
+    if (!road.junction || !opening) continue;
+    const parent = road.junction.mainId;
+    const main = changed.get(parent);
+    if (!main) throw new Error("The referenced mainline is missing.");
+    const openings = main.openings ?? [];
+    if (openings.some(o => o.side === opening.side && openingsOverlap(o, opening, 0)))
+      throw new Error("The kerb returns overlap another junction.");
+    changed.set(parent, { ...main, openings: [...openings, opening] });
   }
   return changed;
 }

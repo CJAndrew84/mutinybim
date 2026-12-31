@@ -21,7 +21,8 @@ export function OffsetLinks({ s, current }: { s: CivilSession, current?: Offset 
       {(['left', 'right'] as const).map(side => {
         const source = edgeTarget(d, side)
         return <Button key={side} size="sm" variant="outline" onClick={() => setEdge(side)}
-          disabled={!source && paths.length >= 40} title={source?.name}>
+          disabled={!!d.template[edgeIndex(d, side)]?.target?.horizontalSource || (!source && paths.length >= 40)}
+          title={d.template[edgeIndex(d, side)]?.target?.horizontalSource ? 'Release the source in Template targets first.' : source?.name}>
           {source ? 'Edit' : 'Target'} {side} edge
         </Button>
       })}
@@ -39,7 +40,7 @@ export function OffsetLinks({ s, current }: { s: CivilSession, current?: Offset 
           s.change(index < 0 ? release : { ...release, ...bindOffset({ ...d, ...release }, index, current.name) })
         }}>
           <option value="">Guide only</option>
-          {d.template.map((_, i) => <option key={i} value={i} disabled={owner !== i && !!targetName(d, i)}>{pointLabel(d, i)}</option>)}
+          {d.template.map((_, i) => <option key={i} value={i} disabled={owner !== i && (!!targetName(d, i) || !!d.template[i]?.target?.horizontalSource)}>{pointLabel(d, i)}</option>)}
         </NativeSelect>
       </Label>
       {owner >= 0 && <FieldHint>Choose Guide only to release this offset. Vertical targets remain in place.</FieldHint>}

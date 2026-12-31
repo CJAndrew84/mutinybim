@@ -206,6 +206,33 @@ On a fresh [Mill Lane Proposed](https://mutinybim-highways.netlify.app/?stage=pr
 
 Targets are attached to vertices. Inserting an adjacent vertex keeps the target on the original vertex. Release targets before deleting their point or replacing a template. Link a different offset to each point and keep points in order. Crossings and coincident points prevent Apply. The side-road mouth stays on the main road, with interior targets blended in by the nearer return exit. The kerb returns and opening still control the shared boundary.
 
+#### Link a separate alignment, survey string or terrain
+
+Open **Civil → Connect → Template targets**. Select a point in the section or in Properties. The horizontal and vertical selectors are independent. Select the same source for both directions or combine different sources.
+
+| Choose | What the point follows |
+| --- | --- |
+| **Alignment** | Another Civil corridor axis or native alignment. Each section intersects its plan geometry. The vertical target uses the source profile at the intersection's own chainage. The chainages on the two roads can differ. |
+| **String** | A Civil 3D feature line or imported XYZ reference. The intersection supplies the offset, the interpolated level, or both. |
+| **Terrain** | A grading surface or imported triangulated survey. It samples the elevation at the point's solved XY, including a horizontal adjustment. This option is vertical only. |
+
+A positive horizontal adjustment moves the point left looking ahead. A positive vertical adjustment raises it. For example, use the surveyed edge in plan and put the proposed surface 50 mm above ground by entering **0.050** as the vertical adjustment. The opening and kerb returns still govern junction ties. The alignment and the original template remain editable.
+
+Pick a source running alongside the road. It must meet each required section once and cover the run. Dale Road crosses Mill Lane and cannot serve as a parallel target along the whole side road. Short strings, multiple intersections, uncovered terrain, crossed points and circular dependencies can prevent Apply. Review the chainage in the diagnostic and correct the data or release the affected direction. Check **Apply changes** before reviewing the saved solids in **View applied road in 3D**.
+
+**Try the two synthetic survey files with Mill Lane**
+
+1. Open [Mill Lane Proposed](https://mutinybim-highways.netlify.app/?stage=proposed). Select Mill Lane, then **2 · Crown** in Template targets.
+2. Choose **Import target data**. Use the string option and load [Mill-Lane-survey-string.csv](civil-samples/Mill-Lane-survey-string.csv). Name it **R08 survey string** and choose **Import source**.
+3. Repeat with the terrain option and [Mill-Lane-trial-terrain.csv](civil-samples/Mill-Lane-trial-terrain.csv), named **R08 trial TIN**.
+4. Select the string as the horizontal target, adjusted by **0.050 m**. Select the terrain as the vertical target, adjusted by **0.035 m**.
+5. At Ch 25.000 the string is 0.200 m left. The adjusted crown is 0.250 m left. The terrain there is at local Z 0.3475 m. The crown is at 0.3825 m, or 100.3825 m on the shared grid. The profile stays at local Z 0.259 m.
+6. Apply and save JSON. Reopen **Import target data**, choose **Reload** on the string and change the first two X values from −0.2 to −0.4. Choose **Replace source** and apply. The same point should now be 0.450 m left at local Z 0.3805 m. The 2 mm fall comes from resampling the terrain at the new position.
+
+The samples are synthetic training data. Use **local metres**, with columns east, north and level above project zero. Convert shared survey coordinates first. A string accepts one X,Y,Z row per point with an optional header. A TIN uses V,X,Y,Z vertex rows followed by F,i,j,k triangle rows numbered from one. A CSV may contain up to 4,096 points and 8,000 faces within 1 MB. A corridor holds up to 16 imported and linked sources together.
+
+Native edits and rebuilding a model terrain update affected corridors in the same transaction. An uploaded CSV is embedded in the project. Reload a revised file on its owning corridor to refresh it and the other roads that use it. The browser does not monitor files on disk. **Save JSON** preserves editable links. The LandXML extension includes source geometry and IDs. To edit a model link after importing into a different project, supply the original source or select a new one.
+
 ## Start a project
 
 In the hosted app, choose **Files → New project** for a blank metric project and bookmark its local address. In **Browser → Civil**, use **New alignment** (+) beside **Alignments** to start with an illustrative straight and crowned template. Name it in **Properties**, replace the geometry and choose **Apply**.

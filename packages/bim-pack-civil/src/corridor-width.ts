@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { linkedOffset } from "./target-sampling";
 import { boundSide, edgeTarget } from "./target-links";
 import type { CorridorDesign } from "./corridor-types";
 import { corridorLengthMm } from "./corridor-pieces";
@@ -67,7 +68,27 @@ function edgeKnots(design: CorridorDesign, length: number) {
       return { distance, width };
     });
   }
-  return sides;
+  const links: Partial<Record<Side, (s: number) => number>> = {};
+  for (const side of ["left", "right"] as const) {
+    const vertex = design.template.at(side === "left" ? -1 : 0);
+    const link = vertex?.target?.horizontalSource;
+    if (!link) continue;
+    if (bound.has(side) || vertex?.target?.horizontal)
+      throw new Error("Choose only one horizontal target for the " + side + " edge.");
+    const events = [0, length];
+    const path = linkedOffset(design, link, events);
+    const at = (s: number) => {
+      const w = (side === "left" ? 1 : -1) * path.at(s);
+      if (vertex?.offsetMm === 0 && Math.abs(w) < EPS_MM) return 0;
+      if (!(w >= 1 && w <= 1e6)) throw new Error("The " + side +
+        " target must stay on its side of the alignment, 0.001 to 1,000 m from the axis.");
+      return w;
+    };
+    links[side] = at;
+    sides[side] = events.sort((a, b) => a - b).filter((s, i, list) => s - (list[i - 1] ?? -Infinity) > EPS_MM)
+      .map(distance => ({ distance, width: at(distance) }));
+  }
+  return { knots: sides, links };
 }
 
 function interpolate(points: Knot[], base: number, s: number) {
@@ -85,12 +106,12 @@ function interpolate(points: Knot[], base: number, s: number) {
 }
 
 export function widthProfile(design: CorridorDesign, length: number, events: number[], left: number, right: number) {
-  const knots = edgeKnots(design, length);
+  const { knots, links } = edgeKnots(design, length);
   if ((design.widths || design.offsets?.some(o => o.pointControl)) && (left <= 0 || right <= 0))
     throw new Error("Width controls need template offsets on both sides of the centreline.");
   const at = (s: number) => ({
-    left: interpolate(knots.left, left, s),
-    right: interpolate(knots.right, right, s),
+    left: links.left?.(s) ?? interpolate(knots.left, left, s),
+    right: links.right?.(s) ?? interpolate(knots.right, right, s),
   });
   const distances = new Set([...knots.left, ...knots.right].map(p => p.distance));
   const controls = [...distances].sort((a, b) => a - b).map(distance => ({ distance, ...at(distance) }));

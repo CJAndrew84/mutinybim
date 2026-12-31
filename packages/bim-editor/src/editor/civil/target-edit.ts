@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { edgeTarget, type CorridorDesign, type TemplateTarget } from '@permitzip/bim-pack-civil/ui'
+import { edgeTarget, type CorridorDesign, type TargetLink, type TemplateTarget } from '@permitzip/bim-pack-civil/ui'
 
 export type Offset = NonNullable<CorridorDesign['offsets']>[number]
 export type Side = 'left' | 'right'
@@ -26,8 +26,13 @@ export function setTarget(d: CorridorDesign, index: number, next: TemplateTarget
   const template = d.template.map((p, i) => {
     if (index !== i) return p
     const { target: _, ...base } = p
-    const target = { ...(next.horizontal ? { horizontal: next.horizontal } : {}), ...(next.vertical ? { vertical: next.vertical } : {}) }
-    return next.horizontal || next.vertical ? { ...base, target } : base
+    const target = {
+      ...(next.horizontal ? { horizontal: next.horizontal } : {}),
+      ...(next.vertical ? { vertical: next.vertical } : {}),
+      ...(next.horizontalSource ? { horizontalSource: next.horizontalSource } : {}),
+      ...(next.verticalSource ? { verticalSource: next.verticalSource } : {}),
+    }
+    return Object.keys(target).length ? { ...base, target } : base
   })
   const side = edgeSide(d, index)
   if (!side || !d.offsets?.some(o => o.pointControl === side)) return { template }
@@ -40,8 +45,16 @@ export function setTarget(d: CorridorDesign, index: number, next: TemplateTarget
   return { template, offsets }
 }
 
-export function bindOffset(d: CorridorDesign, index: number, name?: string) {
-  return setTarget(d, index, { horizontal: name, vertical: d.template[index]?.target?.vertical })
+export function bindOffset(d: CorridorDesign, index: number, name?: string, source?: TargetLink) {
+  const target = d.template[index]?.target
+  return setTarget(d, index, { horizontal: name, horizontalSource: source,
+    vertical: target?.vertical, verticalSource: target?.verticalSource })
+}
+
+export function edgeName(d: CorridorDesign, side: Side) {
+  const link = d.template[edgeIndex(d, side)]?.target?.horizontalSource
+  if (link) return d.targetSources?.find(item => item.id === link.id && item.kind === link.kind)?.name ?? link.id
+  return edgeTarget(d, side)?.name
 }
 
 /** Seed the pre-flare widths. Copying the generated edges would widen the junction twice. */

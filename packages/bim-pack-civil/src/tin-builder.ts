@@ -1,3 +1,4 @@
+import { rebuildTargetConsumers } from "./corridor-model";
 import { qty, to, type UnitFor } from "@permitzip/bim-units";
 import { z } from "zod";
 import {
@@ -1641,7 +1642,8 @@ function executeBuildGradingSurface(model: ModelState, command: PackCommand): Ex
 
   working[id] = gradingSurfaceRecord(id, data.sourceNotice ? { ...built, sourceNotice: data.sourceNotice } : built, levelInfo);
 
-  return finish(reader, working, [id], [], () => [], {
+  const related = existing ? rebuildTargetConsumers(reader, working, id) : [];
+  return finish(reader, working, [id, ...related], [], () => [], {
     summary: [
       `${existing ? "Updated" : "Built"} grading surface ${built.name} (${built.role}): ${built.points.length} vertices, ${built.faces.length} triangles.`,
     ],

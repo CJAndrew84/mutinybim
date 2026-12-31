@@ -3,7 +3,7 @@ import type { SiteFrame, SitePoint, Vec2 } from "@permitzip/bim-kernel";
 import { spiralPI } from "./clothoid";
 import { surfacePointsMm } from "./contours";
 import { corridorPieces } from "./corridor-geometry";
-import type { CorridorDesign, CorridorGeometry, TemplateTarget } from "./corridor-types";
+import type { CorridorDesign, CorridorGeometry, TargetLink, TargetSource, TemplateTarget } from "./corridor-types";
 import { roadwayRef } from "./landxml";
 import { gridFrame } from "./landxml-frame";
 import { escapeXml } from "./landxml-networks";
@@ -119,17 +119,40 @@ function sectionsXml(frame: Frame, { design, geometry, withSurface }: RoadSectio
 /** The section feature uses millimetres on the exchange grid. A relative
  * level is a distance and must never acquire the grid height translation. */
 export function transformTarget(target: TemplateTarget, scale: number, absolute: (z: number) => number): TemplateTarget {
-  const { vertical } = target;
-  if (!vertical) return target;
+  const { horizontalSource, verticalSource, vertical } = target;
+  const link = (t: TargetLink) => t.adjustMm === undefined ? t : { ...t, adjustMm: t.adjustMm * scale };
   return {
     ...target,
-    vertical: {
+    ...(horizontalSource && { horizontalSource: link(horizontalSource) }),
+    ...(verticalSource && { verticalSource: link(verticalSource) }),
+    ...(vertical && { vertical: {
       mode: vertical.mode,
       controls: vertical.controls.map(({ stationMm, levelMm }) => ({
         stationMm: stationMm * scale,
         levelMm: vertical.mode === "relative" ? levelMm * scale : absolute(levelMm),
       })),
-    },
+    } }),
+  };
+}
+
+/** A detached section must reconstruct the source geometry in the same
+ * coordinate frame as the receiving road. Face indices and bulges are invariant. */
+export function transformSource(source: TargetSource, scale: number, xyz: (p: SitePoint) => SitePoint): TargetSource {
+  if (source.kind !== "alignment") return { ...source, points: source.points.map(xyz) };
+  return {
+    ...source, startStationMm: source.startStationMm * scale,
+    alignment: source.alignment.map(({ xMm, yMm, bulge, transition: t }) => {
+      const { x, y } = xyz({ x: xMm, y: yMm, z: 0 });
+      return {
+        xMm: x, yMm: y, ...(bulge !== undefined && { bulge }),
+        ...(t && { transition: { lengthMm: t.lengthMm * scale,
+          startCurvaturePerM: t.startCurvaturePerM / scale, endCurvaturePerM: t.endCurvaturePerM / scale } }),
+      };
+    }),
+    profile: source.profile.map(p => ({
+      stationMm: p.stationMm * scale, elevationMm: xyz({ x: 0, y: 0, z: p.elevationMm }).z,
+      ...(p.curveLengthMm !== undefined && { curveLengthMm: p.curveLengthMm * scale }),
+    })),
   };
 }
 
@@ -183,6 +206,10 @@ export function axisXml(frame: Frame, design: Axis, lengthMm: number, parent?: s
       template: section.template.map(p => ({
         offsetMm: p.offsetMm * scale, deltaMm: p.deltaMm * scale,
         ...(p.target && { target: transformTarget(p.target, scale, elevation) }),
+      })),
+      targetSources: section.targetSources?.map(source => transformSource(source, scale, point => {
+        const { x, y, z } = frame.toGrid(point);
+        return { x: x * 1000, y: y * 1000, z: z * 1000 };
       })),
       depthMm: section.depthMm * scale, intervalMm: section.intervalMm * scale,
       widths: section.widths?.map(p => ({ stationMm: p.stationMm * scale, leftMm: p.leftMm * scale, rightMm: p.rightMm * scale })),
