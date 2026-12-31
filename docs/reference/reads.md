@@ -10,13 +10,22 @@ What the add-ons let a script read with `ctx.read("<id>", input)`. A read never 
 | `bim_plumbing_catalog` | Pipe types, pipe systems' looks and sizing |
 | `bim_propose_links_from_text` | Circuits proposed from typed circuit numbers |
 | `bim_read_panel` | A panel's slots |
+| `civil.alignment_records` | Read alignment transfer JSON |
+| `civil.assembly_library` | Browse civil components and assemblies |
+| `civil.assembly_schedule` | Measure corridor components |
 | `civil.cad_survey_join` | Plan joining a surveyed site pipe end to one named open end of an existing site pipe when both ends are open, compatible, meet within tolerance, and face each other |
 | `civil.cad_survey_new_pipe` | Plan adding one new straight site pipe from a 3D line in a linked CAD survey, copying an existing pipe's size, material, service and OD, left unconnected |
 | `civil.cad_survey_regrade` | How one saved straight site pipe would be re-graded to its surveyed line in a linked CAD drawing: which end is held and the new fall |
 | `civil.cad_utility_revision` | Saved straight site pipes against one 3D line each in two linked CAD revisions: inverts, slope, shifts and end cover |
 | `civil.check_zoning` | Check a parcel's modeled building or massing option against its derived buildable footprint, height cap, lot coverage, and FAR |
 | `civil.clear_vision` | What stands in a clear-vision triangle at a corner, for a triangle, height band and basis the caller gives |
+| `civil.corridor` | Corridor cross-sections, pavement quantities and cut and fill to formation |
+| `civil.corridor_from_landxml` | Read a LandXML alignment and profile into a corridor design |
+| `civil.corridor_landxml` | Export civil alignment, profile and finished surface to metric LandXML |
+| `civil.corridors` | Civil corridors with alignments, profiles and version numbers |
+| `civil.design_alignment` | Design highway tangents, arcs and vertical curves or query a section at chainage |
 | `civil.esc_summary` | Phased Erosion & Sediment Control (E&SC) BMP quantities, USDA soils summary, and inlet/perimeter checks |
+| `civil.exchange` | Export applied civil design in shared metres |
 | `civil.export_landxml` | Export civil pipe networks, structures, grading TIN surfaces, and alignments to LandXML 1.2 XML |
 | `civil.feature_line_exchange` | Which grading feature lines an IFC file carries as 3D curves, with their points, and why any does not |
 | `civil.grading_diagnostics` | Civil feature lines, live grading spot/slope annotations, and ADA/drainage/ponding findings |
@@ -24,6 +33,7 @@ What the add-ons let a script read with `ctx.read("<id>", input)`. A read never 
 | `civil.junction_report` | Read a road junction's corners, paving, quantities and what is wrong with it |
 | `civil.massing_compare` | Compare massing options (groups of slabs) on one parcel: gross area, storeys, height, lot coverage and envelope fit with the worst breach |
 | `civil.massing_fit` | Check one massing option (a group of slabs) against a parcel's zoning envelope: setbacks, height, coverage and FAR |
+| `civil.networks` | Read site networks, capacities and crossing clearances |
 | `civil.path_review` | A network of walks against a surface and its paving: joins, loose ends, slope along and across, missing surface or paving, and quantities |
 | `civil.plant_list` | Count the placed plants by key, species and size, and say what the list lacks |
 | `civil.plant_shade` | Site plants as upright bodies that cast shade, from each plant's stored height and mature spread |
@@ -34,6 +44,7 @@ What the add-ons let a script read with `ctx.read("<id>", input)`. A read never 
 | `civil.road_network` | Read how roads join: junctions, the stretches between them, and roads that meet with no junction |
 | `civil.road_points` | Plan points beside a road at stations and offsets, with the strip and height there |
 | `civil.road_report` | Read a road's strips, quantities, cross-sections and what is missing |
+| `civil.road_tracking` | Vehicle swept path along a road or into a connected branch |
 | `civil.site_compliance` | Live commercial site compliance summary (zoning/FAR/open-space/parking/ADA/ITE trips, phased E&SC takeoffs, and landscaping) |
 | `civil.site_constraints` | Compare exact site evidence to authored criteria without approving a design |
 | `civil.site_diagnostics` | Civil site CRS, terrain cover depth along runs, 3D utility crossings, and cross-service handoffs |

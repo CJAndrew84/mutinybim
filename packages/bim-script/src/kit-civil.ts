@@ -7,6 +7,7 @@ import { measure, measureIn, type Measure } from "@permitzip/bim-units";
 import { ScriptRunError, type ScriptContext } from "./context";
 import type { ScriptExportRequest } from "./output";
 import { building, equipment, type PlacedPart, type PlanPoint, type WallMountSpec } from "./kit-building";
+import { corridorKit } from "./kit-corridor";
 import {
   checkZoning,
   serializeHeightCapControl,
@@ -55,6 +56,8 @@ import {
   type CivilStandardNarrativeSummary,
   type CivilStandardNarrativesFilter,
 } from "./kit-civil-library";
+
+export type { CivilComponent, CivilAssemblyDefinition, CivilAssemblyPlacement, CivilAssemblyItem, CivilAsset, CivilBase, CivilNetworkDesign, CivilNetworkSpec, CivilSystems, CivilVehicleOptions, CivilTrackingReport, CivilExchangeFormat, CivilImportedRoad, CivilAlignmentOptions, CivilAlignmentResult, CivilCorridorDesign, CivilCorridorSpec, CivilCorridorRecord, CivilCorridorReport } from "./kit-corridor";
 
 /**
  * `civil`: site engineering, grading authoring, earthwork, hydrology,
@@ -1920,6 +1923,7 @@ function siteConstraintIn(rule: CivilSiteConstraint) {
 }
 
 export const civil = {
+  ...corridorKit,
   /**
    * Site safety zones for a worker or equipment tracking system: every zone, space or slab marked with
    * `site_safety.zone` (restricted, hazard, muster, level_boundary), plus optional unguarded fall-hazard

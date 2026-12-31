@@ -1,0 +1,314 @@
+[
+  {
+    "Id": "a3b8fc4b-864b-8d90-abaf-3d63fede3bb6",
+    "Name": "Dale Road",
+    "SourceModel": "mill-lane-coordination",
+    "AlignmentType": "Centerline",
+    "FeatureDefinition": "Road centreline",
+    "StartStation": 1080,
+    "EndStation": 1320,
+    "Length": 240,
+    "Entities": [
+      {
+        "Id": "c96d5ff6-aaf5-8bc9-aa39-de32b9824da3",
+        "EntityType": "Tangent",
+        "StartStation": 1080,
+        "EndStation": 1320,
+        "Length": 240,
+        "StartPoint": {
+          "X": 424880,
+          "Y": 370000,
+          "Z": 0
+        },
+        "EndPoint": {
+          "X": 425120,
+          "Y": 370000,
+          "Z": 0
+        },
+        "MidPoint": {
+          "X": 425000,
+          "Y": 370000,
+          "Z": 0
+        },
+        "StartDirection": 1.5707963267948966,
+        "SweepAngle": 0,
+        "Clockwise": false,
+        "Radius": 0
+      }
+    ],
+    "Profiles": [
+      {
+        "Id": "74f9c4a3-b707-88de-a605-8bd7489ba038",
+        "AlignmentId": "a3b8fc4b-864b-8d90-abaf-3d63fede3bb6",
+        "Name": "Dale Road design",
+        "Entities": [
+          {
+            "Id": "c97f3784-d290-8cb7-aff9-d6a0a99b17d1",
+            "EntityType": "Tangent",
+            "Length": 75,
+            "StartStation": 1080,
+            "EndStation": 1155,
+            "StartPoint": {
+              "X": 1080,
+              "Y": 101.1325,
+              "Z": 0
+            },
+            "EndPoint": {
+              "X": 1155,
+              "Y": 100.3825,
+              "Z": 0
+            }
+          },
+          {
+            "Id": "c97f3795-d290-8d0a-aff9-d723a99b18cc",
+            "EntityType": "ParabolaSymmetric",
+            "Length": 90,
+            "StartStation": 1155,
+            "EndStation": 1245,
+            "StartPoint": {
+              "X": 1155,
+              "Y": 100.3825,
+              "Z": 0
+            },
+            "EndPoint": {
+              "X": 1245,
+              "Y": 99.7525,
+              "Z": 0
+            },
+            "MidPoint": {
+              "X": 1200,
+              "Y": 100,
+              "Z": 0
+            },
+            "PVI": {
+              "X": 1200,
+              "Y": 99.9325,
+              "Z": 0
+            },
+            "PVIStation": 1200,
+            "GradeIn": -0.01,
+            "GradeOut": -0.004,
+            "K": 150,
+            "kValue": 150
+          },
+          {
+            "Id": "c97f37a6-d290-8d5d-aff9-d7a6a99b19c7",
+            "EntityType": "Tangent",
+            "Length": 75,
+            "StartStation": 1245,
+            "EndStation": 1320,
+            "StartPoint": {
+              "X": 1245,
+              "Y": 99.7525,
+              "Z": 0
+            },
+            "EndPoint": {
+              "X": 1320,
+              "Y": 99.4525,
+              "Z": 0
+            }
+          }
+        ],
+        "StartStation": 1080,
+        "EndStation": 1320,
+        "Length": 240
+      }
+    ],
+    "CustomData": {
+      "SourceId": "r08-dale",
+      "Revision": 2,
+      "Units": "m",
+      "CRS": "EPSG:27700",
+      "GridScale": 1,
+      "VerticalDatum": "Newlyn",
+      "Bearing": "clockwise from grid north, radians"
+    }
+  },
+  {
+    "Id": "a4863313-ddfe-8412-afc5-6c350200d910",
+    "Name": "Mill Lane",
+    "SourceModel": "mill-lane-coordination",
+    "AlignmentType": "Centerline",
+    "FeatureDefinition": "Road centreline",
+    "StartStation": 0,
+    "EndStation": 76.42939824197927,
+    "Length": 76.42939824197927,
+    "Entities": [
+      {
+        "Id": "b285af04-b116-8bfb-a426-56c4ee78a325",
+        "EntityType": "Tangent",
+        "StartStation": 0,
+        "EndStation": 33.5209544913,
+        "Length": 33.5209544913,
+        "StartPoint": {
+          "X": 425000,
+          "Y": 370000,
+          "Z": 0
+        },
+        "EndPoint": {
+          "X": 425000,
+          "Y": 370033.5209544913,
+          "Z": 0
+        },
+        "MidPoint": {
+          "X": 425000,
+          "Y": 370016.76047724567,
+          "Z": 0
+        },
+        "StartDirection": 0,
+        "SweepAngle": 0,
+        "Clockwise": false,
+        "Radius": 0
+      },
+      {
+        "Id": "b285af15-b116-8c4e-a426-5747ee78a420",
+        "EntityType": "Arc",
+        "StartStation": 33.5209544913,
+        "EndStation": 70.33450633726095,
+        "Length": 36.813551845960944,
+        "StartPoint": {
+          "X": 425000,
+          "Y": 370033.5209544913,
+          "Z": 0
+        },
+        "EndPoint": {
+          "X": 425003.9704406601,
+          "Y": 370070.0474575461,
+          "Z": 0
+        },
+        "MidPoint": {
+          "X": 425000.99552507733,
+          "Y": 370051.8917861576,
+          "Z": 0
+        },
+        "StartDirection": 6.28318530717856,
+        "SweepAngle": 0.2165503049760893,
+        "Clockwise": true,
+        "Radius": 170.00000000011897,
+        "PI": {
+          "X": 425000,
+          "Y": 370052,
+          "Z": 0
+        },
+        "CenterPoint": {
+          "X": 425170.0000000001,
+          "Y": 370033.52095449145,
+          "Z": 0
+        }
+      },
+      {
+        "Id": "b285af26-b116-8ca1-a426-57caee78a51b",
+        "EntityType": "Tangent",
+        "StartStation": 70.33450633726095,
+        "EndStation": 76.42939824197927,
+        "Length": 6.0948919047183345,
+        "StartPoint": {
+          "X": 425003.9704406601,
+          "Y": 370070.0474575461,
+          "Z": 0
+        },
+        "EndPoint": {
+          "X": 425005.28,
+          "Y": 370076,
+          "Z": 0
+        },
+        "MidPoint": {
+          "X": 425004.62522033,
+          "Y": 370073.02372877306,
+          "Z": 0
+        },
+        "StartDirection": 0.2165503049828198,
+        "SweepAngle": 0,
+        "Clockwise": false,
+        "Radius": 0
+      }
+    ],
+    "Profiles": [
+      {
+        "Id": "98d1ab31-741a-8c30-a1f9-7e09692c7a9a",
+        "AlignmentId": "a4863313-ddfe-8412-afc5-6c350200d910",
+        "Name": "Mill Lane design",
+        "Entities": [
+          {
+            "Id": "b2978692-d8b0-8ce9-a9e6-4f32de916d53",
+            "EntityType": "Tangent",
+            "Length": 5,
+            "StartStation": 0,
+            "EndStation": 5,
+            "StartPoint": {
+              "X": 0,
+              "Y": 100,
+              "Z": 0
+            },
+            "EndPoint": {
+              "X": 5,
+              "Y": 99.875,
+              "Z": 0
+            }
+          },
+          {
+            "Id": "b29786a3-d8b0-8d3c-a9e6-4fb5de916e4e",
+            "EntityType": "ParabolaSymmetric",
+            "Length": 6,
+            "StartStation": 5,
+            "EndStation": 11,
+            "StartPoint": {
+              "X": 5,
+              "Y": 99.875,
+              "Z": 0
+            },
+            "EndPoint": {
+              "X": 11,
+              "Y": 99.88099999999851,
+              "Z": 0
+            },
+            "MidPoint": {
+              "X": 8,
+              "Y": 99.83899999999963,
+              "Z": 0
+            },
+            "PVI": {
+              "X": 8,
+              "Y": 99.8,
+              "Z": 0
+            },
+            "PVIStation": 8,
+            "GradeIn": -0.025,
+            "GradeOut": 0.026999999999503137,
+            "K": 1.153846153857179,
+            "kValue": 1.153846153857179
+          },
+          {
+            "Id": "b29786b4-d8b0-8d8f-a9e6-5038de916f49",
+            "EntityType": "Tangent",
+            "Length": 65.42939824199999,
+            "StartStation": 11,
+            "EndStation": 76.42939824199999,
+            "StartPoint": {
+              "X": 11,
+              "Y": 99.88099999999851,
+              "Z": 0
+            },
+            "EndPoint": {
+              "X": 76.42939824199999,
+              "Y": 101.6475937525,
+              "Z": 0
+            }
+          }
+        ],
+        "StartStation": 0,
+        "EndStation": 76.42939824199999,
+        "Length": 76.42939824199999
+      }
+    ],
+    "CustomData": {
+      "SourceId": "r08-mill",
+      "Revision": 2,
+      "Units": "m",
+      "CRS": "EPSG:27700",
+      "GridScale": 1,
+      "VerticalDatum": "Newlyn",
+      "Bearing": "clockwise from grid north, radians"
+    }
+  }
+]

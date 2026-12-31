@@ -157,6 +157,17 @@ describe("civil pack contract", () => {
       "civil.path_review",
       "civil.plant_shade",
       "civil.plant_spread",
+      "civil.design_alignment",
+      "civil.assembly_library",
+      "civil.assembly_schedule",
+      "civil.exchange",
+      "civil.alignment_records",
+      "civil.networks",
+      "civil.road_tracking",
+      "civil.corridor_from_landxml",
+      "civil.corridors",
+      "civil.corridor",
+      "civil.corridor_landxml",
     ]);
     expect(inside.charts).toEqual(["civil.inlet_capacity_curve"]);
 
@@ -185,7 +196,7 @@ describe("civil pack contract", () => {
       { packId: "mechanical", packName: "Mechanical", version: "1.0.0", count: classesIn("mechanical").length },
       { packId: "architecture", packName: "Architecture", version: "1.0.0", count: classesIn("arch").length },
       { packId: "struct", packName: "Structural", version: "0.1.0", count: classesIn("struct").length },
-      { packId: "civil", packName: "Civil", version: "0.1.0", count: 56 },
+      { packId: "civil", packName: "Civil", version: "0.1.0", count: 57 },
     ]);
   });
 

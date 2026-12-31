@@ -179,6 +179,7 @@ import { str255 } from "./labels";
 import { isIfc4Terrain, IFC4_ARCHITECTURE_SCHEMA, Ifc4ArchitectureRefusal, assertIfc4ArchitectureGraph, assertIfc4ArchitectureSource } from "./schema-ifc4-architecture";
 import { $, bool, en, int, list, opt, real, str, serializeStep, StepGraph, StepValueError, type StepRef, type StepValue } from "./step";
 import { measureOf, UnitSet } from "./units";
+import { writeLinearFacility } from "./linear-facility";
 import { StyledMaterialWriter } from "./material-style";
 import { ClassificationWriter } from "./classification-export";
 import { MaterialLayerWriter, flatLayerPlace, wallLayerPlace, type LayerPlace } from "./material-layers";
@@ -1249,8 +1250,15 @@ function writeIfc<Schema extends typeof IFC_SCHEMA | typeof IFC4_ARCHITECTURE_SC
   const context = g.add("IFCGEOMETRICREPRESENTATIONCONTEXT", [$, str("Model"), { int: 3 }, real(1e-5), world, g.add("IFCDIRECTION", [list([real(north.x), real(north.y)])])]);
   const bodyContext = g.add("IFCGEOMETRICREPRESENTATIONSUBCONTEXT", [str("Body"), str("Model"), { derived: true }, { derived: true }, { derived: true }, { derived: true }, context, $, en("MODEL_VIEW"), $]);
   const geo = new GeometryWriter(g, bodyContext, schema !== IFC4_ARCHITECTURE_SCHEMA);
+  // Paths and facilities share subcontexts. guarded() clears a context if its first writer rolls back.
   let axisContext: StepRef | undefined;
   let footprintContext: StepRef | undefined;
+  const subcontext = (name: "Axis" | "FootPrint") => g.add("IFCGEOMETRICREPRESENTATIONSUBCONTEXT", [
+    str(name), str("Model"), { derived: true }, { derived: true }, { derived: true }, { derived: true },
+    context, $, en(name === "Axis" ? "MODEL_VIEW" : "PLAN_VIEW"), $,
+  ]);
+  const modelAxisContext = (): StepRef => axisContext ??= subcontext("Axis");
+  const planFootprintContext = (): StepRef => footprintContext ??= subcontext("FootPrint");
   const siteRecord = els["site"];
   if (siteRecord?.kind === "site") {
     if (!northKnown) warn(`${siteRecord.id}: the site's true north is not a number, so the file is written with plan north as true north. Set true north again, then export again.`);
@@ -1259,7 +1267,13 @@ function writeIfc<Schema extends typeof IFC_SCHEMA | typeof IFC4_ARCHITECTURE_SC
       () => {
         const mc = siteMapConversion(site);
         const metre = g.add("IFCSIUNIT", [{ derived: true }, en("LENGTHUNIT"), $, en("METRE")]);
-        const stated = schema === IFC4_ARCHITECTURE_SCHEMA ? site.crs : undefined;
+        // The uniform conversion below maps model millimetres to shared metres.
+        // Never attach a named feet grid or a horizontal-only scale to that transform.
+        const grid = site.crs;
+        const stated = grid?.linearUnit === "m" && grid.crsCode?.trim() && mc.scale === 1 ? grid : undefined;
+        if (grid?.crsCode && !stated) {
+          warn(`${siteRecord.id}: the projected CRS name was omitted. This map conversion requires a metre grid with a scale factor of 1. Check shared coordinates before using this file.`);
+        }
         const crs = g.add("IFCPROJECTEDCRS", [str(stated?.crsCode ?? "MutinyBIM shared site"), str(stated?.crsLabel ?? "The project's shared coordinates (survey point and true north as set in MutinyBIM)"),
           opt(stated?.horizontalDatum), opt(stated?.verticalDatum), $, $, metre]);
         g.add("IFCMAPCONVERSION", [context, crs, real(mc.eastings), real(mc.northings), real(mc.orthogonalHeight), real(mc.xAxisAbscissa), real(mc.xAxisOrdinate), real(0.001)]);
@@ -1279,8 +1293,12 @@ function writeIfc<Schema extends typeof IFC_SCHEMA | typeof IFC4_ARCHITECTURE_SC
     if (related.length === 0) return;
     g.add("IFCRELAGGREGATES", [str(guids.rel("IfcRelAggregates", [relatingGuid])), $, $, $, relating, list(related)]);
   };
-  aggregate(projectHandle, projectGuid, [siteRef]);
-  aggregate(siteRef, siteGuid, [buildingRef]);
+  // Reserve the existing aggregation handles. IFC4.3 facilities and positioning axes
+  // are added to these two lists only after their relationship writers succeed.
+  const projectMembers = [siteRef], siteMembers = [buildingRef];
+  const projectAggregation = g.reserve(), siteAggregation = g.reserve();
+  const projectAggregationId = str(guids.rel("IfcRelAggregates", [projectGuid]));
+  const siteAggregationId = str(guids.rel("IfcRelAggregates", [siteGuid]));
 
   // ---------------------------------------------------------------- storeys
   const levels = elements.filter((e): e is Level => e.kind === "level").sort(byElevation);
@@ -2189,7 +2207,7 @@ function writeIfc<Schema extends typeof IFC_SCHEMA | typeof IFC4_ARCHITECTURE_SC
         ? (() => {
             const mesh = fittingMesh({ family: null, tubes: [{ rings: flexRings(el), faceted: false }], plates: [], faces: {}, takeoffs: {} });
             const axis = flexible ? {
-              context: axisContext ??= g.add("IFCGEOMETRICREPRESENTATIONSUBCONTEXT", [str("Axis"), str("Model"), { derived: true }, { derived: true }, { derived: true }, { derived: true }, context, $, en("MODEL_VIEW"), $]),
+              context: modelAxisContext(),
               points: flexPoints(el),
             } : undefined;
             return geo.mesh(mesh.positions, mesh.indices, false, axis);
@@ -2849,7 +2867,9 @@ function writeIfc<Schema extends typeof IFC_SCHEMA | typeof IFC4_ARCHITECTURE_SC
   const endOf = (key: IfcRelationEndpoint): { readonly ref: StepRef; readonly guid: string } | null =>
     typeof key === "string" ? products.get(key) ?? synthetic.get(key) ?? null : synthetic.get(key.synthetic) ?? null;
   const relationRef = (entity: string, a: { readonly guid: string }, b: { readonly guid: string }): StepValue => str(guids.rel(entity, [a.guid, b.guid]));
+  const facilityMembers = new Set<number>();
   const writeRelations = (el: BimElement): void => {
+    let linear: ReturnType<typeof writeLinearFacility> | undefined;
     const owner = products.get(el.id);
     let bodyPart: StepRef | undefined;
     for (const row of ifcRelationRowsFor(el.kind)) {
@@ -2860,6 +2880,14 @@ function writeIfc<Schema extends typeof IFC_SCHEMA | typeof IFC4_ARCHITECTURE_SC
         console.error("[bim-ifc] an IFC relation row failed; its relationships are left out", { row: row.id, elementId: el.id, err });
         warn(`${el.id}: the ${row.label} relationships couldn't be written`);
         continue;
+      }
+      if (schema === IFC_SCHEMA && out.facility && owner) {
+        if (linear) throw new Error("A product can be contained in only one facility.");
+        linear = writeLinearFacility({
+          g, world, sitePlacement, axisContext: modelAxisContext(), footprintContext: planFootprintContext(), label: str255, tally,
+          guid: suffix => guids.derived("linear:" + owner.guid + ":" + suffix),
+        }, out.facility, owner.ref);
+        counts.propertySets += out.facility.axes.length;
       }
       for (const o of out.objects) {
         if (synthetic.has(o.key)) continue;
@@ -2919,6 +2947,11 @@ function writeIfc<Schema extends typeof IFC_SCHEMA | typeof IFC4_ARCHITECTURE_SC
     }
     // Move only after the entire relationship pass succeeded. A rejected row leaves the original body intact.
     if (bodyPart && owner) g.moveReference(owner.ref, bodyPart, 6);
+    if (linear && owner) {
+      projectMembers.push(...linear.axes);
+      siteMembers.push(linear.facilityRef);
+      facilityMembers.add(owner.ref.ref);
+    }
   };
   for (const el of elements) {
     if (leftOut.has(el.id) || ifcRelationRowsFor(el.kind).length === 0) continue;
@@ -2926,6 +2959,9 @@ function writeIfc<Schema extends typeof IFC_SCHEMA | typeof IFC4_ARCHITECTURE_SC
     if (guarded(el, writeRelations, "has its relationships")) continue;
     for (const [key, made] of synthetic) if (made.ref.ref > from) synthetic.delete(key);
   }
+
+  g.fill(projectAggregation, "IFCRELAGGREGATES", [projectAggregationId, $, $, $, projectHandle, list(projectMembers)]);
+  g.fill(siteAggregation, "IFCRELAGGREGATES", [siteAggregationId, $, $, $, siteRef, list(siteMembers)]);
 
   // ---------------------------------------------------------------- space boundaries (2nd level, from each bounded space's facts)
   // One relationship per edge of the room. The GlobalId comes from the room and the bounding element; where one element
@@ -3481,10 +3517,7 @@ function writeIfc<Schema extends typeof IFC_SCHEMA | typeof IFC4_ARCHITECTURE_SC
       // A footprint has no Z coordinates, so its placement carries the floor offset exactly once.
       placement = geo.placement(frameOf(bounds.levelId), geo.axis({ x: 0, y: 0, z: bounds.top === undefined ? bottom : 0 }));
       if (bounds.top !== undefined) body = geo.prism(bounds.outline, bottom, bounds.top - bottom);
-      else {
-        footprintContext ??= g.add("IFCGEOMETRICREPRESENTATIONSUBCONTEXT", [str("FootPrint"), str("Model"), { derived: true }, { derived: true }, { derived: true }, { derived: true }, context, $, en("PLAN_VIEW"), $]);
-        body = geo.footprint(footprintContext, bounds.outline);
-      }
+      else body = geo.footprint(planFootprintContext(), bounds.outline);
     } else if (bounds.kind === "derived") {
       const host = els[bounds.hostId];
       levelId = host ? levelOf(host) : null;
@@ -3705,7 +3738,8 @@ function writeIfc<Schema extends typeof IFC_SCHEMA | typeof IFC4_ARCHITECTURE_SC
     else aggregate(buildingRef, `${buildingGuid}:spaces`, children);
   }
   for (const [, c] of [...contained].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    g.add("IFCRELCONTAINEDINSPATIALSTRUCTURE", [str(guids.rel("IfcRelContainedInSpatialStructure", [c.structureGuid])), $, $, $, list(c.items), c.structure]);
+    const items = facilityMembers.size ? c.items.filter(item => !facilityMembers.has(item.ref)) : c.items;
+    if (items.length) g.add("IFCRELCONTAINEDINSPATIALSTRUCTURE", [str(guids.rel("IfcRelContainedInSpatialStructure", [c.structureGuid])), $, $, $, list(items), c.structure]);
   }
   for (const [, r] of [...referenced].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
     g.add("IFCRELREFERENCEDINSPATIALSTRUCTURE", [str(guids.rel("IfcRelReferencedInSpatialStructure", [r.structureGuid])), $, $, $, list(r.items), r.structure]);

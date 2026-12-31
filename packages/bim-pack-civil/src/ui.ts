@@ -22,3 +22,40 @@ export const ADDON_UI = {
     { key: "civil_plant_schedule", name: "Plant schedule" },
   ],
 } as const;
+
+export type { CorridorDesign, CorridorReport, CorridorSection } from "./corridor-types";
+export { corridorLengthMm, corridorPath, buildCorridor } from "./corridor-geometry";
+export { listCorridors, corridorCommand, type CorridorSummary } from "./corridor-model";
+export { corridorGrounds, previewCorridor } from "./corridor-report";
+export { corridorLandXml, corridorFromLandXml } from "./corridor-landxml";
+export * from "./horizontal-design";
+export * from "./vertical-design";
+export { bankCurve } from "./bank-curve";
+export { templateFalls, superelevationAt } from "./superelevation";
+export { designChecks, type DesignFinding } from "./design-checks";
+export { updateAlignment } from "./alignment-design";
+export { corridorSectionAt, corridorWidthsAt } from "./corridor-geometry";
+export { corridorDesignSchema } from "./corridor-types";
+export { decodeGradingRecord } from "./surfaces";
+export { surfacePointsMm } from "./contours";
+export { importLandXml } from "./landxml";
+export { importLandXmlCommandSchema } from "./grading-command";
+export { corridorPieces, pointAlong, corridorHit } from "./corridor-geometry";
+export * from "./junction";
+export * from "./offset-alignments";
+export { kerbStrips } from "./kerb-solids";
+export * from "./network-design";
+export * from "./network-design-command";
+export * from "./project-landxml";
+export * from "./road-assets";
+export * from "./civil-exchange";
+export * from "./alignment-exchange";
+export * from "./alignment-reader";
+export * from "./road-review";
+export * from "./field-export";
+export * from "./network-clearances";
+export * from "./assembly-types";
+export * from "./assembly-catalog";
+export * from "./assembly-library";
+export * from "./assembly-geometry";
+export * from "./assembly-exchange";

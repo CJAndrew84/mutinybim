@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: Apache-2.0
+import { useEffect, useMemo, useState } from 'react'
+import { elementsOfKind, type ModelState } from '@permitzip/bim-kernel'
+import {
+  corridorCommand, corridorDesignSchema, corridorGrounds, corridorLengthMm, corridorSectionAt, horizontalElements, listCivilNetworks, listCorridors, previewCorridor,
+  updateAlignment, resolveJunctions, offsetAlignments, buildCorridor, kerbStrips, type CorridorDesign, type CorridorSummary,
+} from '@permitzip/bim-pack-civil/ui'
+import type { NetworkDraft } from './NetworkDesigner'
+import type { WorkflowServices } from '../contributions/types'
+import { newId } from '../views-sheets/types'
+import { toDesign, toDraft } from './corridor-draft'
+
+export type CivilServices = Pick<WorkflowServices, 'selectedIds' | 'editBlocked' | 'modelToolsOff' | 'submit' | 'select' | 'levelId'>
+export type Mode = 'Horizontal' | 'Vertical' | 'Corridor' | 'Sections' | 'Quantities' | 'Terrain' | 'Site' | 'Junction' | 'Offsets' | 'Checks' | 'Networks' | 'Assets' | 'Exchange' | 'Tracking' | 'Library'
+export type Change = (patch: Partial<CorridorDesign>) => void
+export const metres = (n: number) => (n / 1000).toFixed(3)
+export const reason = (e: unknown) => e instanceof Error ? e.message : 'Check the design parameters.'
+const blank = () => toDesign(toDraft())
+
+function inputs(model: ModelState) {
+  try { return { roads: listCorridors(model), grounds: corridorGrounds(model), error: '' } }
+  catch (e) { return { roads: [], grounds: [], error: reason(e) } }
+}
+
+function start(road?: CorridorSummary, copy?: CorridorDesign) {
+  const design = copy ?? road?.design ?? blank()
+  return { road, base: copy ? null : design, design, past: [] as CorridorDesign[], future: [] as CorridorDesign[] }
+}
+
+function review(model: ModelState, design: CorridorDesign, ground: string) {
+  try { return { report: previewCorridor(design, model, ground || undefined), issue: '' } }
+  catch (e) { return { report: null, issue: reason(e) } }
+}
+
+export function initialRoad(roads: readonly CorridorSummary[], selectedIds: readonly string[]) {
+  return roads.find(r => selectedIds.includes(r.id)) ??
+    roads.find(r => r.design.openings?.length) ?? roads.find(r => r.design.widths?.length) ?? roads.find(r => r.design.alignment.some(p => !!p.bulge)) ?? roads[0]
+}
+
+export function useCivilSession(model: ModelState, services: CivilServices, publish?: (dirty: boolean) => void, initialAssemblyId?: string, initialPlacementId?: string, initialMode?: Mode, blankRoad = false) {
+  const { roads, grounds, error } = useMemo(() => inputs(model), [model])
+  const { networks, networkIssue } = useMemo(() => {
+    try { return { networks: listCivilNetworks(model), networkIssue: '' } }
+    catch (e) { return { networks: [], networkIssue: reason(e) } }
+  }, [model])
+  const [networkId, selectNetwork] = useState('')
+  const network = networks.find(n => n.id === networkId) ?? networks[0]
+  const [state, set] = useState(() => start(blankRoad ? undefined : initialRoad(roads, services.selectedIds)))
+  const { road, past, future } = state
+  const draftId = road?.id ?? '__civil_draft__'
+  const [networkLimits, setNetworkLimits] = useState({ vertical: 300, horizontal: 500, selection: '' })
+  const [pending, request] = useState<{ run: () => void } | null>(null)
+  const [networkDraft, setNetworkDraft] = useState<NetworkDraft | null>(null)
+  const [signalSeconds, setSignalSeconds] = useState(0)
+  const [initialPlacement] = useState(() => state.design.assemblies?.find(p =>
+    p.id === initialPlacementId && p.definition.id === initialAssemblyId))
+  const [highlight, selectOffset] = useState(initialPlacement ? 'assembly/' + initialPlacement.id : initialAssemblyId ? 'preset/' + initialAssemblyId : '')
+  const family = useMemo(() => {
+    try {
+      const linked = resolveJunctions(roads, draftId, state.design)
+      const result = linked.get(draftId) ?? state.design
+      for (const [id, related] of linked) if (id !== draftId) kerbStrips(related, buildCorridor(related))
+      return { linked, result, error: '' }
+    } catch (e) {
+      return { linked: new Map<string, CorridorDesign>(), result: state.design, error: reason(e) }
+    }
+  }, [roads, state.design, draftId])
+  const design = family.result
+  const [mode, modeTo] = useState<Mode>(initialMode ?? (initialAssemblyId ? 'Library' : 'Horizontal'))
+  const [h, hPoint] = useState(0)
+  const [v, vPoint] = useState(0)
+  const [ground, setGround] = useState('')
+  const [notice, notify] = useState('')
+  const [problem, fail] = useState('')
+  const [position, seek] = useState(initialPlacement?.stationMm ?? design.startStationMm)
+  const [saving, waitFor] = useState<{ id: string, version: number, expected: string } | null>(null)
+  const dirty = state.design !== state.base
+  const current = roads.find(r => r.id === road?.id)
+  const levelId = road?.levelId ?? services.levelId ?? elementsOfKind(model.elements, 'level')[0]?.id
+  // The Civil document provides its own live plan even when a sheet is
+  // behind it. Native placement tools still require a model viewport.
+  const blocked = error || services.editBlocked || (
+    !levelId ? 'Add a site level to this project first.' :
+    road && current?.version !== road.version && !saving ? 'This alignment has changed. Reload the saved version before applying.' : '')
+  const { report, issue } = useMemo(() => family.error ? { report: null, issue: family.error } :
+    review(model, design, ground), [model, design, ground, family.error])
+  const strings = useMemo(() => report ? offsetAlignments(design, report) : [], [design, report])
+  const end = design.startStationMm + corridorLengthMm(design.alignment)
+  const stationMm = Math.max(design.startStationMm, Math.min(end, position))
+  const section = useMemo(() => {
+    if (!report) return null
+    const at = report.sections.find(row => Math.abs(row.stationMm - stationMm) < 0.00001)
+    return at ?? corridorSectionAt(design, stationMm)
+  }, [report, design, stationMm])
+  const others = useMemo(() => roads.filter(r => r.id !== road?.id), [roads, road?.id])
+  const otherDesigns = useMemo(() => others.map(r => family.linked.get(r.id) ?? r.design), [others, family])
+  const labelled = useMemo(() => otherDesigns.map(d => ({
+    design: d, paths: offsetAlignments(d, buildCorridor(d)),
+  })), [otherDesigns])
+  useEffect(() => {
+    publish?.(dirty || !!saving || !!networkDraft)
+    if (!dirty && !saving && !networkDraft) return
+    const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty, saving, networkDraft, publish])
+  useEffect(() => {
+    if (!saving) return
+    const saved = roads.find(r => r.id === saving.id && r.version > saving.version)
+    if (saved) {
+      if (JSON.stringify(saved.design) === saving.expected) {
+        set(start(saved))
+        notify('Applied to model')
+      } else fail('A different version was saved. Reload the alignment before applying.')
+      waitFor(null)
+      return
+    }
+    const timer = window.setTimeout(() => {
+      waitFor(null)
+      fail('The model did not confirm this change. Check the connection and saved alignment.')
+    }, 12000)
+    return () => window.clearTimeout(timer)
+  }, [saving, roads, design])
+
+  function reset() { fail(''); notify('') }
+  // Applied edits use the editor's model history. Follow Undo, Redo and a
+  // colleague's edit only at a clean boundary. A dirty draft retains its base.
+  useEffect(() => {
+    if (saving || dirty || networkDraft || !road || road.version === current?.version) return
+    set(start(current ?? roads[0]))
+    selectOffset('')
+    reset()
+  }, [saving, dirty, networkDraft, road, current, roads])
+
+  function withDiscard(run: () => void) {
+    if (saving) return
+    if (dirty || networkDraft) request({ run })
+    else run()
+  }
+  function confirmDiscard() {
+    if (saving || !pending) return
+    request(null)
+    setNetworkDraft(null)
+    pending.run()
+  }
+  function choose(target?: CorridorSummary, copy?: CorridorDesign) {
+    withDiscard(() => {
+      const next = start(target, copy)
+      set(next)
+      selectOffset('')
+      seek(next.design.startStationMm)
+      hPoint(0); vPoint(0); reset()
+      if (!target) modeTo('Horizontal')
+      else if (target.id !== road?.id) services.select([target.id])
+    })
+  }
+  function record(next: CorridorDesign) {
+    set(old => ({ ...old, design: next, past: [...old.past.slice(-79), old.design], future: [] }))
+    reset()
+  }
+  function change(patch: Partial<CorridorDesign>) {
+    if (saving) return
+    try {
+      const next = updateAlignment(design, patch)
+      if (patch.alignment) horizontalElements(next.alignment)
+      if (patch.junction) {
+        const result = resolveJunctions(roads, draftId, next).get(draftId)
+        if (result) return record(result)
+      }
+      record(next)
+    } catch (e) { fail(reason(e)) }
+  }
+  function undo() {
+    const before = past.at(-1)
+    if (!before || saving) return
+    reset()
+    set({ ...state, design: before, past: past.slice(0, -1), future: [...future, design] })
+  }
+  function redo() {
+    const after = future.at(-1)
+    if (!after || saving) return
+    reset()
+    set({ ...state, design: after, past: [...past, design], future: future.slice(0, -1) })
+  }
+  function apply() {
+    if (!report || blocked || !levelId || saving || (!dirty && road)) return
+    reset()
+    try {
+      const id = road?.id ?? newId('corridor')
+      const refusal = services.submit(corridorCommand(id, levelId, state.design, road?.version), road ? 'Edit alignment' : 'Create alignment')
+      if (refusal) return fail(refusal)
+      // The confirmed revision keeps the active road in this document.
+      // Selecting a rebuilding 3D mesh here can stall the native viewer.
+      waitFor({ id, version: road?.version ?? -1, expected: JSON.stringify(corridorDesignSchema.parse(design)) })
+    } catch (e) { fail(reason(e)) }
+  }
+  return {
+    signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
+    networkLimits, setNetworkLimits, networkDraft, setNetworkDraft, strings, highlight, selectOffset, labelled, roads, grounds, ground, setGround, road, current, design, report, section, stationMm, seek, end,
+    dirty, saving, blocked, notice, problem, fail, notify, issue, reset, levelId,
+    mode, modeTo, others, otherDesigns, change, record, choose, withDiscard, pending, confirmDiscard, cancelDiscard: () => request(null), apply, undo, redo, past, future,
+    h: Math.min(h, design.alignment.length - 1), hPoint, v: Math.min(v, design.profile.length - 1), vPoint,
+  }
+}
+
+export type CivilSession = ReturnType<typeof useCivilSession>

@@ -1,0 +1,51 @@
+# Civil contribution roadmap
+
+31 December 2026 · Integration branch · [Highways guide](HIGHWAY-CORRIDORS.md)
+
+The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
+
+## Tracking progress
+
+| Phase | Status | Implemented and checked | Next acceptance check |
+| --- | --- | --- | --- |
+| 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `603fc260a`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. | Finish the full changed-file check, type-check and live MCP/Showcase verification. Reconcile overlapping road commands with maintainers. |
+| 1 · Workspace | In progress | Local status tracks IndexedDB and drafts. A failed write leaves a JSON recovery route. Thirteen storage tests passed against a real model host and simulated transactions. Chromium confirmed saving after Apply, reloading, trapping a stale tab and downloading its recovery file. | Repeat quota handling on a device, test offline startup and check mobile drawers. Inspect narrow layouts and GPU 3D. |
+| 2 · Alignment | In progress | Local-distance chainage accumulation keeps end snaps and sections consistent. CAD validation checks declared stations, lengths and gradients. 43 tests passed across six suites. | Compare independent reference geometry for transition curves and vertical profiles. |
+| 3 · Corridors | Pending review | Existing corridor tools and geometry tests are included. | Independently check assemblies, superelevation, material area and quantities. |
+| 4 · Junctions | Pending review | Connected junction implementation is included. | Exercise radius changes, side-road tie propagation, stale versions and undo. |
+| 5 · Infrastructure | Pending review | Existing study tools are included. | Inspect networks, clearances, lighting, signals and component placement. |
+| 6 · Exchange | In progress | The IFC road writer and native alignment export share the existing model-axis context. The Civil reader checks profile metadata. Independent web-ifc read-back confirmed the 60 m fixture’s mesh bounds, positioning and three alignments. | Check warning details, survey control and desktop CAD round trips. |
+
+## Verification checkpoint · 31 December 2026
+
+- The 20 regression suites below passed across targeted runs. The final IFC and document tab suites were rerun after adding checks for named grids and sheet indicators. Targeted ESLint passed.
+- The first independent read of a browser IFC found both road meshes and all nine alignments. It also exposed a generic CRS label despite a named source grid. The writer now carries the declared name and datums for a metre grid with unit scale. It warns when a named grid is incompatible with the conversion.
+- A bounded `check:changed` run passed the 42 guard suites (176 tests passed, two skipped) and timed out during documentation verification. Documentation generation completed separately. Type-checking exceeded the workspace memory limit. Software WebGL reported shader errors. GPU-enabled 3D, Showcase and local MCP verification remain outstanding.
+- The fork is a development checkpoint. The Netlify deployment remains on its prior build. The upstream contribution is pending review and DCO sign-off.
+
+## January 2027
+
+- **1–8 January** · Pin the upstream and seed revisions. Build in a clean checkout and repeat local checks.
+- **9–15 January** · Verify Civil workspace, storage recovery, Showcase, MCP and device coverage. Review native road integration.
+- **16–22 January** · Separate patches by dependency, record exact evidence and confirm contribution rights and DCO.
+- **23–31 January** · Review a first contribution with the author. Submit only with approval and track maintainer feedback.
+
+Keep this page updated alongside changes. Record what actually ran, the data used, remaining limitations and the next acceptance check. Update the status only when the evidence supports it.
+
+## Repeat the Mill Lane checks
+
+Use a disposable browser profile with no access to real projects. Build from the repository root with `node --import tsx scripts/build-civil-static.ts /path/to/seed-folder` and serve `dist/civil-static` as a site root on loopback. The seed folder must contain the synthetic model, stages, reference manifest, plans and fragments. Without a seed the builder opens an empty project.
+
+1. Open Proposed in two tabs before editing. Confirm the Civil tab, Dale Road, Properties and the local model indicator. Open Files and confirm the synthetic-data warning.
+2. Export the original IFC. Reopen it in an independent reader. Check both roads, nine alignments, two positioning links and two non-empty pavement meshes. Inspect the declared projection, conversion scale and origin against the source site. Linked context is excluded.
+3. In tab A rename Dale Road and press Enter. Check **Draft**, apply, wait for **Saved locally**, reload and check the name. Download **Save JSON** and inspect its revision.
+4. In tab B apply a different name without refreshing. Expect **Save failed** and disabled IFC export. Download the recovery JSON. It should contain tab B’s applied name. Tab A must retain its name after a reload.
+5. Open the recovery JSON with **Files → Open JSON** in tab A. Confirm the recovered name in a separate workspace. A recovery file only contains the applied model. It does not recover text still being edited or the branch history.
+
+### Regression suites
+
+Run Jest with `--runInBand --runTestsByPath` against the relevant tests below. Paths are relative to each package’s `__tests__` directory.
+
+- **bim-editor** · `civil-local-store.test.ts`, `edit-access.test.ts`, `document-tabs-ui.test.tsx`, `civil-native-panels.test.tsx`, `civil-workspace.test.tsx`, `civil-native-tools.test.tsx`.
+- **bim-pack-civil** · `alignment-design.test.ts`, `civil-exchange.test.ts`, `horizontal-design.test.ts`, `vertical-design.test.ts`, `corridor-geometry.test.ts`, `project-landxml.test.ts`, `connected-junction.test.ts`, `c5v-pack.test.ts`.
+- **bim-ifc** · `road-alignment-export.test.ts`, `civil-corridor-export.test.ts`, `civil-road-export.test.ts`, `alignment-kinds.test.ts`, `alignment-boundaries.test.ts`, `site-safety-zones-ifc.test.ts`.

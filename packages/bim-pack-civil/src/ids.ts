@@ -16,6 +16,7 @@ export const CIVIL_CLASS = {
   stormPipe: "civil.storm_pipe",
   stormSystem: "civil.storm_system",
   alignment: "civil.alignment",
+  corridor: "civil.corridor",
   catchment: "civil.catchment",
   /**
    * A TIN of existing or proposed ground. The stored element kind and the

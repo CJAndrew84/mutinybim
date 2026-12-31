@@ -308,20 +308,20 @@ function centroidMm(el: BimElement): Vec2 | null {
 }
 
 const TERRAIN_BASE_DEPTH_MM = 300;
-const DEGENERATE_AREA_MM2 = 1;
+export const DEGENERATE_AREA_MM2 = 1;
 
 /** Too thin to draw or measure. A surface with bucket cuts keeps their small, well-shaped faces, so no pinholes open. */
 function skipsFace(el: BimElement, a: PointMm, b: PointMm, c: PointMm, det: number): boolean {
   return Math.abs(det) <= DEGENERATE_AREA_MM2 && (!("bucketReceipts" in el) || degenerateFace(a, b, c, det));
 }
 
-function trianglePlane(el: BimElement, a: PointMm, b: PointMm, c: PointMm): { readonly z1: number; readonly tilt1: Tilt } | null {
+export function trianglePlane(a: PointMm, b: PointMm, c: PointMm, el?: BimElement): { readonly z1: number; readonly tilt1: Tilt } | null {
   const ux = b.x - a.x;
   const uy = b.y - a.y;
   const vx = c.x - a.x;
   const vy = c.y - a.y;
   const det = ux * vy - uy * vx;
-  if (skipsFace(el, a, b, c, det)) return null;
+  if (el ? skipsFace(el, a, b, c, det) : Math.abs(det) <= DEGENERATE_AREA_MM2) return null;
   const dz1 = b.z - a.z;
   const dz2 = c.z - a.z;
   const riseX = (dz1 * vy - dz2 * uy) / det;
@@ -357,7 +357,7 @@ function gradingSolid(el: BimElement, { elements, whole, standing }: KindSolidCo
       const b = pts[f.b];
       const c = pts[f.c];
       if (!a || !b || !c) continue;
-      const plane = trianglePlane(el, a, b, c);
+      const plane = trianglePlane(a, b, c, el);
       if (!plane) continue;
       blocks.push({
         outline: [{ x: a.x, y: a.y }, { x: b.x, y: b.y }, { x: c.x, y: c.y }],
@@ -412,7 +412,7 @@ function gradingSolid(el: BimElement, { elements, whole, standing }: KindSolidCo
     }
     // Remove the union once. Each remainder is convex and stays on the
     // original survey plane, including the new vertices along the cut.
-    const plane = trianglePlane(el, a, b, c);
+    const plane = trianglePlane(a, b, c, el);
     if (!plane) continue;
     for (const piece of areaConvexPieces([a, b, c], masks)) {
       const [first, second, ...rest] = piece.map(p => vertex(p.x, p.y, tiltedZ(plane.z1, plane.tilt1, p)));

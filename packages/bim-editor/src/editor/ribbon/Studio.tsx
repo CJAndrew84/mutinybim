@@ -88,9 +88,10 @@ interface Tools {
 const modeClass = 'h-14 w-full flex-col gap-1.5 rounded-lg px-0.5 text-[10px] font-medium text-(--mutiny-muted) hover:bg-(--mutiny-subtle) hover:text-(--mutiny-text) aria-pressed:bg-(--mutiny-accent)! aria-pressed:text-(--mutiny-accent-foreground)!'
 
 /** All jobs are derived from the registered tabs, including transient selections and add-ons. */
-export const ToolDock = memo(function ToolDock({ tabs, value, onValueChange, quick, openLibrary, libraryOpen, focus = null, chromeHidden = false }: Tools & {
+export const ToolDock = memo(function ToolDock({ tabs, value, onValueChange, quick, openLibrary, libraryOpen, libraryTitle, focus = null, chromeHidden = false }: Tools & {
   openLibrary: () => void
   libraryOpen?: boolean
+  libraryTitle?: string
   focus?: RibbonFocus | null
   /** The model chrome around the dock is hidden and inert (a part or shape editor is open): what the dock portals out goes too. */
   chromeHidden?: boolean
@@ -135,7 +136,7 @@ export const ToolDock = memo(function ToolDock({ tabs, value, onValueChange, qui
             </TooltipHint>
           )
         })}
-        <Button variant="ghost" className={modeClass} aria-label="Library" aria-pressed={libraryOpen} title="Parts, materials, layer assemblies and visual assets" onClick={openLibrary}>
+        <Button variant="ghost" className={modeClass} aria-label="Library" aria-pressed={libraryOpen} title={libraryTitle} onClick={openLibrary}>
           <Boxes className="size-5" />
           <span className="max-sm:hidden">Library</span>
         </Button>

@@ -16,6 +16,16 @@ const TONE_CLASS: Record<BadgeTone, string> = {
   muted: 'border-border bg-muted text-muted-foreground',
 }
 
+export type LocalSave = 'idle' | 'saving' | 'saved' | 'failed' | 'draft'
+
+export const localSaveInfo = {
+  idle: { tone: 'muted', label: 'Local model', detail: 'This model is open in this browser. Apply edits to store them here.' },
+  draft: { tone: 'muted', label: 'Draft', detail: 'Apply your draft before leaving or downloading a copy.' },
+  saving: { tone: 'busy', label: 'Saving locally…', detail: 'Keep this tab open while your browser stores the applied model.' },
+  saved: { tone: 'ok', label: 'Saved locally', detail: 'Only this browser has your edits. Download an editable JSON backup before clearing site data or changing devices.' },
+  failed: { tone: 'warn', label: 'Save failed', detail: 'Keep this tab open. Download a recovery JSON of the applied model before reopening. Unapplied draft edits are excluded.' },
+} satisfies Record<LocalSave, { tone: BadgeTone, label: string, detail: string }>
+
 /** What the open chip explains, beyond its one-line label. */
 function details(label: string, status: ConnectionStatus | 'read_only', save: SaveState, problem: ConnectionProblem | null, editPaused: string | null): string {
   if (problem) return label === problem.title ? problem.message : `${problem.title}. ${problem.message}`
@@ -38,7 +48,9 @@ export function ConnectionStatusChip({
   problem,
   editPaused,
   onRetry,
+  localSave,
 }: {
+  readonly localSave?: LocalSave
   readonly status: ConnectionStatus | 'read_only'
   readonly save: SaveState
   readonly problem: ConnectionProblem | null
@@ -47,15 +59,21 @@ export function ConnectionStatusChip({
   /** Reconnect now (`ModelSession.retry`). */
   readonly onRetry: () => void
 }) {
-  const badge = statusBadge(status, save, problem, editPaused)
-  const canRetry = status !== 'read_only' && (status !== 'live' || problem !== null || (editPaused !== null && editPaused !== MODEL_VIEW_ONLY)) && problem?.kind !== 'no_model' && problem?.kind !== 'loading' && problem?.kind !== 'no_access' && problem?.kind !== 'missing_addons' && status !== 'denied'
+  const sync = statusBadge(status, save, problem, editPaused)
+  // Preserve access and connection failures. A successful local sync alone does not confirm a durable write.
+  const local = localSave && (localSave === 'failed' || sync.tone === 'ok' ||
+    (status === 'live' && !problem && !editPaused && !save.message && save.pending > 0))
+    ? localSaveInfo[localSave === 'failed' ? 'failed' : save.pending > 0 ? 'saving' : localSave]
+    : undefined
+  const badge = local ?? sync
+  const canRetry = !local && status !== 'read_only' && (status !== 'live' || problem !== null || (editPaused !== null && editPaused !== MODEL_VIEW_ONLY)) && problem?.kind !== 'no_model' && problem?.kind !== 'loading' && problem?.kind !== 'no_access' && problem?.kind !== 'missing_addons' && status !== 'denied'
   return (
     <Popover>
       <PopoverTrigger asChild>
         <Button variant="ghost" size="sm" className="h-auto max-w-[20vw] p-0" title={badge.label} aria-label={`Live editing: ${badge.label}. Show details`} data-testid="connection-status-chip" data-tone={badge.tone}>
           <Badge variant="outline" className={TONE_CLASS[badge.tone]} role="status" aria-live="polite" data-testid="building-model-save-state">
             {badge.tone === 'busy' && <Spinner className="mr-1.5 size-3" />}
-            {badge.tone === 'ok' ? (
+            {!local && badge.tone === 'ok' ? (
               <><CloudCheck className="size-4!" /><span className="hidden xl:inline">Saved</span><span className="sr-only">{badge.label}</span></>
             ) : <span className="truncate">{badge.label}</span>}
           </Badge>
@@ -64,7 +82,7 @@ export function ConnectionStatusChip({
       <PopoverContent align="end" className="flex w-80 flex-col gap-2 text-sm">
         <p className="font-medium">{badge.label}</p>
         <p className="text-muted-foreground" data-testid="connection-status-detail">
-          {details(badge.label, status, save, problem, editPaused)}
+          {local?.detail ?? details(badge.label, status, save, problem, editPaused)}
         </p>
         {canRetry && (
           <Button size="sm" variant="outline" onClick={onRetry} data-testid="connection-status-retry">

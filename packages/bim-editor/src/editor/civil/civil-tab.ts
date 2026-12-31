@@ -1,30 +1,61 @@
+// SPDX-License-Identifier: Apache-2.0
 import {
   Accessibility,
+  Box,
+  Check,
   CircleDot,
+  Construction,
   Droplets,
+  FilePlus2,
   Flame,
   Gauge,
   Grid2x2,
   HardHat,
   Landmark,
   MapPin,
+  MousePointer2,
+  PanelsTopLeft,
+  RotateCcw,
   Route,
   ShieldAlert,
   Shrub,
   Table2,
+  TableProperties,
   Trees,
 } from 'lucide-react'
 import type { ComponentType } from 'react'
 import type { RibbonCommand, RibbonGroup, RibbonTab } from '../ribbon/types'
 import { tradeTab } from '../ribbon/trade-tab'
+import { civilModes } from './civil-modes'
+import type { Mode } from './civil-session'
 
 export interface CivilAction {
   readonly run: () => void
   readonly blocked: string | null
 }
 
+/** Actions refer to the active draft, so a model edit still goes through the workflow host. */
+export interface CivilDesignTools {
+  readonly mode: Mode | null
+  readonly show: (mode: Mode) => void
+  readonly open: boolean
+  readonly active: boolean
+  readonly dirty: boolean
+  readonly selection?: string
+  readonly tableOpen?: boolean
+  readonly apply: CivilAction
+  readonly discard: CivilAction
+  readonly table: CivilAction
+  readonly model: CivilAction
+  readonly select: CivilAction
+  readonly newRoad: CivilAction
+}
+
 /** What the Civil ribbon tab reads from its workflow host. */
 export interface CivilRibbon {
+  readonly design?: CivilDesignTools
+  readonly workspace: CivilAction
+  readonly corridor: CivilAction
   readonly routePipe: CivilAction
   readonly placePart: (typeId: string, label: string) => CivilAction
   readonly browseCatalog: CivilAction
@@ -51,8 +82,78 @@ function cmd(
   }
 }
 
-/** Civil ribbon tab: Storm & Utilities, Site Layout, E&SC & Landscape, and Live Compliance Schedules. */
+/** On a civil document, Select returns control to the plan. The native box tools
+ * operate on runs and parts in a model view, so leave them with that view. */
+function civilSelect(group: RibbonGroup, tools?: CivilDesignTools): RibbonGroup {
+  if (!tools?.active) return group
+  const native = group.commands.find(c => c.id === 'select')
+  return {
+    id: group.id, label: group.label, shared: group.shared,
+    commands: [{
+      ...native, id: 'select', label: 'Select', icon: MousePointer2,
+      description: 'Return to selecting points, alignments and components in the plan',
+      disabledReason: tools.select.blocked, run: tools.select.run, handsOffKeyboard: true,
+    }],
+  }
+}
+
+/** The same trade-tab registration feeds Studio, the full ribbon and Find a tool. */
 export function civilTab(c: CivilRibbon, select: RibbonGroup): RibbonTab {
+  const d = c.design
+  const waiting = { run: NOTHING, blocked: c.workspace.blocked ?? 'Civil design tools are unavailable.' }
+  const ready = (action?: CivilAction) => c.workspace.blocked ? waiting : action ?? waiting
+  const mode = (name: Mode): RibbonCommand => {
+    const tool = civilModes[name]
+    const action = ready(d && { run: () => d.show(name), blocked: null })
+    return {
+      ...cmd(tool.id, tool.label, tool.icon, tool.description, action, tool.keywords),
+      pressed: !!d?.active && d.mode === name,
+    }
+  }
+  const target = d?.selection || 'the active alignment'
+  const apply: RibbonCommand = {
+    ...cmd('apply', 'Apply', Check, 'Apply the current draft to ' + target, ready(d?.apply), ['apply civil design', 'save alignment']),
+    ...(d?.active ? { shortcut: 'Ctrl+S' } : {}),
+  }
+  const workspace: RibbonCommand = {
+    ...cmd('workspace', 'Civil workspace', PanelsTopLeft,
+      d?.open ? 'Return to ' + target + ' in the Civil workspace' : 'Open a Civil document with linked plan, profile and section views',
+      c.workspace, ['highway', 'civil infrastructure', 'design road']),
+    split: true,
+    children: [
+      cmd('new-road', 'New alignment', FilePlus2, 'Start a new road alignment in the Civil workspace', ready(d?.newRoad), ['create road']),
+      cmd('corridor', 'Corridor', Construction, 'Open the compact corridor dialog to inspect a road, its sections and cut and fill', c.corridor, ['compact corridor', 'quick corridor', 'LandXML']),
+      cmd('model', 'View in 3D', Box, 'Inspect the applied road geometry in the live 3D model', ready(d?.model), ['BIM model', '3D road']),
+      ...(!d?.active ? [apply] : []),
+      cmd('discard', 'Discard civil edits', RotateCcw, d?.dirty ? 'Discard unapplied changes to ' + target : 'Reload the saved alignment', ready(d?.discard), ['revert alignment', 'discard draft']),
+    ],
+  }
+  const infrastructure: RibbonGroup = {
+    id: 'civil.infrastructure',
+    label: 'Infrastructure',
+    commands: [workspace, mode('Horizontal'), mode('Vertical'), mode('Corridor'), mode('Library')],
+  }
+  const connect: RibbonGroup = {
+    id: 'civil.connections', label: 'Connections',
+    commands: [mode('Junction'), mode('Offsets'), mode('Networks')],
+  }
+  const analyze: RibbonGroup = {
+    id: 'civil.analysis', label: 'Analysis',
+    commands: [mode('Checks'), mode('Tracking'), mode('Quantities')],
+  }
+  const design: RibbonGroup = {
+    id: 'civil.design', label: 'Design',
+    commands: [
+      { ...cmd('table', 'Alignment geometry table', TableProperties,
+        'Toggle the ' + (d?.mode === 'Vertical' ? 'vertical' : 'horizontal') + ' geometry table for ' + target,
+        ready(d?.table), ['alignment table', 'PI table', 'PVI table']), pressed: !!d?.active && !!d.tableOpen },
+      mode('Terrain'), mode('Assets'), mode('Site'),
+    ],
+  }
+  const drawings: RibbonGroup = {
+    id: 'civil.drawings', label: 'Roads',
+    commands: [mode('Sections'), mode('Exchange')],
+  }
   const utilities: RibbonGroup = {
     id: 'civil.utilities',
     label: 'Storm & Utilities',
@@ -93,9 +194,13 @@ export function civilTab(c: CivilRibbon, select: RibbonGroup): RibbonTab {
   return tradeTab({
     id: 'civil',
     label: 'Civil',
-    select,
-    create: [utilities, siteLayout],
-    documents: [deliverables],
+    select: civilSelect(select, d),
+    create: [
+      ...(d?.active ? [{ id: 'civil.draft', label: 'Draft', commands: [apply] }] : []),
+      infrastructure, utilities, siteLayout,
+    ],
+    connect, analyze, design,
+    documents: [drawings, deliverables],
   })
 }
 
@@ -105,6 +210,8 @@ const NOTHING = (): void => undefined
 export function waitingRibbon(reason: string): CivilRibbon {
   const off: CivilAction = { run: NOTHING, blocked: reason }
   return {
+    workspace: off,
+    corridor: off,
     routePipe: off,
     placePart: () => off,
     browseCatalog: off,

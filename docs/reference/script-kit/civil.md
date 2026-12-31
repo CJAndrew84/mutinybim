@@ -6,6 +6,20 @@ Pack-decoupled civil site engineering: LandXML TIN import, feature lines, Constr
 
 Every example below is a complete script that passes the kit's checks; the kit's tests run each one.
 
+- [`civil.saveCorridor`](#civilsavecorridor): Create a 3D road or edit one using its expectedVersion.
+- [`civil.designAlignment`](#civildesignalignment): Edit a plan and vertical profile or inspect an exact section at stationMm.
+- [`civil.assemblyLibrary`](#civilassemblylibrary): Browse starter components and assemblies by id, name or category.
+- [`civil.placeAssembly`](#civilplaceassembly): Return a design with a pinned assembly revision at absolute chainage in mm.
+- [`civil.assemblySchedule`](#civilassemblyschedule): Measure applied component runs, areas and volumes in ground metres.
+- [`civil.saveNetwork`](#civilsavenetwork): Create a native pipe network in local mm with invert levels.
+- [`civil.networks`](#civilnetworks): Read the script model slice for mep_system, run_segment, part, run_fitting and part_type.
+- [`civil.exchange`](#civilexchange): Serialise the visible civil model slice.
+- [`civil.readAlignments`](#civilreadalignments): Supply local startLevelMm and endLevelMm for horizontal-only CAD alignments.
+- [`civil.roadTracking`](#civilroadtracking): Sweep a vehicle on a saved road.
+- [`civil.corridors`](#civilcorridors): List the saved civil corridors in the script's model slice.
+- [`civil.corridor`](#civilcorridor): Report chainages, cross sections (mm), gradient, areas (m²) and pavement volume (m³).
+- [`civil.corridorFromLandXml`](#civilcorridorfromlandxml): Read a single continuous LandXML alignment and vertical profile, including supported clothoids and MutinyBIM superelevation controls.
+- [`civil.corridorLandXml`](#civilcorridorlandxml): Export a metric LandXML alignment, design profile and finished surface TIN.
 - [`civil.importLandXml`](#civilimportlandxml): Imports LandXML 1.2 TIN surfaces into the model as `civil.grading_surface` elements (`civil.import_landxml_surfaces`).
 - [`civil.safetyZones`](#civilsafetyzones): Site safety zones for a worker or equipment tracking system: every zone, space or slab marked with the value `site_safety.zone` (restricted, hazard, muster or level_boundary; civil.markSafetyZone), plus optional unguarded slab and roof fall-hazard edges via `fallHazards: { guardHeight, minDrop, ids?, reach?, band?, maxGap?, maxItems?, stages?, timing? }` (both `guardHeight` and `minDrop` are required — no threshold is assumed; needs `reads: { all: true }`), emitted as linear `kind: "hazard"` zones (`lines` -> GeoJSON `LineString` / `MultiLineString`) with `top` at the edge elevation, `bottom` at the landing elevation below, and 4D stage windows on construction-only runs when stages carry planned dates.
 - [`civil.safetyZoneSeries`](#civilsafetyzoneseries): The site safety zones in force period by period, as the 4D schedule plans them, for a tracking system that loads one zone file per period.
@@ -97,6 +111,1020 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`civil.placeStandardDetail`](#civilplacestandarddetail): Places one parameterized, pure-vector civil standard detail (`builtin:detail_assembly:civil_pavement_section`, `civil_curb_and_gutter`, `civil_sidewalk_section`, `civil_dumpster_pad`, `civil_bollard`, `civil_ada_sign`, `civil_hydrant_valve_box`, `civil_utility_trench_bedding`, `civil_sanitary_cleanout`, `civil_esc_silt_fence`, `civil_esc_construction_entrance`, `civil_esc_inlet_protection`) onto a sheet at top-left paper position `at`.
 - [`civil.standardNarratives`](#civilstandardnarratives): Lists and filters reusable civil narrative and specification table templates (`civil_general_notes`, `civil_utility_notes`, `civil_esc_sequence`, `civil_esc_seeding_table`, `civil_certification_block`) with supported model quantity bindings.
 - [`civil.placeNarrativeBlock`](#civilplacenarrativeblock): Places a structured civil narrative (`civil_general_notes`, `civil_utility_notes`, `civil_esc_sequence`) or specification table (`civil_esc_seeding_table`, `civil_certification_block`) onto an Arch D sheet at top-left paper position `at`.
+
+## civil.saveCorridor
+
+Create a 3D road or edit one using its expectedVersion. Use local millimetres, increasing profile chainages and template offsets increasing from right to left through (0,0). Set widths for tapers, offsets for additional alignments and kerb for strips. For a T-junction save a continuous mainline first. Set junction on the side road with mainId, mainline stationMm, side and both return radii. The first tangent meets a straight, constant-width main edge at right angles. The command derives the side tie, returns and mainline openings. Read both records again after saving.
+
+```ts
+saveCorridor(ctx: ScriptContext, spec: CivilCorridorSpec): string
+```
+
+Topics: civil, civil infrastructure, roads, road design, road corridor, highway, carriageway, horizontal alignment, vertical alignment, vertical profile, vertical curve, cross section template, chainage, stationing, crossfall, pavement, T-junction, kerb returns, mainline, side road, offset alignments, width controls, kerbs, Mill Lane, street lighting, traffic signals, road markings, highway assets, traffic signs, barriers
+
+Search phrases: create a road, design a highway, highway corridor, create a road corridor, edit a road corridor, road alignment and profile, road widening, carriageway taper, variable road width, connect side road to mainline, create a junction, generate kerb returns, create offset alignments, taper road edges
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// Mill Lane R08. Independent metric training project. Local datum +100 m.
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["site", "civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Mill Lane R08 · Proposed");
+    ctx.note({ publicNote: "Model the R08 junction with one continuous Dale Road alignment and tie Mill Lane to it for coordinated design and quantities." });
+    building.setUnitSystem(ctx, "metric");
+    const level = building.level(ctx, { id: "site-datum", name: "Mill Lane · Site", elevation: units.mm(0) });
+    building.setSiteCrs(ctx, { crsCode: "EPSG:27700", crsLabel: "British National Grid (synthetic)", horizontalDatum: "OSGB36", verticalDatum: "Newlyn", linearUnit: "m", gridScaleFactor: 1 });
+    ctx.edit({ type: "set_project_origin", mode: "relocate_project", shared: { eastWest: 425000000, northSouth: 370000000, elevation: 100000 } });
+    civil.saveCorridor(ctx, { id: "r08-dale", level, design: {
+      "name": "Dale Road",
+      "startStationMm": 1080000.0,
+      "alignment": [
+        {
+          "xMm": -120000.0,
+          "yMm": 0.0
+        },
+        {
+          "xMm": 120000.0,
+          "yMm": 0.0
+        }
+      ],
+      "intervalMm": 1000,
+      "profile": [
+        {
+          "stationMm": 1080000.0,
+          "elevationMm": 1132.5
+        },
+        {
+          "stationMm": 1200000.0,
+          "elevationMm": -67.5,
+          "curveLengthMm": 90000.0
+        },
+        {
+          "stationMm": 1320000.0,
+          "elevationMm": -547.5
+        }
+      ],
+      "depthMm": 475,
+      "template": [
+        {
+          "offsetMm": -3500,
+          "deltaMm": -87.5
+        },
+        {
+          "offsetMm": 0,
+          "deltaMm": 0.0
+        },
+        {
+          "offsetMm": 3500,
+          "deltaMm": -87.5
+        }
+      ],
+      "kerb": {
+        "widthMm": 150,
+        "upstandMm": 125
+      },
+      "widths": [
+        {
+          "stationMm": 1140000.0,
+          "leftMm": 3500,
+          "rightMm": 3500
+        },
+        {
+          "stationMm": 1178000.0,
+          "leftMm": 5000,
+          "rightMm": 5000
+        },
+        {
+          "stationMm": 1247000.0,
+          "leftMm": 5000,
+          "rightMm": 5000
+        },
+        {
+          "stationMm": 1270000.0,
+          "leftMm": 3500,
+          "rightMm": 3500
+        }
+      ]
+    } });
+    civil.saveCorridor(ctx, { id: "r08-mill", level, design: {
+      "name": "Mill Lane",
+      "startStationMm": 0.0,
+      "alignment": [
+        {
+          "xMm": 0.0,
+          "yMm": 0.0
+        },
+        {
+          "xMm": -0.0,
+          "yMm": 33520.9544913,
+          "bulge": -0.05419052851879955
+        },
+        {
+          "xMm": 3970.4406601,
+          "yMm": 70047.4575461
+        },
+        {
+          "xMm": 5280.0,
+          "yMm": 76000.0
+        }
+      ],
+      "intervalMm": 500,
+      "profile": [
+        {
+          "stationMm": 0.0,
+          "elevationMm": 0.0
+        },
+        {
+          "stationMm": 8000.0,
+          "elevationMm": -200.0,
+          "curveLengthMm": 6000.0
+        },
+        {
+          "stationMm": 76429.398242,
+          "elevationMm": 1647.5937525
+        }
+      ],
+      "depthMm": 475,
+      "template": [
+        {
+          "offsetMm": -3000,
+          "deltaMm": -75.0
+        },
+        {
+          "offsetMm": 0,
+          "deltaMm": 0.0
+        },
+        {
+          "offsetMm": 3000,
+          "deltaMm": -75.0
+        }
+      ],
+      "kerb": {
+        "widthMm": 150,
+        "upstandMm": 125
+      },
+      "widths": [
+        {
+          "stationMm": 25000.0,
+          "leftMm": 3400,
+          "rightMm": 3400
+        },
+        {
+          "stationMm": 45008.7409939,
+          "leftMm": 3000,
+          "rightMm": 3000
+        }
+      ],
+      "junction": {
+        "mainId": "r08-dale",
+        "stationMm": 1200000,
+        "side": "left",
+        "leftRadiusMm": 6200,
+        "rightRadiusMm": 6200
+      },
+      "sectionDirectionDeg": 180
+    } });
+    for (const road of civil.corridors(ctx)) {
+      const report = civil.corridor(ctx, road.id);
+      ctx.report(road.design.name, { lengthMm: report.lengthMm, planAreaM2: report.planAreaM2,
+        volumeM3: report.volumeM3, alignments: report.offsetAlignments.map(o => o.name) });
+    }
+  },
+});
+```
+
+</details>
+
+## civil.designAlignment
+
+Edit a plan and vertical profile or inspect an exact section at stationMm. Use zero-based indices, mm, clockwise bearings from grid north, grades in % and K in m/%. Use spiral for a clothoid pair around a circular arc, extendSpiral to continue a tangent and setSpiral for signed curvature in inverse metres. After plan edits, bank sets superelevation over a circular element and two runs. Set design.criteria for radius, kink, gradient, K, edge fall, runoff, kerb return and half-width taper screening. Inspect checks for exceedances. An empty list with no criteria means no checks ran. Use civil.saveCorridor to commit.
+
+```ts
+designAlignment(ctx: ScriptContext, design: CivilCorridorDesign, options?: CivilAlignmentOptions): CivilAlignmentResult
+```
+
+Topics: civil, horizontal alignment designer, vertical alignment designer, PI fillet, tangent, arc radius, PVI, vertical curve, road grade, K value, chainage, clothoid, transition spiral, superelevation, curve bank, crossfall runoff, highway design checks, project criteria, kerb return radius, taper rate
+
+Search phrases: fit a tangent curve, edit horizontal alignment, change a vertical curve, insert a PVI, road section at chainage, fit a transition spiral, bank a curve, superelevation transitions, check highway design criteria, check kerb radius, check taper rate
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Create a road with a 20 m tangent followed by a 30 m radius quarter circle and 5 m exit.
+ * Compare two pavement depths and check the formation against synthetic ground.
+ * Run with npm run example -- civil-corridor.
+ */
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+// LandXML lists northing before easting. The design below uses x east, y north.
+const ground = `<LandXML version="1.2"><Units><Metric linearUnit="meter"/></Units>
+  <Surfaces><Surface name="Corridor survey"><Definition surfType="TIN"><Pnts>
+    <P id="1">-10 90 0</P><P id="2">-10 160 0</P><P id="3">40 160 0</P><P id="4">40 90 0</P>
+  </Pnts><Faces><F>1 2 3</F><F>1 3 4</F></Faces></Definition></Surface></Surfaces></LandXML>`;
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["civil.corridor", "civil.grading_surface"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Create a curved access road and compare pavement quantities");
+    ctx.note({ publicNote: "Use a flat synthetic survey and a crowned carriageway to compare two pavement depths." });
+    const level = building.level(ctx, { id: "corridor-datum", name: "Access road datum", elevation: units.mm(0) });
+    civil.importLandXml(ctx, { landXml: ground, level, roles: { "Corridor survey": "existing" } });
+    const startStationMm = 100000;
+    const endStationMm = startStationMm + 20000 + 30000 * Math.PI / 2 + 5000;
+    const layout = civil.designAlignment(ctx, {
+        name: "Access road", startStationMm, intervalMm: 5000, depthMm: 250,
+        alignment: [
+          { xMm: 100000, yMm: 0 },
+          { xMm: 150000, yMm: 0 },
+          { xMm: 150000, yMm: 35000 },
+        ],
+        profile: [
+          { stationMm: startStationMm, elevationMm: 100 },
+          { stationMm: 130000, elevationMm: 700, curveLengthMm: 0 },
+          { stationMm: endStationMm, elevationMm: 200 },
+        ],
+        template: [
+          { offsetMm: -3500, deltaMm: -87.5 },
+          { offsetMm: 0, deltaMm: 0 },
+          { offsetMm: 3500, deltaMm: -87.5 },
+        ],
+    }, {
+      horizontal: [{ kind: "fillet", index: 1, radiusMm: 30000 }],
+      vertical: [{ kind: "edit", index: 1, patch: { curveLengthMm: 12000 } }],
+      stationMm: 130000,
+    });
+    // Inspect a transition design with illustrative project limits before committing the original road.
+    const trial = civil.designAlignment(ctx, {
+      ...layout.design,
+      criteria: { minRadiusMm: 30000, maxGradePct: 4, minCrestK: 5, minSagK: 5, maxCrossfallPct: 6,
+        maxRunoffPct: 1, maxKinkDeg: 0.01, minReturnRadiusMm: 6000, maxLeftTaperPct: 5, maxRightTaperPct: 5 },
+    }, {
+      horizontal: [{ kind: "spiral", index: 1, radiusMm: 30000, lengthMm: 5000 }],
+      bank: { index: 2, ratePct: 4, runInMm: 5000, runOutMm: 5000 },
+    });
+    ctx.report("Trial with transitions", { entry: trial.horizontal[1]?.transition, slopes: trial.design.superelevation, checks: trial.checks });
+    const id = civil.saveCorridor(ctx, { id: "sample-access-road", level, design: layout.design });
+    const original = civil.corridor(ctx, id);
+    civil.saveCorridor(ctx, { id, level, expectedVersion: original.version, design: { ...original.design, depthMm: 300 } });
+    const revised = civil.corridor(ctx, id, "gs-corridor-survey");
+    const xml = civil.corridorLandXml(ctx, id);
+    const imported = civil.corridorFromLandXml(ctx, xml, revised.design);
+    ctx.report("Access road", {
+      id, curveK: layout.vertical[1]?.k, profileGrade: layout.section?.gradePct, lengthM: revised.lengthMm / 1000, sections: revised.sections.length,
+      planAreaM2: revised.planAreaM2, surfaceAreaM2: revised.surfaceAreaM2,
+      pavementM3: revised.volumeM3, extraM3: revised.volumeM3 - original.volumeM3,
+      earthwork: revised.earthwork, landXmlAlignment: imported.name,
+    });
+  },
+});
+```
+
+</details>
+
+## civil.assemblyLibrary
+
+Browse starter components and assemblies by id, name or category. Road-specific definitions are stored on design.assemblyLibrary.
+
+```ts
+assemblyLibrary(ctx: ScriptContext, search?: string): readonly CivilAssemblyDefinition[]
+```
+
+Topics: civil, component library, drops, bus stop, civil assembly catalogue
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// An illustrative study on a blank project or after civil-junction. Dimensions are in mm.
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["site", "civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Civil component library study");
+    ctx.note({ publicNote: "Independent trial of corridor assemblies. Check dimensions, levels and clearances before reuse." });
+    const main = civil.corridors(ctx).find(r => r.id === "r08-dale");
+    const level = main?.levelId ?? building.level(ctx, { id: "assembly-level", name: "Highway", elevation: units.mm(0) });
+    const library = civil.assemblyLibrary(ctx);
+    function starter(id: string) {
+      const def = library.find(d => d.id === id);
+      if (!def) throw new Error("Missing civil assembly " + id);
+      return def;
+    }
+    const guard = starter("bollards");
+    const custom = { ...guard, id: "study-posts", name: "Mill Lane timber posts", category: "Street furniture",
+      components: guard.components.map(c => ({ ...c, material: "Timber", offsetMm: 600 })) };
+    let design = main?.design ?? {
+      name: "Assembly trial", startStationMm: 1080000, intervalMm: 1000, depthMm: 475,
+      alignment: [{ xMm: -120000, yMm: 0 }, { xMm: 120000, yMm: 0 }],
+      profile: [{ stationMm: 1080000, elevationMm: 600 }, { stationMm: 1320000, elevationMm: -600 }],
+      template: [{ offsetMm: -3500, deltaMm: -87.5 }, { offsetMm: 0, deltaMm: 0 }, { offsetMm: 3500, deltaMm: -87.5 }],
+    };
+    if (design.assemblies?.length || design.assemblyLibrary?.length) throw new Error("Run on a clean study road.");
+    design = { ...design, assemblyLibrary: [custom] };
+    const places = [
+      ["stop-1", 1100, "left", "bus-stop"], ["path-1", 1114, "left", "footway"],
+      ["cross-1", 1140, "left", "marked-crossing"], ["drive-1", 1170, "right", "vehicle-access"],
+      ["drop-1", 1235, "left", "dropped-kerb"], ["posts-1", 1242, "left", "study-posts"],
+      ["stop-2", 1260, "right", "bus-boarder"], ["drive-2", 1290, "left", "double-access"],
+    ] as const;
+    for (const [id, ch, side, ref] of places) design = civil.placeAssembly(ctx, design, {
+      id, stationMm: ch * 1000, side, definition: ref === custom.id ? custom : starter(ref),
+    });
+    const road = civil.saveCorridor(ctx, { id: main?.id ?? "assembly-road", level, design,
+      ...(main ? { expectedVersion: main.version } : {}) });
+    const rows = civil.assemblySchedule(ctx, road);
+    ctx.report("Component quantities", { placements: places.length, components: rows.length,
+      volumeM3: rows.reduce((sum, r) => sum + r.volumeM3, 0) });
+  },
+});
+```
+
+</details>
+
+## civil.placeAssembly
+
+Return a design with a pinned assembly revision at absolute chainage in mm. Adds a standard kerb when needed. Use saveCorridor to apply.
+
+```ts
+placeAssembly(ctx: ScriptContext, design: CivilCorridorDesign, placement: CivilAssemblyPlacement): CivilCorridorDesign
+```
+
+Topics: civil, assembly placement, corridor, dropped kerb, crossing, vehicle access
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// An illustrative study on a blank project or after civil-junction. Dimensions are in mm.
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["site", "civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Civil component library study");
+    ctx.note({ publicNote: "Independent trial of corridor assemblies. Check dimensions, levels and clearances before reuse." });
+    const main = civil.corridors(ctx).find(r => r.id === "r08-dale");
+    const level = main?.levelId ?? building.level(ctx, { id: "assembly-level", name: "Highway", elevation: units.mm(0) });
+    const library = civil.assemblyLibrary(ctx);
+    function starter(id: string) {
+      const def = library.find(d => d.id === id);
+      if (!def) throw new Error("Missing civil assembly " + id);
+      return def;
+    }
+    const guard = starter("bollards");
+    const custom = { ...guard, id: "study-posts", name: "Mill Lane timber posts", category: "Street furniture",
+      components: guard.components.map(c => ({ ...c, material: "Timber", offsetMm: 600 })) };
+    let design = main?.design ?? {
+      name: "Assembly trial", startStationMm: 1080000, intervalMm: 1000, depthMm: 475,
+      alignment: [{ xMm: -120000, yMm: 0 }, { xMm: 120000, yMm: 0 }],
+      profile: [{ stationMm: 1080000, elevationMm: 600 }, { stationMm: 1320000, elevationMm: -600 }],
+      template: [{ offsetMm: -3500, deltaMm: -87.5 }, { offsetMm: 0, deltaMm: 0 }, { offsetMm: 3500, deltaMm: -87.5 }],
+    };
+    if (design.assemblies?.length || design.assemblyLibrary?.length) throw new Error("Run on a clean study road.");
+    design = { ...design, assemblyLibrary: [custom] };
+    const places = [
+      ["stop-1", 1100, "left", "bus-stop"], ["path-1", 1114, "left", "footway"],
+      ["cross-1", 1140, "left", "marked-crossing"], ["drive-1", 1170, "right", "vehicle-access"],
+      ["drop-1", 1235, "left", "dropped-kerb"], ["posts-1", 1242, "left", "study-posts"],
+      ["stop-2", 1260, "right", "bus-boarder"], ["drive-2", 1290, "left", "double-access"],
+    ] as const;
+    for (const [id, ch, side, ref] of places) design = civil.placeAssembly(ctx, design, {
+      id, stationMm: ch * 1000, side, definition: ref === custom.id ? custom : starter(ref),
+    });
+    const road = civil.saveCorridor(ctx, { id: main?.id ?? "assembly-road", level, design,
+      ...(main ? { expectedVersion: main.version } : {}) });
+    const rows = civil.assemblySchedule(ctx, road);
+    ctx.report("Component quantities", { placements: places.length, components: rows.length,
+      volumeM3: rows.reduce((sum, r) => sum + r.volumeM3, 0) });
+  },
+});
+```
+
+</details>
+
+## civil.assemblySchedule
+
+Measure applied component runs, areas and volumes in ground metres. Replacements already contribute to the corridor kerb.
+
+```ts
+assemblySchedule(ctx: ScriptContext, id: string): readonly CivilAssemblyItem[]
+```
+
+Topics: civil, quantity takeoff, component schedule, civil components
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// An illustrative study on a blank project or after civil-junction. Dimensions are in mm.
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["site", "civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Civil component library study");
+    ctx.note({ publicNote: "Independent trial of corridor assemblies. Check dimensions, levels and clearances before reuse." });
+    const main = civil.corridors(ctx).find(r => r.id === "r08-dale");
+    const level = main?.levelId ?? building.level(ctx, { id: "assembly-level", name: "Highway", elevation: units.mm(0) });
+    const library = civil.assemblyLibrary(ctx);
+    function starter(id: string) {
+      const def = library.find(d => d.id === id);
+      if (!def) throw new Error("Missing civil assembly " + id);
+      return def;
+    }
+    const guard = starter("bollards");
+    const custom = { ...guard, id: "study-posts", name: "Mill Lane timber posts", category: "Street furniture",
+      components: guard.components.map(c => ({ ...c, material: "Timber", offsetMm: 600 })) };
+    let design = main?.design ?? {
+      name: "Assembly trial", startStationMm: 1080000, intervalMm: 1000, depthMm: 475,
+      alignment: [{ xMm: -120000, yMm: 0 }, { xMm: 120000, yMm: 0 }],
+      profile: [{ stationMm: 1080000, elevationMm: 600 }, { stationMm: 1320000, elevationMm: -600 }],
+      template: [{ offsetMm: -3500, deltaMm: -87.5 }, { offsetMm: 0, deltaMm: 0 }, { offsetMm: 3500, deltaMm: -87.5 }],
+    };
+    if (design.assemblies?.length || design.assemblyLibrary?.length) throw new Error("Run on a clean study road.");
+    design = { ...design, assemblyLibrary: [custom] };
+    const places = [
+      ["stop-1", 1100, "left", "bus-stop"], ["path-1", 1114, "left", "footway"],
+      ["cross-1", 1140, "left", "marked-crossing"], ["drive-1", 1170, "right", "vehicle-access"],
+      ["drop-1", 1235, "left", "dropped-kerb"], ["posts-1", 1242, "left", "study-posts"],
+      ["stop-2", 1260, "right", "bus-boarder"], ["drive-2", 1290, "left", "double-access"],
+    ] as const;
+    for (const [id, ch, side, ref] of places) design = civil.placeAssembly(ctx, design, {
+      id, stationMm: ch * 1000, side, definition: ref === custom.id ? custom : starter(ref),
+    });
+    const road = civil.saveCorridor(ctx, { id: main?.id ?? "assembly-road", level, design,
+      ...(main ? { expectedVersion: main.version } : {}) });
+    const rows = civil.assemblySchedule(ctx, road);
+    ctx.report("Component quantities", { placements: places.length, components: rows.length,
+      volumeM3: rows.reduce((sum, r) => sum + r.volumeM3, 0) });
+  },
+});
+```
+
+</details>
+
+## civil.saveNetwork
+
+Create a native pipe network in local mm with invert levels. Edit by id with expectedRevision from civil.networks. Explicit null design with the current revision removes the chain.
+
+```ts
+saveNetwork(ctx: ScriptContext, spec: CivilNetworkSpec): string
+```
+
+Topics: civil, create drainage, design utilities, create a storm network, create a water main, lay ducts, utility network
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// Independent study. Run after civil-junction to use the training road or start with a blank model.
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["site", "civil.corridor", "mep_system", "part", "part_type", "run_segment", "run_fitting"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Civil coordination study");
+    ctx.note({ publicNote: "Check an illustrative road asset schedule, drainage and duct crossing before exchanging the model." });
+    const main = civil.corridors(ctx).find(r => r.id === "r08-dale");
+    const level = main?.levelId ?? building.level(ctx, { id: "coord-level", name: "Infrastructure", elevation: units.mm(0) });
+    const base = main?.design ?? {
+      name: "Access road", startStationMm: 1080000, intervalMm: 1000, depthMm: 475,
+      alignment: [{ xMm: -120000, yMm: 0 }, { xMm: 120000, yMm: 0 }],
+      profile: [{ stationMm: 1080000, elevationMm: 600 }, { stationMm: 1320000, elevationMm: -600 }],
+      template: [{ offsetMm: -3500, deltaMm: -87.5 }, { offsetMm: 0, deltaMm: 0 }, { offsetMm: 3500, deltaMm: -87.5 }],
+    };
+    if (base.assets?.length) throw new Error("Keep existing assets and run this study in a clean copy.");
+    const foundation = { widthMm: 600, lengthMm: 600, depthMm: 900 };
+    const id = civil.saveCorridor(ctx, {
+      id: main?.id ?? "coord-road", level, ...(main ? { expectedVersion: main.version } : {}),
+      design: { ...base, assets: [
+        { id: "L1", kind: "lighting", stage: "proposed", stationMm: 1090000, endStationMm: 1310000, offsetMm: -6100,
+          heightMm: 8000, spacingMm: 30000, armMm: 1500, powerW: 70, foundation },
+        { id: "S1", kind: "signal", stage: "proposed", controller: "J1", phase: "A", stationMm: 1186000, offsetMm: 5700,
+          cycleSeconds: 60, greenStartSeconds: 0, greenSeconds: 25, amberSeconds: 3, stopStationMm: 1184000, heightMm: 2600, foundation },
+        { id: "S2", kind: "signal", stage: "proposed", controller: "J1", phase: "A", stationMm: 1214000, offsetMm: -5700,
+          cycleSeconds: 60, greenStartSeconds: 0, greenSeconds: 25, amberSeconds: 3, stopStationMm: 1216000, heightMm: 2600, foundation },
+        { id: "M1", kind: "marking", stage: "proposed", stationMm: 1080000, endStationMm: 1183000, offsetMm: 0, widthMm: 100, dashMm: 2000, gapMm: 4000 },
+        { id: "B1", kind: "barrier", stage: "proposed", stationMm: 1085000, endStationMm: 1135000, offsetMm: 5100, widthMm: 300, heightMm: 750 },
+        { id: "T1", kind: "sign", stage: "proposed", stationMm: 1155000, offsetMm: 6500, widthMm: 1800, heightMm: 750,
+          clearanceMm: 2100, legend: "Mill Lane", foundation },
+      ] },
+    });
+    const side = civil.corridors(ctx).find(r => r.design.junction?.mainId === id);
+    if (side && !side.design.assets?.length) civil.saveCorridor(ctx, {
+      id: side.id, level, expectedVersion: side.version, design: { ...side.design, assets: [
+        { id: "S3", kind: "signal", stage: "proposed", controller: "J1", phase: "B", stationMm: 14000, offsetMm: -4300,
+          cycleSeconds: 60, greenStartSeconds: 30, greenSeconds: 25, amberSeconds: 3, stopStationMm: 16000, heightMm: 2600, foundation },
+      ] },
+    });
+    civil.saveNetwork(ctx, { id: "coord-drain", level, design: {
+      name: "West carrier", service: "storm", material: "concrete", diameterMm: 300, flowLps: 38, minCoverMm: 900,
+      nodes: [
+        { name: "G01", xMm: -90000, yMm: 3200, rimMm: 740, invertMm: -900 },
+        { name: "MH01", xMm: -65000, yMm: 3200, rimMm: 490, invertMm: -1100 },
+        { name: "O01", xMm: -40000, yMm: 3200, rimMm: 240, invertMm: -1300 },
+      ],
+    } });
+    civil.saveNetwork(ctx, { id: "coord-duct", level, design: {
+      name: "Lighting duct", service: "electric", material: "hdpe", diameterMm: 110, minCoverMm: 600,
+      nodes: [
+        { name: "JB01", xMm: -53000, yMm: -8000, rimMm: 310, invertMm: -610 },
+        { name: "JB02", xMm: -53000, yMm: 9000, rimMm: 310, invertMm: -610 },
+      ],
+    } });
+    const systems = civil.networks(ctx);
+    const track = civil.roadTracking(ctx, id, {
+      vehicle: "car", offsetMm: 1500, clearanceMm: 300, reverseRoute: false, turnRadiusMm: 8000,
+    }, side?.id);
+    const transfer = civil.exchange(ctx, "alignments");
+    const returned = civil.readAlignments(ctx, transfer, base);
+    ctx.report("Coordination", { profiles: returned.length, networks: systems.networks.length, crossings: systems.crossings.length,
+      steeringLimited: track.steerSaturated, pathConflicts: track.conflicts.length });
+  },
+});
+```
+
+</details>
+
+## civil.networks
+
+Read the script model slice for mep_system, run_segment, part, run_fitting and part_type. Check capacities and crossings at project vertical and horizontal clearances in mm.
+
+```ts
+networks(ctx: ScriptContext, verticalMm?: number, horizontalMm?: number): CivilSystems
+```
+
+Topics: civil, utility clashes, check drain cover, pipe crossings, hydraulic capacity
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// Independent study. Run after civil-junction to use the training road or start with a blank model.
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["site", "civil.corridor", "mep_system", "part", "part_type", "run_segment", "run_fitting"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Civil coordination study");
+    ctx.note({ publicNote: "Check an illustrative road asset schedule, drainage and duct crossing before exchanging the model." });
+    const main = civil.corridors(ctx).find(r => r.id === "r08-dale");
+    const level = main?.levelId ?? building.level(ctx, { id: "coord-level", name: "Infrastructure", elevation: units.mm(0) });
+    const base = main?.design ?? {
+      name: "Access road", startStationMm: 1080000, intervalMm: 1000, depthMm: 475,
+      alignment: [{ xMm: -120000, yMm: 0 }, { xMm: 120000, yMm: 0 }],
+      profile: [{ stationMm: 1080000, elevationMm: 600 }, { stationMm: 1320000, elevationMm: -600 }],
+      template: [{ offsetMm: -3500, deltaMm: -87.5 }, { offsetMm: 0, deltaMm: 0 }, { offsetMm: 3500, deltaMm: -87.5 }],
+    };
+    if (base.assets?.length) throw new Error("Keep existing assets and run this study in a clean copy.");
+    const foundation = { widthMm: 600, lengthMm: 600, depthMm: 900 };
+    const id = civil.saveCorridor(ctx, {
+      id: main?.id ?? "coord-road", level, ...(main ? { expectedVersion: main.version } : {}),
+      design: { ...base, assets: [
+        { id: "L1", kind: "lighting", stage: "proposed", stationMm: 1090000, endStationMm: 1310000, offsetMm: -6100,
+          heightMm: 8000, spacingMm: 30000, armMm: 1500, powerW: 70, foundation },
+        { id: "S1", kind: "signal", stage: "proposed", controller: "J1", phase: "A", stationMm: 1186000, offsetMm: 5700,
+          cycleSeconds: 60, greenStartSeconds: 0, greenSeconds: 25, amberSeconds: 3, stopStationMm: 1184000, heightMm: 2600, foundation },
+        { id: "S2", kind: "signal", stage: "proposed", controller: "J1", phase: "A", stationMm: 1214000, offsetMm: -5700,
+          cycleSeconds: 60, greenStartSeconds: 0, greenSeconds: 25, amberSeconds: 3, stopStationMm: 1216000, heightMm: 2600, foundation },
+        { id: "M1", kind: "marking", stage: "proposed", stationMm: 1080000, endStationMm: 1183000, offsetMm: 0, widthMm: 100, dashMm: 2000, gapMm: 4000 },
+        { id: "B1", kind: "barrier", stage: "proposed", stationMm: 1085000, endStationMm: 1135000, offsetMm: 5100, widthMm: 300, heightMm: 750 },
+        { id: "T1", kind: "sign", stage: "proposed", stationMm: 1155000, offsetMm: 6500, widthMm: 1800, heightMm: 750,
+          clearanceMm: 2100, legend: "Mill Lane", foundation },
+      ] },
+    });
+    const side = civil.corridors(ctx).find(r => r.design.junction?.mainId === id);
+    if (side && !side.design.assets?.length) civil.saveCorridor(ctx, {
+      id: side.id, level, expectedVersion: side.version, design: { ...side.design, assets: [
+        { id: "S3", kind: "signal", stage: "proposed", controller: "J1", phase: "B", stationMm: 14000, offsetMm: -4300,
+          cycleSeconds: 60, greenStartSeconds: 30, greenSeconds: 25, amberSeconds: 3, stopStationMm: 16000, heightMm: 2600, foundation },
+      ] },
+    });
+    civil.saveNetwork(ctx, { id: "coord-drain", level, design: {
+      name: "West carrier", service: "storm", material: "concrete", diameterMm: 300, flowLps: 38, minCoverMm: 900,
+      nodes: [
+        { name: "G01", xMm: -90000, yMm: 3200, rimMm: 740, invertMm: -900 },
+        { name: "MH01", xMm: -65000, yMm: 3200, rimMm: 490, invertMm: -1100 },
+        { name: "O01", xMm: -40000, yMm: 3200, rimMm: 240, invertMm: -1300 },
+      ],
+    } });
+    civil.saveNetwork(ctx, { id: "coord-duct", level, design: {
+      name: "Lighting duct", service: "electric", material: "hdpe", diameterMm: 110, minCoverMm: 600,
+      nodes: [
+        { name: "JB01", xMm: -53000, yMm: -8000, rimMm: 310, invertMm: -610 },
+        { name: "JB02", xMm: -53000, yMm: 9000, rimMm: 310, invertMm: -610 },
+      ],
+    } });
+    const systems = civil.networks(ctx);
+    const track = civil.roadTracking(ctx, id, {
+      vehicle: "car", offsetMm: 1500, clearanceMm: 300, reverseRoute: false, turnRadiusMm: 8000,
+    }, side?.id);
+    const transfer = civil.exchange(ctx, "alignments");
+    const returned = civil.readAlignments(ctx, transfer, base);
+    ctx.report("Coordination", { profiles: returned.length, networks: systems.networks.length, crossings: systems.crossings.length,
+      steeringLimited: track.steerSaturated, pathConflicts: track.conflicts.length });
+  },
+});
+```
+
+</details>
+
+## civil.exchange
+
+Serialise the visible civil model slice. Include site, levels, civil.corridor, civil.grading_surface and network members. JSON gives the derived civil view only. Formats include alignments, assets, csv, landxml and dxf. Shared grid in metres.
+
+```ts
+exchange(ctx: ScriptContext, format: CivilExchangeFormat): string
+```
+
+Topics: civil, export project LandXML, exchange JSON, Civil 3D, OpenRoads, asset register, DXF
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// Independent study. Run after civil-junction to use the training road or start with a blank model.
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["site", "civil.corridor", "mep_system", "part", "part_type", "run_segment", "run_fitting"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Civil coordination study");
+    ctx.note({ publicNote: "Check an illustrative road asset schedule, drainage and duct crossing before exchanging the model." });
+    const main = civil.corridors(ctx).find(r => r.id === "r08-dale");
+    const level = main?.levelId ?? building.level(ctx, { id: "coord-level", name: "Infrastructure", elevation: units.mm(0) });
+    const base = main?.design ?? {
+      name: "Access road", startStationMm: 1080000, intervalMm: 1000, depthMm: 475,
+      alignment: [{ xMm: -120000, yMm: 0 }, { xMm: 120000, yMm: 0 }],
+      profile: [{ stationMm: 1080000, elevationMm: 600 }, { stationMm: 1320000, elevationMm: -600 }],
+      template: [{ offsetMm: -3500, deltaMm: -87.5 }, { offsetMm: 0, deltaMm: 0 }, { offsetMm: 3500, deltaMm: -87.5 }],
+    };
+    if (base.assets?.length) throw new Error("Keep existing assets and run this study in a clean copy.");
+    const foundation = { widthMm: 600, lengthMm: 600, depthMm: 900 };
+    const id = civil.saveCorridor(ctx, {
+      id: main?.id ?? "coord-road", level, ...(main ? { expectedVersion: main.version } : {}),
+      design: { ...base, assets: [
+        { id: "L1", kind: "lighting", stage: "proposed", stationMm: 1090000, endStationMm: 1310000, offsetMm: -6100,
+          heightMm: 8000, spacingMm: 30000, armMm: 1500, powerW: 70, foundation },
+        { id: "S1", kind: "signal", stage: "proposed", controller: "J1", phase: "A", stationMm: 1186000, offsetMm: 5700,
+          cycleSeconds: 60, greenStartSeconds: 0, greenSeconds: 25, amberSeconds: 3, stopStationMm: 1184000, heightMm: 2600, foundation },
+        { id: "S2", kind: "signal", stage: "proposed", controller: "J1", phase: "A", stationMm: 1214000, offsetMm: -5700,
+          cycleSeconds: 60, greenStartSeconds: 0, greenSeconds: 25, amberSeconds: 3, stopStationMm: 1216000, heightMm: 2600, foundation },
+        { id: "M1", kind: "marking", stage: "proposed", stationMm: 1080000, endStationMm: 1183000, offsetMm: 0, widthMm: 100, dashMm: 2000, gapMm: 4000 },
+        { id: "B1", kind: "barrier", stage: "proposed", stationMm: 1085000, endStationMm: 1135000, offsetMm: 5100, widthMm: 300, heightMm: 750 },
+        { id: "T1", kind: "sign", stage: "proposed", stationMm: 1155000, offsetMm: 6500, widthMm: 1800, heightMm: 750,
+          clearanceMm: 2100, legend: "Mill Lane", foundation },
+      ] },
+    });
+    const side = civil.corridors(ctx).find(r => r.design.junction?.mainId === id);
+    if (side && !side.design.assets?.length) civil.saveCorridor(ctx, {
+      id: side.id, level, expectedVersion: side.version, design: { ...side.design, assets: [
+        { id: "S3", kind: "signal", stage: "proposed", controller: "J1", phase: "B", stationMm: 14000, offsetMm: -4300,
+          cycleSeconds: 60, greenStartSeconds: 30, greenSeconds: 25, amberSeconds: 3, stopStationMm: 16000, heightMm: 2600, foundation },
+      ] },
+    });
+    civil.saveNetwork(ctx, { id: "coord-drain", level, design: {
+      name: "West carrier", service: "storm", material: "concrete", diameterMm: 300, flowLps: 38, minCoverMm: 900,
+      nodes: [
+        { name: "G01", xMm: -90000, yMm: 3200, rimMm: 740, invertMm: -900 },
+        { name: "MH01", xMm: -65000, yMm: 3200, rimMm: 490, invertMm: -1100 },
+        { name: "O01", xMm: -40000, yMm: 3200, rimMm: 240, invertMm: -1300 },
+      ],
+    } });
+    civil.saveNetwork(ctx, { id: "coord-duct", level, design: {
+      name: "Lighting duct", service: "electric", material: "hdpe", diameterMm: 110, minCoverMm: 600,
+      nodes: [
+        { name: "JB01", xMm: -53000, yMm: -8000, rimMm: 310, invertMm: -610 },
+        { name: "JB02", xMm: -53000, yMm: 9000, rimMm: 310, invertMm: -610 },
+      ],
+    } });
+    const systems = civil.networks(ctx);
+    const track = civil.roadTracking(ctx, id, {
+      vehicle: "car", offsetMm: 1500, clearanceMm: 300, reverseRoute: false, turnRadiusMm: 8000,
+    }, side?.id);
+    const transfer = civil.exchange(ctx, "alignments");
+    const returned = civil.readAlignments(ctx, transfer, base);
+    ctx.report("Coordination", { profiles: returned.length, networks: systems.networks.length, crossings: systems.crossings.length,
+      steeringLimited: track.steerSaturated, pathConflicts: track.conflicts.length });
+  },
+});
+```
+
+</details>
+
+## civil.readAlignments
+
+Supply local startLevelMm and endLevelMm for horizontal-only CAD alignments. Validate a metric array of horizontal entities and profiles against the site grid and return separate draft designs using the supplied template. Use saveCorridor to persist a chosen design.
+
+```ts
+readAlignments(ctx: ScriptContext, text: string, defaults: CivilCorridorDesign, levels?: { startLevelMm: number; endLevelMm: number }): CivilImportedRoad[]
+```
+
+Topics: civil, import alignment JSON, read CAD alignment
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// Independent study. Run after civil-junction to use the training road or start with a blank model.
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["site", "civil.corridor", "mep_system", "part", "part_type", "run_segment", "run_fitting"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Civil coordination study");
+    ctx.note({ publicNote: "Check an illustrative road asset schedule, drainage and duct crossing before exchanging the model." });
+    const main = civil.corridors(ctx).find(r => r.id === "r08-dale");
+    const level = main?.levelId ?? building.level(ctx, { id: "coord-level", name: "Infrastructure", elevation: units.mm(0) });
+    const base = main?.design ?? {
+      name: "Access road", startStationMm: 1080000, intervalMm: 1000, depthMm: 475,
+      alignment: [{ xMm: -120000, yMm: 0 }, { xMm: 120000, yMm: 0 }],
+      profile: [{ stationMm: 1080000, elevationMm: 600 }, { stationMm: 1320000, elevationMm: -600 }],
+      template: [{ offsetMm: -3500, deltaMm: -87.5 }, { offsetMm: 0, deltaMm: 0 }, { offsetMm: 3500, deltaMm: -87.5 }],
+    };
+    if (base.assets?.length) throw new Error("Keep existing assets and run this study in a clean copy.");
+    const foundation = { widthMm: 600, lengthMm: 600, depthMm: 900 };
+    const id = civil.saveCorridor(ctx, {
+      id: main?.id ?? "coord-road", level, ...(main ? { expectedVersion: main.version } : {}),
+      design: { ...base, assets: [
+        { id: "L1", kind: "lighting", stage: "proposed", stationMm: 1090000, endStationMm: 1310000, offsetMm: -6100,
+          heightMm: 8000, spacingMm: 30000, armMm: 1500, powerW: 70, foundation },
+        { id: "S1", kind: "signal", stage: "proposed", controller: "J1", phase: "A", stationMm: 1186000, offsetMm: 5700,
+          cycleSeconds: 60, greenStartSeconds: 0, greenSeconds: 25, amberSeconds: 3, stopStationMm: 1184000, heightMm: 2600, foundation },
+        { id: "S2", kind: "signal", stage: "proposed", controller: "J1", phase: "A", stationMm: 1214000, offsetMm: -5700,
+          cycleSeconds: 60, greenStartSeconds: 0, greenSeconds: 25, amberSeconds: 3, stopStationMm: 1216000, heightMm: 2600, foundation },
+        { id: "M1", kind: "marking", stage: "proposed", stationMm: 1080000, endStationMm: 1183000, offsetMm: 0, widthMm: 100, dashMm: 2000, gapMm: 4000 },
+        { id: "B1", kind: "barrier", stage: "proposed", stationMm: 1085000, endStationMm: 1135000, offsetMm: 5100, widthMm: 300, heightMm: 750 },
+        { id: "T1", kind: "sign", stage: "proposed", stationMm: 1155000, offsetMm: 6500, widthMm: 1800, heightMm: 750,
+          clearanceMm: 2100, legend: "Mill Lane", foundation },
+      ] },
+    });
+    const side = civil.corridors(ctx).find(r => r.design.junction?.mainId === id);
+    if (side && !side.design.assets?.length) civil.saveCorridor(ctx, {
+      id: side.id, level, expectedVersion: side.version, design: { ...side.design, assets: [
+        { id: "S3", kind: "signal", stage: "proposed", controller: "J1", phase: "B", stationMm: 14000, offsetMm: -4300,
+          cycleSeconds: 60, greenStartSeconds: 30, greenSeconds: 25, amberSeconds: 3, stopStationMm: 16000, heightMm: 2600, foundation },
+      ] },
+    });
+    civil.saveNetwork(ctx, { id: "coord-drain", level, design: {
+      name: "West carrier", service: "storm", material: "concrete", diameterMm: 300, flowLps: 38, minCoverMm: 900,
+      nodes: [
+        { name: "G01", xMm: -90000, yMm: 3200, rimMm: 740, invertMm: -900 },
+        { name: "MH01", xMm: -65000, yMm: 3200, rimMm: 490, invertMm: -1100 },
+        { name: "O01", xMm: -40000, yMm: 3200, rimMm: 240, invertMm: -1300 },
+      ],
+    } });
+    civil.saveNetwork(ctx, { id: "coord-duct", level, design: {
+      name: "Lighting duct", service: "electric", material: "hdpe", diameterMm: 110, minCoverMm: 600,
+      nodes: [
+        { name: "JB01", xMm: -53000, yMm: -8000, rimMm: 310, invertMm: -610 },
+        { name: "JB02", xMm: -53000, yMm: 9000, rimMm: 310, invertMm: -610 },
+      ],
+    } });
+    const systems = civil.networks(ctx);
+    const track = civil.roadTracking(ctx, id, {
+      vehicle: "car", offsetMm: 1500, clearanceMm: 300, reverseRoute: false, turnRadiusMm: 8000,
+    }, side?.id);
+    const transfer = civil.exchange(ctx, "alignments");
+    const returned = civil.readAlignments(ctx, transfer, base);
+    ctx.report("Coordination", { profiles: returned.length, networks: systems.networks.length, crossings: systems.crossings.length,
+      steeringLimited: track.steerSaturated, pathConflicts: track.conflicts.length });
+  },
+});
+```
+
+</details>
+
+## civil.roadTracking
+
+Sweep a vehicle on a saved road. Positive offset is left in the driving direction. For a connected turn, specify branchId and turnRadiusMm. Results cover native obstacles only.
+
+```ts
+roadTracking(ctx: ScriptContext, id: string, options: CivilVehicleOptions, branchId?: string): CivilTrackingReport
+```
+
+Topics: civil, vehicle tracking, swept path analysis, turning circle
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// Independent study. Run after civil-junction to use the training road or start with a blank model.
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["site", "civil.corridor", "mep_system", "part", "part_type", "run_segment", "run_fitting"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Civil coordination study");
+    ctx.note({ publicNote: "Check an illustrative road asset schedule, drainage and duct crossing before exchanging the model." });
+    const main = civil.corridors(ctx).find(r => r.id === "r08-dale");
+    const level = main?.levelId ?? building.level(ctx, { id: "coord-level", name: "Infrastructure", elevation: units.mm(0) });
+    const base = main?.design ?? {
+      name: "Access road", startStationMm: 1080000, intervalMm: 1000, depthMm: 475,
+      alignment: [{ xMm: -120000, yMm: 0 }, { xMm: 120000, yMm: 0 }],
+      profile: [{ stationMm: 1080000, elevationMm: 600 }, { stationMm: 1320000, elevationMm: -600 }],
+      template: [{ offsetMm: -3500, deltaMm: -87.5 }, { offsetMm: 0, deltaMm: 0 }, { offsetMm: 3500, deltaMm: -87.5 }],
+    };
+    if (base.assets?.length) throw new Error("Keep existing assets and run this study in a clean copy.");
+    const foundation = { widthMm: 600, lengthMm: 600, depthMm: 900 };
+    const id = civil.saveCorridor(ctx, {
+      id: main?.id ?? "coord-road", level, ...(main ? { expectedVersion: main.version } : {}),
+      design: { ...base, assets: [
+        { id: "L1", kind: "lighting", stage: "proposed", stationMm: 1090000, endStationMm: 1310000, offsetMm: -6100,
+          heightMm: 8000, spacingMm: 30000, armMm: 1500, powerW: 70, foundation },
+        { id: "S1", kind: "signal", stage: "proposed", controller: "J1", phase: "A", stationMm: 1186000, offsetMm: 5700,
+          cycleSeconds: 60, greenStartSeconds: 0, greenSeconds: 25, amberSeconds: 3, stopStationMm: 1184000, heightMm: 2600, foundation },
+        { id: "S2", kind: "signal", stage: "proposed", controller: "J1", phase: "A", stationMm: 1214000, offsetMm: -5700,
+          cycleSeconds: 60, greenStartSeconds: 0, greenSeconds: 25, amberSeconds: 3, stopStationMm: 1216000, heightMm: 2600, foundation },
+        { id: "M1", kind: "marking", stage: "proposed", stationMm: 1080000, endStationMm: 1183000, offsetMm: 0, widthMm: 100, dashMm: 2000, gapMm: 4000 },
+        { id: "B1", kind: "barrier", stage: "proposed", stationMm: 1085000, endStationMm: 1135000, offsetMm: 5100, widthMm: 300, heightMm: 750 },
+        { id: "T1", kind: "sign", stage: "proposed", stationMm: 1155000, offsetMm: 6500, widthMm: 1800, heightMm: 750,
+          clearanceMm: 2100, legend: "Mill Lane", foundation },
+      ] },
+    });
+    const side = civil.corridors(ctx).find(r => r.design.junction?.mainId === id);
+    if (side && !side.design.assets?.length) civil.saveCorridor(ctx, {
+      id: side.id, level, expectedVersion: side.version, design: { ...side.design, assets: [
+        { id: "S3", kind: "signal", stage: "proposed", controller: "J1", phase: "B", stationMm: 14000, offsetMm: -4300,
+          cycleSeconds: 60, greenStartSeconds: 30, greenSeconds: 25, amberSeconds: 3, stopStationMm: 16000, heightMm: 2600, foundation },
+      ] },
+    });
+    civil.saveNetwork(ctx, { id: "coord-drain", level, design: {
+      name: "West carrier", service: "storm", material: "concrete", diameterMm: 300, flowLps: 38, minCoverMm: 900,
+      nodes: [
+        { name: "G01", xMm: -90000, yMm: 3200, rimMm: 740, invertMm: -900 },
+        { name: "MH01", xMm: -65000, yMm: 3200, rimMm: 490, invertMm: -1100 },
+        { name: "O01", xMm: -40000, yMm: 3200, rimMm: 240, invertMm: -1300 },
+      ],
+    } });
+    civil.saveNetwork(ctx, { id: "coord-duct", level, design: {
+      name: "Lighting duct", service: "electric", material: "hdpe", diameterMm: 110, minCoverMm: 600,
+      nodes: [
+        { name: "JB01", xMm: -53000, yMm: -8000, rimMm: 310, invertMm: -610 },
+        { name: "JB02", xMm: -53000, yMm: 9000, rimMm: 310, invertMm: -610 },
+      ],
+    } });
+    const systems = civil.networks(ctx);
+    const track = civil.roadTracking(ctx, id, {
+      vehicle: "car", offsetMm: 1500, clearanceMm: 300, reverseRoute: false, turnRadiusMm: 8000,
+    }, side?.id);
+    const transfer = civil.exchange(ctx, "alignments");
+    const returned = civil.readAlignments(ctx, transfer, base);
+    ctx.report("Coordination", { profiles: returned.length, networks: systems.networks.length, crossings: systems.crossings.length,
+      steeringLimited: track.steerSaturated, pathConflicts: track.conflicts.length });
+  },
+});
+```
+
+</details>
+
+## civil.corridors
+
+List the saved civil corridors in the script's model slice. Each record includes its design, level id and current version for use with civil.saveCorridor.
+
+```ts
+corridors(ctx: ScriptContext): readonly CivilCorridorRecord[]
+```
+
+Topics: civil, list corridors, list roads, road inventory, alignment list, road corridors
+
+<details><summary>Example script</summary>
+
+```ts
+import { defineScript, units, routes, parts, building, equipment, documents, markups, drafting, checks, electrical, plumbing, mechanical, civil, rendering, branches } from "@permitzip/bim-script";
+export default defineScript({
+  kind: "layout",
+  reads: { kinds: ["civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    ctx.report("Roads", civil.corridors(ctx).map(c => ({ id: c.id, name: c.design.name, version: c.version })));
+  },
+});
+```
+
+</details>
+
+## civil.corridor
+
+Report chainages, cross sections (mm), gradient, areas (m²) and pavement volume (m³). Read offsetAlignments for kerb edges, returns and named offsets. Return arcs carry a bulge and local chainage from zero. For ground levels and earthworks to formation add civil.grading_surface to reads.kinds and pass a TIN id as groundId. Check overlapM2 and issues for partial coverage.
+
+```ts
+corridor(ctx: ScriptContext, id: string, groundId?: string): CivilCorridorReport
+```
+
+Topics: civil, road quantities, road cross sections, corridor sections, pavement volume, chainage, road profile, long section, road earthworks, cut and fill, existing ground, terrain, setting out, kerb edge, return arc, offset alignment points, setting out kerb returns
+
+Search phrases: road cross sections, calculate road quantities, corridor cut and fill, pavement quantities, report offset alignments, kerb return chainage
+
+<details><summary>Example script</summary>
+
+```ts
+import { defineScript, units, routes, parts, building, equipment, documents, markups, drafting, checks, electrical, plumbing, mechanical, civil, rendering, branches } from "@permitzip/bim-script";
+export default defineScript({
+  kind: "layout",
+  reads: { kinds: ["civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    const roads = civil.corridors(ctx).slice(0, 10);
+    ctx.report("Road quantities", roads.map(road => {
+      const r = civil.corridor(ctx, road.id);
+      return { name: r.design.name, lengthM: r.lengthMm / 1000, pavementM3: r.volumeM3, offsets: r.offsetAlignments.map(a => a.name), firstSection: r.sections[0] };
+    }));
+  },
+});
+```
+
+</details>
+
+## civil.corridorFromLandXml
+
+Read a single continuous LandXML alignment and vertical profile, including supported clothoids and MutinyBIM superelevation controls. Supply template, interval and depth in defaults. Remove incompatible width controls first. Review the design and reattach any junction, kerbs or additional offsets before saving.
+
+```ts
+corridorFromLandXml(ctx: ScriptContext, xml: string, defaults: CivilCorridorDesign): CivilCorridorDesign
+```
+
+Topics: civil, import road alignment, landxml alignment, import road profile, import corridor, read road geometry, import clothoids, import superelevation
+
+Search phrases: import landxml alignment, import road corridor
+
+<details><summary>Example script</summary>
+
+```ts
+import { defineScript, units, routes, parts, building, equipment, documents, markups, drafting, checks, electrical, plumbing, mechanical, civil, rendering, branches } from "@permitzip/bim-script";
+export default defineScript({
+  kind: "layout",
+  reads: { kinds: ["civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    const first = civil.corridors(ctx)[0];
+    if (first) {
+      const xml = civil.corridorLandXml(ctx, first.id);
+      const design = civil.corridorFromLandXml(ctx, xml, first.design);
+      ctx.report("Road alignment", { name: design.name, stationMm: design.startStationMm, profile: design.profile });
+    } else ctx.report("Road alignment", "No corridor in this model slice.");
+  },
+});
+```
+
+</details>
+
+## civil.corridorLandXml
+
+Export a metric LandXML alignment, design profile and finished surface TIN. Superelevation controls use a MutinyBIM Feature extension. Keep the model for the template, interval, thickness, tapers, links and criteria.
+
+```ts
+corridorLandXml(ctx: ScriptContext, id: string): string
+```
+
+Topics: civil, road surface, landxml, corridor landxml, export road surface, proposed tin, highway surface, export clothoids, superelevation extension
+
+Search phrases: export road corridor, export corridor landxml
+
+<details><summary>Example script</summary>
+
+```ts
+import { defineScript, units, routes, parts, building, equipment, documents, markups, drafting, checks, electrical, plumbing, mechanical, civil, rendering, branches } from "@permitzip/bim-script";
+export default defineScript({
+  kind: "layout",
+  reads: { kinds: ["civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    const first = civil.corridors(ctx)[0];
+    ctx.report("Road surface", first ? { id: first.id, characters: civil.corridorLandXml(ctx, first.id).length } : "No corridor in this model slice.");
+  },
+});
+```
+
+</details>
 
 ## civil.importLandXml
 

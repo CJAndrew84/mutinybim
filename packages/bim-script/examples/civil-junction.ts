@@ -1,0 +1,171 @@
+// SPDX-License-Identifier: Apache-2.0
+// Mill Lane R08. Independent metric training project. Local datum +100 m.
+import { building, civil, defineScript, units } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["site", "civil.corridor"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Mill Lane R08 · Proposed");
+    ctx.note({ publicNote: "Model the R08 junction with one continuous Dale Road alignment and tie Mill Lane to it for coordinated design and quantities." });
+    building.setUnitSystem(ctx, "metric");
+    const level = building.level(ctx, { id: "site-datum", name: "Mill Lane · Site", elevation: units.mm(0) });
+    building.setSiteCrs(ctx, { crsCode: "EPSG:27700", crsLabel: "British National Grid (synthetic)", horizontalDatum: "OSGB36", verticalDatum: "Newlyn", linearUnit: "m", gridScaleFactor: 1 });
+    ctx.edit({ type: "set_project_origin", mode: "relocate_project", shared: { eastWest: 425000000, northSouth: 370000000, elevation: 100000 } });
+    civil.saveCorridor(ctx, { id: "r08-dale", level, design: {
+      "name": "Dale Road",
+      "startStationMm": 1080000.0,
+      "alignment": [
+        {
+          "xMm": -120000.0,
+          "yMm": 0.0
+        },
+        {
+          "xMm": 120000.0,
+          "yMm": 0.0
+        }
+      ],
+      "intervalMm": 1000,
+      "profile": [
+        {
+          "stationMm": 1080000.0,
+          "elevationMm": 1132.5
+        },
+        {
+          "stationMm": 1200000.0,
+          "elevationMm": -67.5,
+          "curveLengthMm": 90000.0
+        },
+        {
+          "stationMm": 1320000.0,
+          "elevationMm": -547.5
+        }
+      ],
+      "depthMm": 475,
+      "template": [
+        {
+          "offsetMm": -3500,
+          "deltaMm": -87.5
+        },
+        {
+          "offsetMm": 0,
+          "deltaMm": 0.0
+        },
+        {
+          "offsetMm": 3500,
+          "deltaMm": -87.5
+        }
+      ],
+      "kerb": {
+        "widthMm": 150,
+        "upstandMm": 125
+      },
+      "widths": [
+        {
+          "stationMm": 1140000.0,
+          "leftMm": 3500,
+          "rightMm": 3500
+        },
+        {
+          "stationMm": 1178000.0,
+          "leftMm": 5000,
+          "rightMm": 5000
+        },
+        {
+          "stationMm": 1247000.0,
+          "leftMm": 5000,
+          "rightMm": 5000
+        },
+        {
+          "stationMm": 1270000.0,
+          "leftMm": 3500,
+          "rightMm": 3500
+        }
+      ]
+    } });
+    civil.saveCorridor(ctx, { id: "r08-mill", level, design: {
+      "name": "Mill Lane",
+      "startStationMm": 0.0,
+      "alignment": [
+        {
+          "xMm": 0.0,
+          "yMm": 0.0
+        },
+        {
+          "xMm": -0.0,
+          "yMm": 33520.9544913,
+          "bulge": -0.05419052851879955
+        },
+        {
+          "xMm": 3970.4406601,
+          "yMm": 70047.4575461
+        },
+        {
+          "xMm": 5280.0,
+          "yMm": 76000.0
+        }
+      ],
+      "intervalMm": 500,
+      "profile": [
+        {
+          "stationMm": 0.0,
+          "elevationMm": 0.0
+        },
+        {
+          "stationMm": 8000.0,
+          "elevationMm": -200.0,
+          "curveLengthMm": 6000.0
+        },
+        {
+          "stationMm": 76429.398242,
+          "elevationMm": 1647.5937525
+        }
+      ],
+      "depthMm": 475,
+      "template": [
+        {
+          "offsetMm": -3000,
+          "deltaMm": -75.0
+        },
+        {
+          "offsetMm": 0,
+          "deltaMm": 0.0
+        },
+        {
+          "offsetMm": 3000,
+          "deltaMm": -75.0
+        }
+      ],
+      "kerb": {
+        "widthMm": 150,
+        "upstandMm": 125
+      },
+      "widths": [
+        {
+          "stationMm": 25000.0,
+          "leftMm": 3400,
+          "rightMm": 3400
+        },
+        {
+          "stationMm": 45008.7409939,
+          "leftMm": 3000,
+          "rightMm": 3000
+        }
+      ],
+      "junction": {
+        "mainId": "r08-dale",
+        "stationMm": 1200000,
+        "side": "left",
+        "leftRadiusMm": 6200,
+        "rightRadiusMm": 6200
+      },
+      "sectionDirectionDeg": 180
+    } });
+    for (const road of civil.corridors(ctx)) {
+      const report = civil.corridor(ctx, road.id);
+      ctx.report(road.design.name, { lengthMm: report.lengthMm, planAreaM2: report.planAreaM2,
+        volumeM3: report.volumeM3, alignments: report.offsetAlignments.map(o => o.name) });
+    }
+  },
+});
