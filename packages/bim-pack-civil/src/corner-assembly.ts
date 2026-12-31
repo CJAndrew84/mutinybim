@@ -11,7 +11,9 @@ export interface NativeAssembly {
 
 function dimensions(edge: readonly OuterStrip[]) {
   const kerb = edge[0];
-  if (!kerb || kerb.strip.use !== "curb" || kerb.innerMm !== 0 || kerb.strip.depthMm === undefined) return;
+  // Strip origins are rounded to 0.001 mm. Subtracting two origins and an
+  // unrounded lane width can leave up to one unit of that precision.
+  if (!kerb || kerb.strip.use !== "curb" || Math.abs(kerb.innerMm) > 0.001 + 1e-9 || kerb.strip.depthMm === undefined) return;
   const footway = edge.find(p => p.strip.use === "sidewalk")?.strip;
   return { kerbWidthMm: kerb.strip.widthMm, upstandMm: kerb.innerRiseMm, depthMm: kerb.strip.depthMm, footwayWidthMm: footway?.widthMm };
 }

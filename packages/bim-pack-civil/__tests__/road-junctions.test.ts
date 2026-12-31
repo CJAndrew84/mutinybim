@@ -60,6 +60,19 @@ describe("a side road ending on a through road", () => {
   const roads = model("tee-roads", ...ROADS);
   const tee = commit(roads, TEE);
 
+  it("allows a taper on a 12 ft lane after rounding the kerb origin to 0.001 mm", () => {
+    const ft = 304.8;
+    const assembly = { inPct: 20, outPct: 30, kerbWidthMm: .65 * ft, upstandMm: .25 * ft, depthMm: 1.25 * ft, footwayWidthMm: 6 * ft };
+    const joined = model("tee-12ft", LEVEL, MAIN, SIDE,
+      both("m", "Main Street", "main", [{ ...LANE, widthMm: 12 * ft }, CURB, WALK]),
+      both("s", "Side Lane", "side", [{ ...SIDE_LANE, widthMm: 10 * ft }, CURB, WALK]),
+      { ...TEE, rightReturn: { assembly } });
+    const read = report(joined);
+    expect(read.problems).toEqual([]);
+    expect(read.corners.find(c => c.corner === "right")?.assembly).toEqual(assembly);
+    expect(bodyOf(joined, "j-r1")).not.toBeNull();
+  });
+
   it("tapers one assembly to a new kerb and footway, holds the ends and integrates the varying depths", () => {
     const assembly = { inPct: 20, outPct: 30, kerbWidthMm: 250, upstandMm: 40, depthMm: 300, footwayWidthMm: 2200 };
     const edit = { ...readNativeJunctionEdit(tee, "j"), leftReturn: { assembly } };

@@ -13,7 +13,7 @@ The development target is native MutinyBIM. The static build is a browser-local 
 - [x] Taper kerb width, upstand, depth and optional footway width independently on each return. Keep the two tie sections and check for impossible tapers and insufficient radius.
 - [x] Create, edit, save and reopen the native and string cases on a disposable Mill Lane R08 model in Chromium with WebGL2.
 - [x] Check the connected corridor bend on Proposed with the linked R08 reference in 3D. Select the independent solid and the Mill Lane road strip on Native. Check drawing, segment copy, undo, redo and persistence in both stages.
-- [ ] Verify the final integrated build on the Netlify test bed, including the saved geometry and reference files.
+- [x] Verify the final integrated build on the Netlify test bed, including the saved geometry and reference files.
 
 ### Mill Lane control cases
 
@@ -25,9 +25,29 @@ The independent example in the walkthrough gives entry Ch 15.065, exit Ch 8.158 
 
 ### Test scope
 
-The 11 focused Civil, editor and script suites passed 105 tests. Coverage includes tangency, profile levels, connected seams, closed solids, taper limits, quantities, edit history and saving. The native script example completed with no unjoined roads or junction problems. The generated reference check covered 50 files.
+The 11 focused Civil, editor and script suites passed 106 tests. Coverage includes tangency, profile levels, connected seams, closed solids, taper limits, quantities, edit history and saving. The native script example completed with no unjoined roads or junction problems. The generated reference check covered 50 files.
 
-Chromium used software WebGL2. The Proposed run included the R08 plan and linked 3D fragment. Two saves from separate runs matched byte for byte. Loading the full linked scene was slow under software rendering. Hardware performance and independent downstream checks remain open. Copied lines and arcs are snapshots with linear grades between vertices. They neither follow later axis edits nor cut a road opening.
+Chromium used software WebGL2. The Proposed run included the R08 plan and linked 3D fragment. Two local saves from separate runs in Chromium 158 matched byte for byte. Loading the full linked scene was slow under software rendering. Hardware performance and independent downstream checks remain open. Copied lines and arcs are snapshots with linear grades between vertices. They neither follow later axis edits nor cut a road opening.
+
+### C-135 regression
+
+The [Orchard Street fixture](../packages/bim-first-party/src/seed/showcase-road-junction.ts) exposed an edge case in the original change. Its 12 ft lane converted to 3657.6000000000004 mm. The kerb origin was stored at 3657.600 mm. The junction refused to taper because the difference was non-zero. The contact check now allows a difference up to the precision of the stored strip origins (0.001 mm) plus floating-point roundoff. It still requires a kerb with known depth on each road.
+
+The [12 ft regression](../packages/bim-pack-civil/__tests__/road-junctions.test.ts) and all 37 other junction tests passed. A separate run of the C-135 commands produced seven junction parts, no unjoined roads and no proof findings on either drawing. Both the imperial station 1+20 and metric station 0+036.576 appeared in the sheet output.
+
+### Test bed and remaining checks
+
+Both Civil branches first received [8f479cfc0](https://github.com/CJAndrew84/mutinybim/commit/8f479cfc02934c1573ecebd741c79ba55a87996f). Netlify published [initial build 6b368c7c](https://6b368c7cc4fe7d47edd272f0--mutinybim-highways.netlify.app/?stage=native) to the existing Highways test bed. The build produced 821 files with no warnings. All 12 R08 seed and reference files retained their original hashes. The site and deployment URLs each matched the build on 21 checks covering the application, Civil code, notices, models and references.
+
+| Live exercise | Result |
+| --- | --- |
+| [Native roads](https://mutinybim-highways.netlify.app/?stage=native) | Applied the 30/40 m return and a separate 6/9 m string. Restored a valid taper with Undo. Reversed an approach to check refusal. Edited the string and reloaded. Selected the saved `civil.string_return` and Mill Lane strip `r08-mill-l1` individually in 3D. |
+| [Proposed](https://mutinybim-highways.netlify.app/?stage=proposed) | Reopened the 400 mm section at Ch 46.621. The authored data matched the local WebGL2 run exactly. The maximum offset difference in the derived exchange data between Chromium 131 and 158 was below 0.000001 mm. |
+| JSON workspace | Used **Files → Open JSON** in a fresh browser session to open an edited R08 Native model. Both returns remained editable. All 22 elements matched the input on saving again. |
+
+ESLint and targeted TypeScript diagnostics passed on the 56 changed TypeScript files. The timed kernel vocabulary check passed in isolation and all 12 fast Station 9 checks passed via `node --import tsx benchmarks/station-9/run.mts --ci`. The normal launcher could not open its local pipe. The static host lacks the optional local policy endpoints. Their 404 responses did not prevent editing or 3D selection.
+
+The full `npm run check:changed` gate remains open. The repository-wide compiler and type-aware lint processes were killed under memory pressure. The combined run skipped 2,484 related test files. The dependency check reported a stale third-party inventory. This change adds no dependencies. Full CI, contributor sign-off and upstream review are separate from this test deployment.
 
 ## Initial Kerb Return Alignment Designer · 31 December 2026
 
