@@ -4,12 +4,12 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
-## Native horizontal and vertical editing · in progress
+## Native horizontal and vertical editing · verified on the test bed
 
 - [x] Integrate the three upstream changes since `258df0c29` through `4233ad098` and regenerate the add-on reference. The histories of the Civil fork and upstream stay connected.
 - [x] Edit the original native alignment through one guarded Civil command. Keep the strip groups, profiles and junctions connected.
 - [x] Share one draft across the plan, grade table, profile and Civil ribbon. Verify against known Mill Lane geometry and reopen the applied model.
-- [ ] Exercise the script API, test native 3D selection, deploy to the existing test bed and compare its assets with the tested bundle.
+- [x] Exercise the script API, test native 3D selection, deploy to the existing test bed and compare its assets with the tested bundle.
 
 ### Mill Lane test results
 
@@ -24,9 +24,17 @@ Follow the [native alignment exercise](HIGHWAY-CORRIDORS.md#edit-a-native-alignm
 | Safety and recovery | A 10,000 m radius and a 0.5 m level mismatch blocked Apply. Verified cancelled navigation, draft and applied Undo/Redo, reload, backup import and quantities from the edited path. |
 | 3D | After applying the change, picking the curved Mill Lane arm in Chromium 158 with software WebGL2 opened Properties for `civil.road_strip` / `r08-mill-l1`. |
 
+### Test bed verification · 31 December 2026
+
+At 14:52 UTC the existing [Netlify test bed](https://mutinybim-highways.netlify.app/?stage=native) received [build 6b366c14](https://6b366c14ece909b17441aa29--mutinybim-highways.netlify.app/?stage=native) from [Civil commit 5c3ac24dc](https://github.com/CJAndrew84/mutinybim/commit/5c3ac24dc6d68100522186a49f437bcf49e97213). All 20 selected files matched the local build on both URLs, including the entry script and all 13 model and reference files. The original training files were unchanged.
+
+- Repeated the combined edit, recovery and 3D selection locally and on the test bed. Both saved models agreed. Software WebGL2 retained its context with no page or shader errors. The static host still returns 404 for optional local policy lookups.
+- Passed 85 tests in seven Civil pack and editor suites, six road script checks and the road corridor example. ESLint and TypeScript diagnostics passed on the 19 changed TypeScript files. The standalone documentation check confirmed all 50 generated files were current.
+- The wider `check:changed` run timed out during documentation checks after 177 guard tests passed and two were skipped. Full repository checks, interactive Showcase and MCP verification, hardware rendering and independent engineering review remain open.
+
 ### Upstream coordination
 
-This work supports the [Civil and site roadmap, #311](https://github.com/permitzip/mutinybim/issues/311). It builds on existing native road, grading and junction work [recorded in the discussion](https://github.com/permitzip/mutinybim/issues/311#issuecomment-8175643965). Coordinate the narrower alignment editing scope with maintainers before submitting a focused PR. The parent roadmap remains open. No issue assignment or upstream submission is implied.
+This work supports the [Civil and site roadmap, #311](https://github.com/permitzip/mutinybim/issues/311). It builds on existing native road, grading and junction work [recorded in the discussion](https://github.com/permitzip/mutinybim/issues/311#issuecomment-8175643965). Discuss native alignment editing on the parent issue and agree a separate linked issue before submitting a focused PR. The junction work in [#3596](https://github.com/permitzip/mutinybim/pull/3596) is already merged. The parent roadmap remains open. No issue assignment or upstream submission is implied.
 
 ## Native road editing · earlier test bed milestone
 
@@ -120,7 +128,7 @@ The [Netlify test bed](https://mutinybim-highways.netlify.app/) published [build
 
 | Phase | Status | Implemented and checked | Next acceptance check |
 | --- | --- | --- | --- |
-| 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `258df0c29`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. The integrated static build opened Mill Lane with no build warnings. | Complete the whole-repository checks and interactive MCP/Showcase verification. Review the shared road boundary with maintainers. |
+| 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `4233ad098`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. The integrated static build opened Mill Lane with no build warnings. | Complete the whole-repository checks and interactive MCP/Showcase verification. Review the shared road boundary with maintainers. |
 | 1 · Workspace | In progress | Local status tracks IndexedDB and drafts. A failed write leaves a JSON recovery route. Thirteen storage tests passed against a real model host and simulated transactions. Chromium confirmed saving after Apply, reloading, trapping a stale tab and reopening its recovery JSON separately without overwriting the first tab. | Repeat quota handling on a device, test offline startup and check mobile drawers. Check narrow layouts, physical GPU rendering and mobile picking. |
 | 2 · Alignment | In progress | Native PI, radius, chainage and grade edits now use the existing axis. Local-distance chainage accumulation keeps end snaps and sections consistent. CAD validation checks declared stations, lengths and gradients. 43 tests passed across six suites. | Compare transition curves and exact vertical curves with an independent design package. The native editor currently uses grade breaks. |
 | 3 · Corridors | In progress | Shared cross-section frames and offsets verified on Mill Lane. Native road editing uses existing strips and live section previews. | Independently check assemblies, superelevation, material area and quantities. |
@@ -148,7 +156,7 @@ The commit was fetched from the fork and matched the local source tree. Tests us
 
 ## January 2027
 
-- **1–8 January** · Retain the verified seeds and recheck upstream for later changes. Complete the full type check in a clean checkout and repeat the Mill Lane edit, recovery and 3D checks on a physical GPU.
+- **1–8 January** · Keep the verified seeds, coordinate the alignment scope on #311 and review upstream changes since `4233ad098`. Two more commits through `114990788` arrived during verification. Complete the full type check in a clean checkout and repeat the Mill Lane edit, recovery and 3D checks on a physical GPU.
 - **9–15 January** · Repeat storage recovery on devices and verify interactive Showcase and MCP. Review larger road networks and cross-package editing limits.
 - **16–22 January** · Separate patches by dependency, record exact evidence and confirm contribution rights and DCO.
 - **23–31 January** · Review a first contribution with the author. Submit only with approval and track maintainer feedback.
