@@ -85,7 +85,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`civil.gradeRoad`](#civilgraderoad): Make a proposed grading surface from a road: the underside of its layers, or its finished top, with side slopes out to the ground you name.
 - [`civil.junction`](#civiljunction): Join a side road to a through road (a T-junction) with a radius at each corner.
 - [`civil.junctionReport`](#civiljunctionreport): One junction: where the centrelines meet, the angle, the station where the side road's lanes stop, the grade across the mouth, each corner's radius and stations, and the area and volume of the mouth and each corner strip. problems says when its roads no longer fit it.
-- [`civil.roadNetwork`](#civilroadnetwork): Every road as edges between nodes.
+- [`civil.roadNetwork`](#civilroadnetwork): Read native roads and saved corridors as stretches between junctions and ends.
 - [`civil.reviewCadastralParcel`](#civilreviewcadastralparcel): Reads one parcel boundary from a GeoJSON or WKT file (one polygon, one ring, no holes) in the saved site's projected CRS and places it in the model through the site frame: base point, true north, linear unit and grid scale.
 - [`civil.reviewCadastralParcels`](#civilreviewcadastralparcels): Reads every parcel in one GeoJSON FeatureCollection (with a crs member), WKT GEOMETRYCOLLECTION, WKT MULTIPOLYGON or WKT file with one POLYGON per line, in the saved site's projected CRS, for lot consolidation.
 - [`civil.yieldStudy`](#civilyieldstudy): Site yield study: the most gross floor area, net area, units and parking stalls a parcel's zoning envelope allows, step by step with each figure's source.
@@ -3696,7 +3696,7 @@ export default defineScript({
 
 ## civil.roadNetwork
 
-Every road as edges between nodes. A node is a junction or a road's loose end, and each edge is one road's stretch between two nodes, with stable ids and stations. unjoined lists roads that touch or cross in plan with no junction, so their areas may count the same ground twice. Edits nothing.
+Read native roads and saved corridors as stretches between junctions and ends. Use reads.all or include civil.corridor alongside all road strips, junctions, corners, components and levels. Each edge has stations and a graph roadId. For a corridor, use edge.corridorId to find its record. Otherwise roadId identifies the native strips. unjoined flags outline crossings in plan. notRead explains missing roads and stale connections. Edits nothing.
 
 ```ts
 roadNetwork(ctx: ScriptContext): RoadNetwork
