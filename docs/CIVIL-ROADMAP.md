@@ -4,7 +4,18 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
-## Native road editing · deployed to the test bed
+## Native horizontal and vertical editing · in progress
+
+- [x] Integrate the three upstream changes since `258df0c29` through `4233ad098` and regenerate the add-on reference. The histories of the Civil fork and upstream stay connected.
+- [ ] Edit the original native alignment through one guarded Civil command. Keep the strip groups, profiles and junctions connected.
+- [ ] Share one draft across the plan, grade table, profile and Civil ribbon. Verify against known Mill Lane geometry and reopen the applied model.
+- [ ] Exercise the script API, test native 3D selection, deploy to the existing test bed and compare its assets with the tested bundle.
+
+### Upstream coordination
+
+This work supports the [Civil and site roadmap, #311](https://github.com/permitzip/mutinybim/issues/311). It builds on existing native road, grading and junction work [recorded in the discussion](https://github.com/permitzip/mutinybim/issues/311#issuecomment-8175643965). Coordinate the narrower alignment editing scope with maintainers before submitting a focused PR. The parent roadmap remains open. No issue assignment or upstream submission is implied.
+
+## Native road editing · earlier test bed milestone
 
 - [x] Integrate the 18 upstream commits between `603fc260a` and `9cd93bc96`, preserving both histories. The one conflict in the add-on reference was resolved by regenerating it. The merge includes the upstream Civil site example and sheet pile wall calculation. A second merge brings in the subsequent tools-only preflight change at `258df0c29`.
 - [x] Edit native strips and junctions directly. Preserve strip and alignment identities and reject incompatible or stale changes.

@@ -63,6 +63,14 @@ import {
   type CivilStandardNarrativeSummary,
   type CivilStandardNarrativesFilter,
 } from "./kit-civil-library";
+import {
+  bioretentionBasin,
+  bioretentionBasinBlock,
+  type CivilBioretentionBasinBlockResult,
+  type CivilBioretentionBasinBlockSpec,
+  type CivilBioretentionBasinCheckResult,
+  type CivilBioretentionBasinSpec,
+} from "./kit-bioretention-basin";
 
 export type { CivilComponent, CivilAssemblyDefinition, CivilAssemblyPlacement, CivilAssemblyItem, CivilAsset, CivilBase, CivilNetworkDesign, CivilNetworkSpec, CivilSystems, CivilVehicleOptions, CivilTrackingReport, CivilExchangeFormat, CivilImportedRoad, CivilAlignmentOptions, CivilAlignmentResult, CivilCorridorDesign, CivilCorridorSpec, CivilCorridorRecord, CivilCorridorReport } from "./kit-corridor";
 
@@ -3754,5 +3762,24 @@ export const civil = {
   /** Builds a live USACE EM 1110-2-2504 sheet pile wall calculation sheet block payload (`{ template: "civil.sheet_pile_wall", options }`) for `documents.placeCalcBlock`. */
   sheetPileWallBlock(spec: CivilSheetPileWallBlockSpec): CivilSheetPileWallBlock {
     return sheetPileWallBlock(spec);
+  },
+
+  /**
+   * Sizes or checks a stormwater bioretention cell, rain garden, or infiltration basin
+   * per CWP / Maryland & Virginia Stormwater Manuals (Simple Method WQv) and FHWA HEC-22
+   * (Modified Darcy filtration, native subsoil draindown, perforated underdrain Manning
+   * capacity, emergency overflow weir, and seasonal high groundwater separation). Read-only.
+   */
+  bioretentionBasin(ctx: ScriptContext, spec: CivilBioretentionBasinSpec): CivilBioretentionBasinCheckResult {
+    return bioretentionBasin(ctx, spec);
+  },
+
+  /**
+   * Validates stormwater bioretention / infiltration basin inputs and builds flat live
+   * sheet block options (`template: "civil.bioretention_basin"`) ready for
+   * `documents.placeCalcBlock`.
+   */
+  bioretentionBasinBlock(spec: CivilBioretentionBasinBlockSpec): CivilBioretentionBasinBlockResult {
+    return bioretentionBasinBlock(spec);
   },
 };
