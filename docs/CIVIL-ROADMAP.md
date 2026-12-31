@@ -4,7 +4,15 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
-## Native horizontal and vertical editing · verified on the test bed
+## Parabolic vertical curves and horizontal transitions · in progress
+
+- [x] [Coordinate with upstream on #311](https://github.com/permitzip/mutinybim/issues/311#issuecomment-8257494462) and bring in the two subsequent commits through `114990788`. The narrower issue and contribution scope are still open for discussion.
+- [ ] Use the same clothoids and symmetric parabolas for native path queries, Civil commands and road sections.
+- [ ] Make the curves editable from the Civil workspace and script kit, with validation and reversible edits.
+- [ ] Verify Mill Lane against independent station and level calculations, reopen the model and pick a strip in 3D.
+- [ ] Redeploy the verified bundle to the existing test bed and repeat the browser checks.
+
+## Native horizontal and vertical editing · earlier test bed milestone
 
 - [x] Integrate the three upstream changes since `258df0c29` through `4233ad098` and regenerate the add-on reference. The histories of the Civil fork and upstream stay connected.
 - [x] Edit the original native alignment through one guarded Civil command. Keep the strip groups, profiles and junctions connected.
