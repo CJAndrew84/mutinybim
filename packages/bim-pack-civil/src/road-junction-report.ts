@@ -8,7 +8,8 @@ import { CORRIDOR_KIND } from "./corridor-model";
 import { roadNetwork, stripNetwork, type RoadNetwork } from "./road-network";
 export { roadNetwork, type RoadNetwork } from "./road-network";
 import { junctionReads, junctionsSolved, liveJunction, readRoadCorner, readRoadJunction, roadCorners, ROAD_CORNER_KIND, ROAD_JUNCTION_KIND, type JunctionCorner } from "./road-junction-solve";
-import { cornersMatch, junctionPartAreaOf } from "./road-junctions";
+import type { KerbReturnDesign } from "./kerb-return";
+import { cornersMatch, junctionPartQuantities } from "./road-junctions";
 import { readRoadStrip, roadStrips, ROAD_STRIP_KIND, type RoadStripUse } from "./road-strips";
 import { civilStationText } from "./stationing";
 import { roadStationAt } from "./road-geometry";
@@ -40,6 +41,7 @@ export interface RoadJunctionReport {
   readonly mouthGradePct: number | null;
   readonly corners: readonly {
     readonly corner: JunctionCorner; readonly radiusMm: number; readonly throughStationMm: number; readonly sideStationMm: number;
+    readonly assembly?: KerbReturnDesign["assembly"];
     readonly exitRadiusMm?: number; readonly splitPct?: number; readonly liftMm?: number; readonly depthMm?: number;
     readonly lengthMm: number; readonly turnDeg: number; readonly startElevationMm: number; readonly endElevationMm: number;
   }[];
@@ -64,11 +66,11 @@ export function roadJunctionReport(model: ModelState, junctionId: string): RoadJ
   if ("refused" in solved) problems.push(`It isn't drawn because ${solved.refused}.`);
   else if (!cornersMatch(elements, j.id, solved)) problems.push("Its corners aren't the curb and sidewalk its roads have now. Lay it out again with replace.");
   const parts = [{ id: j.id, name: `${j.name}, mouth`, corner: null, use: "mouth" as const, depthMm: j.depthMm, values: j.values }, ...roadCorners(elements, j.id)].map((p): RoadJunctionPart => {
-    const elementId = asElementId(p.id), el = elements[elementId], area = el ? junctionPartAreaOf(elements, el) : null;
+    const elementId = asElementId(p.id), el = elements[elementId], q = el ? junctionPartQuantities(elements, el) : null;
     const stated = p.values?.[MATERIAL_ID_KEY], materialId = typeof stated === "string" ? stated : null;
     return {
       elementId, name: p.name, corner: p.corner, use: p.use, materialId, materialName: materialId === null ? null : materialIn(elements, materialId)?.name ?? null,
-      areaM2: area === null ? null : area / 1e6, depthMm: p.depthMm ?? null, volumeM3: area === null || p.depthMm === undefined ? null : (area * p.depthMm) / 1e9,
+      areaM2: q ? q.areaMm2 / 1e6 : null, depthMm: p.depthMm ?? null, volumeM3: q?.volumeMm3 === undefined ? null : q.volumeMm3 / 1e9,
     };
   });
   const bare = parts.filter((p) => p.materialName === null), thin = parts.filter((p) => p.depthMm === null);

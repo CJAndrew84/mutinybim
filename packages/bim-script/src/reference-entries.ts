@@ -10089,11 +10089,29 @@ export default defineScript({
     example: kitExampleSource("road-grading"),
   },
   {
+    name: "civil.stringReturn",
+    summary: "Sweep one independent kerb and optional footway between two construction strings, keeping the roads untouched. Use project millimetres, absolute heights and zero-based segment indices. Each string may contain lines and circular arcs up to 180 degrees per segment. Positive offsets are left in vertex order. Reverse travel to select another solution. The two tangencies must lie on the selected segments. Set a second radius and share of turn, lift the midpoint above its chord or taper widths, upstand and depth along the arc. Supply the saved id and replace true to edit. Returns the element id.",
+    signature: "stringReturn(ctx: ScriptContext, spec: CivilStringReturnSpec): string",
+    topics: ["civil", "construction strings", "kerb return", "curb", "fillet", "offset", "tangent", "footway", "assembly transition"],
+    searchPhrases: ["join two construction strings", "independent kerb return", "tangent fillet between arcs", "kerb from survey points"],
+    example: layout(`    const levelId = building.level(ctx, { name: "String return study", elevation: units.m(0) });
+    const id = civil.stringReturn(ctx, { levelId, design: {
+      name: "West entrance", radiusMm: 6000, kerbWidthMm: 150, upstandMm: 125, depthMm: 300, footwayWidthMm: 1800,
+      entry: { name: "Set out", segment: 0, offsetMm: 250, reverse: false,
+        points: [{ x: -40000, y: 10000, z: 0, bulge: .05 }, { x: -18000, y: 10000, z: 150 }] },
+      exit: { name: "Site track", segment: 0, offsetMm: 0, reverse: false,
+        points: [{ x: -18000, y: 10000, z: 150 }, { x: -18000, y: 32000, z: 300 }] },
+      design: { exitRadiusMm: 9000, splitPct: 40, liftMm: 60,
+        assembly: { inPct: 20, outPct: 30, kerbWidthMm: 200, upstandMm: 80, depthMm: 335, footwayWidthMm: 1200 } },
+    } });
+    ctx.report("Independent kerb return", id);`, "{ all: true }"),
+  },
+  {
     name: "civil.junction",
-    summary: "Join a side road to a through road (a T-junction) with a radius at each corner. Enter both radii looking towards the through road. For a compound kerb return, give leftReturn or rightReturn an exitRadius and optional splitPct of the turn. A signed lift shapes a parabola between the fixed edge levels. Use depth on a return to override its kerb depth. The through road's lanes run on. Its curb, sidewalk or verge opens and turns each corner as its own elements, the side road's strips stop at the mouth, and the mouth is paved between them, so nothing is counted twice. It is worked out from both roads each time, so it follows them. Run the side road's centreline to the through road's. Both must be straight there, and the strips outside the lanes must match in order, width and height. Two side roads facing each other make a crossroads. Refuses, in words, a curved approach, an angle under 15 degrees, corners that don't fit and edges that differ. replace: true changes a junction and keeps its ids. No road standard is checked. Returns the junction's id.",
+    summary: "Join a side road to a through road (a T-junction) with a radius at each corner. Enter both radii looking towards the through road. For a compound kerb return, give leftReturn or rightReturn an exitRadius and optional splitPct of the turn. A signed lift shapes a parabola between the fixed edge levels. Use depth on a return to override its kerb depth. The through road's lanes run on. Its curb, sidewalk or verge opens and turns each corner as its own elements, the side road's strips stop at the mouth, and the mouth is paved between them, so nothing is counted twice. It is worked out from both roads each time, so it follows them. Run the side road's centreline to the through road's. Tangencies can fall on curves. For matching strip types, assembly.inPct and outPct taper the kerb to chosen widths, depth and upstand and back to the opposite road. Two side roads facing each other make a crossroads. Refuses crossing angles below 15 degrees, corners that do not fit and incompatible strip sequences. replace: true changes a junction and keeps its ids. No road standard is checked. Returns the junction's id.",
     signature: "junction(ctx: ScriptContext, spec: JunctionSpec): string",
     topics: ["road", "junction", "intersection", "t-junction", "tee", "side road", "curb return", "corner radius", "C-135"],
-    searchPhrases: ["join two roads", "road intersection", "curb returns at a side street", "crossroads", "kerb return alignment designer", "compound kerb radius", "parabolic kerb return profile"],
+    searchPhrases: ["join two roads", "road intersection", "curb returns at a side street", "crossroads", "kerb return alignment designer", "compound kerb radius", "parabolic kerb return profile", "curved approach", "independent kerb taper"],
     example: kitExampleSource("road-junction"),
   },
   {

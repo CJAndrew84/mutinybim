@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Vec2 } from '@permitzip/bim-kernel'
 import {
-  buildCorridor, kerbReturnPlan, corridorHit, corridorReturnPlan, corridorReturnProfile, nativeReturnEdges,
+  buildCorridor, kerbReturnPlan, corridorHit, corridorKerbAt, kerbAssemblyAt, stringPoints, corridorReturnPlan, corridorReturnProfile, nativeReturnEdges,
   offsetAlignments, type KerbReturnDesign, type NativeReturnPath,
 } from '@permitzip/bim-pack-civil/ui'
 import type { CivilSession } from './civil-session'
@@ -15,9 +15,11 @@ export interface ReturnEdge {
   id: string; roadId: string; name: string; run?: number; side: Side; native: boolean; points: readonly EdgePoint[]
 }
 export interface KerbView {
-  side: Side; throughStationMm: number; sideStationMm: number; lengthMm: number; turnDeg: number
+  name?: string; side: Side; throughStationMm: number; sideStationMm: number; lengthMm: number; turnDeg: number
   points: readonly (EdgePoint & { z: number })[]
   strips: NativeReturnPath['strips']
+  entryStrips?: NativeReturnPath['strips']
+  exitStrips?: NativeReturnPath['strips']
 }
 export function returnValues(s: CivilSession, side: Side) {
   const v = s.kerb.values
@@ -28,6 +30,18 @@ export function nativePair(s: CivilSession) {
   return s.kerb.mode === 'native' && preview && 'returns' in preview ? preview : null
 }
 export function kerbView(s: CivilSession, side: Side): KerbView | null {
+  const linked = s.construction.design, shape = s.construction.proposed?.geometry
+  if (linked) {
+    if (side !== 'left' || !shape) return null
+    const section = (t: number): KerbView['strips'] => {
+      const a = kerbAssemblyAt(linked.design, t, linked)
+      return [{ use: 'curb', widthMm: a.kerbWidthMm, innerRiseMm: a.upstandMm, riseMm: 0, depthMm: a.depthMm },
+        ...(a.footwayWidthMm ? [{ use: 'sidewalk' as const, widthMm: a.footwayWidthMm, innerRiseMm: a.upstandMm, riseMm: 0, depthMm: a.depthMm }] : [])]
+    }
+    return { side, name: linked.name, lengthMm: shape.lengthMm, turnDeg: shape.turnDeg,
+      throughStationMm: shape.entryMm, sideStationMm: shape.exitMm, points: shape.points,
+      entryStrips: section(0), strips: section(.5), exitStrips: section(1) }
+  }
   const native = nativePair(s)
   if (native) return { ...native.returns[side], side }
   const j = s.design.junction, tie = s.design.tie
@@ -35,23 +49,26 @@ export function kerbView(s: CivilSession, side: Side): KerbView | null {
   const line = s.strings.find(p => p.kind === 'return' && p.name === sideName[side] + ' kerb return')
   const start = line?.points[0], finish = line?.points.at(-1)
   if (!start || !finish) return null
-  const curve = corridorReturnPlan(j, side)
+  const curve = corridorReturnPlan(j, side, s.design)
   const sign = side === 'left' ? 1 : -1
   // The parent strings contain exact tie points, with local chainage starting on the through edge.
-  const theta = Math.atan2(finish.y - start.y, finish.x - start.x) - sign * Math.atan2(curve.exitMm, curve.entryMm)
+  const end = curve.pointAt(curve.lengthMm)
+  const theta = Math.atan2(finish.y - start.y, finish.x - start.x) - sign * Math.atan2(end.y, end.x)
   const c = Math.cos(theta), u = Math.sin(theta)
   const points = corridorReturnProfile(s.design, s.report, side).map(({ stationMm, elevationMm }) => {
     const { x, y } = curve.pointAt(stationMm)
     return { x: start.x + c * x - sign * u * y, y: start.y + u * x + sign * c * y, z: elevationMm, stationMm }
   })
   const main = s.roads.find(r => r.id === j.mainId)
-  const kerb = s.design.kerb
+  const section = (t: number): KerbView['strips'] => {
+    const kerb = corridorKerbAt(s.design, side, t)
+    return kerb ? [{ use: 'curb', widthMm: kerb.kerbWidthMm, innerRiseMm: kerb.upstandMm, riseMm: 0, depthMm: kerb.depthMm }] : []
+  }
   return {
-    side, points, lengthMm: curve.lengthMm, turnDeg: 90,
+    side, points, lengthMm: curve.lengthMm, turnDeg: curve.turn * 180 / Math.PI,
     sideStationMm: s.design.startStationMm + tie.setbackMm + curve.exitMm,
     throughStationMm: main ? corridorHit(main.design.alignment, start, main.design.startStationMm).stationMm : j.stationMm,
-    strips: kerb ? [{ use: 'curb', widthMm: kerb.widthMm, innerRiseMm: kerb.upstandMm, riseMm: 0,
-      depthMm: curve.design?.depthMm ?? kerb.upstandMm + 160 }] : [],
+    entryStrips: section(0), strips: section(.5), exitStrips: section(1),
   }
 }
 
@@ -79,7 +96,7 @@ export function kerbEdges(s: CivilSession): ReturnEdge[] {
     pieces.set(key, n)
     edges.push({ id: String(edges.length), roadId, name, side, native, points, run: n === 1 ? undefined : n })
   }
-  if (s.kerb.mode !== 'corridor') for (const e of nativeReturnEdges(s.model)) {
+  if (s.kerb.mode !== 'corridor') for (const e of nativeReturnEdges(s.model, pair ? sides.flatMap(t => [pair.returns[t].throughStationMm, pair.returns[t].sideStationMm]) : undefined)) {
     const { roadId, name, side, points } = e
     if (pair) {
       const { report: r, returns } = pair
@@ -107,6 +124,15 @@ export function kerbEdges(s: CivilSession): ReturnEdge[] {
     const strings = edited && current ? s.strings : offsetAlignments(d, buildCorridor(d))
     for (const path of strings) if (path.kind === 'edge')
       insert(road.id, d.name, path.name.startsWith('Left') ? 'left' : 'right', false, path.points)
+  }
+  const custom = s.construction.design
+  if (custom) for (const key of ['entry', 'exit'] as const) {
+    const arm = custom[key]
+    const side = key === 'entry' ? 'left' : 'right'
+    try {
+      const samples = stringPoints(arm)
+      edges.push({ id: key, name: arm.name, roadId: key, native: false, side, points: samples })
+    } catch { /* While drawing, vertices are visible even without a valid segment. */ }
   }
   return edges
 }

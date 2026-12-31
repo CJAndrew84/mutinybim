@@ -10,7 +10,7 @@ export function TaperDesigner({ s }: { s: CivilSession }) {
   const { design: d, end } = s
   const mouth = d.openings?.[0]
   const start = d.startStationMm
-  const reach = returnExits(d.junction)
+  const reach = returnExits(d.junction, d)
   const tie = d.tie && reach ? start + d.tie.setbackMm + Math.max(reach.left, reach.right) : null
   const widths = d.widths ?? []
   const leftMm = d.template.at(-1)?.offsetMm ?? 0, rightMm = -(d.template[0]?.offsetMm ?? 0)

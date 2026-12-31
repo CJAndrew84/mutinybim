@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
 
+const transition = z.number().finite().min(1).max(99);
+const assembly = z.strictObject({
+  inPct: transition, outPct: transition,
+  kerbWidthMm: z.number().finite().min(10).max(2000).optional(),
+  upstandMm: z.number().finite().min(0).max(2000).optional(),
+  depthMm: z.number().finite().min(1).max(10_000).optional(),
+  footwayWidthMm: z.number().finite().min(10).max(50_000).optional(),
+}).refine(a => a.inPct + a.outPct <= 100, "The two transitions must fit within 100% of the return.")
+  .refine(a => a.depthMm === undefined || a.upstandMm === undefined || a.depthMm > a.upstandMm,
+    "The return depth must exceed its upstand.");
+
 /** Optional controls on one return. The first radius and the road identities stay
  * on their parent junction. Lengths are millimetres. Split is a share of turn. */
 export const kerbReturnDesignSchema = z.strictObject({
@@ -8,8 +19,45 @@ export const kerbReturnDesignSchema = z.strictObject({
   splitPct: z.number().finite().min(1).max(99).optional(),
   liftMm: z.number().finite().min(-10_000).max(10_000).optional(),
   depthMm: z.number().finite().min(1).max(10_000).optional(),
-}).refine(d => d.exitRadiusMm !== undefined || d.splitPct === undefined, "Choose an exit radius before splitting a kerb return.");
+  assembly: assembly.optional(),
+}).refine(d => d.depthMm === undefined || !d.assembly, "Choose either a constant depth or a transition.")
+  .refine(d => d.exitRadiusMm !== undefined || d.splitPct === undefined, "Choose an exit radius before splitting a kerb return.");
 export type KerbReturnDesign = z.output<typeof kerbReturnDesignSchema>;
+
+export interface KerbAssemblySection {
+  readonly kerbWidthMm: number;
+  readonly upstandMm: number;
+  readonly depthMm: number;
+  readonly footwayWidthMm?: number;
+}
+
+/** Chainage fractions, measured along the edge from the through-road tie.
+ * Unspecified dimensions interpolate directly between the two parents. */
+export function kerbAssemblyAt(design: KerbReturnDesign | undefined, fraction: number,
+  entry: KerbAssemblySection, exit: KerbAssemblySection = entry): KerbAssemblySection {
+  const a = design?.assembly;
+  if (!a) return { ...entry, depthMm: design?.depthMm ?? entry.depthMm };
+  const t = Math.min(1, Math.max(0, fraction));
+  const into = Math.min(1, 100 * t / a.inPct), out = Math.min(1, 100 * (1 - t) / a.outPct);
+  const at = (first: number, target: number | undefined, last: number) => {
+    if (t === 0) return first;
+    if (t === 1) return last;
+    if (target === undefined) return first + (last - first) * t;
+    return target + (first - target) * (1 - into) + (last - target) * (1 - out);
+  };
+  return {
+    kerbWidthMm: at(entry.kerbWidthMm, a.kerbWidthMm, exit.kerbWidthMm),
+    upstandMm: at(entry.upstandMm, a.upstandMm, exit.upstandMm),
+    depthMm: at(entry.depthMm, a.depthMm, exit.depthMm),
+    ...(entry.footwayWidthMm !== undefined && exit.footwayWidthMm !== undefined
+      ? { footwayWidthMm: at(entry.footwayWidthMm, a.footwayWidthMm, exit.footwayWidthMm) } : {}),
+  };
+}
+
+export function assemblyFractions(design: KerbReturnDesign) {
+  const a = design.assembly;
+  return a ? [0, a.inPct / 100, (100 - a.outPct) / 100, 1] : [0, 1];
+}
 
 /** Rise above the chord at a fraction of local arc length. The road edges
  * supply both levels. A signed middle ordinate defines a unique parabola. */

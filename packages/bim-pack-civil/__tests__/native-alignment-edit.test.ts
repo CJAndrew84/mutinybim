@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { asElementId, DEFAULT_SETTINGS, pathLength, pathPieces, pointAtStation, profileElevationAt, type ModelState } from "@permitzip/bim-kernel";
 import { bindModelPacks } from "@permitzip/bim-pack";
+import { previewNativeJunctionEdit, readNativeJunctionEdit } from "../src/native-junction-edit";
 import { EDIT_ALIGNMENT, previewNativeAlignmentEdit, readNativeAlignmentEdit } from "../src/native-alignment-edit";
 import { alignmentToPathPlacement, exportLandXmlPipeNetworks, parseLandXmlAlignments } from "../src/landxml-networks";
 import { editHorizontal, horizontalElements } from "../src/horizontal-design";
@@ -242,4 +243,33 @@ it.each(["meter", "foot"] as const)("round-trips Mill Lane as editable LandXML t
   expect(reopened.points[1]?.transitionLengthMm).toBeCloseTo(8000, 5);
   expect(reopened.profile[1]?.curveLengthMm).toBeCloseTo(6000, 5);
   expect(reopened.profile[1]?.elevationMm).toBeCloseTo(-200, 5);
+});
+
+it("ties a compound return to Mill Lane's clothoid, then recomputes on its circular arc", () => {
+  const model = junction("mill-kerb-transition");
+  const axis = { ...readNativeAlignmentEdit(model, "mill"), points: withTransitions(8000), profile: sag };
+  const curved = commit(model, previewNativeAlignmentEdit(model, axis).command);
+  const leftReturn = { splitPct: 50, exitRadiusMm: 31000, liftMm: 60 };
+  const edit = previewNativeJunctionEdit(curved, { ...readNativeJunctionEdit(curved, "tee"), leftRadiusMm: 27000, leftReturn });
+  const { left } = edit.returns;
+  // From TS the turn on an Euler spiral is s² / (2RL). The east edge
+  // is 3.4 m inside Mill Lane's right hand bend.
+  const d = left.sideStationMm - 29519.323239399197;
+  expect(d).toBeGreaterThan(0);
+  expect(d).toBeLessThan(8000);
+  const delta = d ** 2 / (2 * 170000 * 8000), turn = Math.PI / 2 + delta;
+  expect(left.turnDeg).toBeCloseTo(turn * 180 / Math.PI, 8);
+  expect(left.lengthMm).toBeCloseTo(29000 * turn, 5);
+  const end = left.points.at(-1);
+  // Independent series for the first two terms of the integrated spiral.
+  expect(end?.x).toBeCloseTo(d * (delta / 3 - delta ** 3 / 42) + 3400 * Math.cos(delta), 4);
+  expect(end?.y).toBeCloseTo(29519.323239399197 + d * (1 - delta ** 2 / 10) - 3400 * Math.sin(delta), 4);
+  const saved = commit(curved, edit.command);
+  const bigger = previewNativeJunctionEdit(saved, { ...readNativeJunctionEdit(saved, "tee"),
+    leftRadiusMm: 30000, leftReturn: { ...leftReturn, exitRadiusMm: 40000 } });
+  const s = bigger.returns.left.sideStationMm - 37519.323239399197;
+  expect(s).toBeGreaterThan(0);
+  expect(bigger.returns.left.turnDeg).toBeCloseTo(90 + (4000 + s) * 180 / (170000 * Math.PI), 8);
+  expect(bigger.returns.right).toEqual(edit.returns.right);
+  expect(bigger.model.elements.mill).toEqual(saved.elements.mill);
 });

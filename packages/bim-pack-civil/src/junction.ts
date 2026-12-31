@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { CorridorDesign, CorridorSection } from "./corridor-types";
 import { corridorPieces, corridorSectionAt, corridorWidthsAt } from "./corridor-geometry";
-import { junctionPlan, openingsOverlap } from "./junction-plan";
+import { corridorReturnPlan } from "./corridor-return";
+import { openingsOverlap } from "./junction-plan";
 import { validateRoadSignals } from "./road-assets-rules";
 import { verticalAt } from "./vertical-design";
 
@@ -22,7 +23,7 @@ export function solveCorridorConnection(through: CorridorDesign, d: CorridorDesi
   const j = d.junction;
   if (!j) throw new Error("Choose a reference alignment.");
   if (main.junction) throw new Error("Choose an independent through road for the mainline.");
-  const { stationMm, leftRadiusMm, rightRadiusMm } = j;
+  const { stationMm } = j;
   const first = d.alignment[0], second = d.alignment[1];
   if (!first || !second || first.bulge || first.transition) throw new Error("The side road needs a straight first tangent.");
   const at = corridorSectionAt(main, stationMm);
@@ -35,19 +36,12 @@ export function solveCorridorConnection(through: CorridorDesign, d: CorridorDesi
   if (Math.hypot(axis.x + Math.cos(heading) * setbackMm - p.x, axis.y + Math.sin(heading) * setbackMm - p.y) > .001)
     throw new Error("Use normal sections at the mainline opening.");
   const widths = corridorWidthsAt(d, d.startStationMm + setbackMm);
-  // Corridors start on the main axis and run OUT, reversing the incoming corner names.
-  const { opening: { fromMm, toMm }, mouthDistanceMm: finish } = junctionPlan({
-    stationMm, throughSide: j.side, throughWidthMm: setbackMm, sin: 1, cos: 0,
-    left: { widthMm: widths.rightMm, radiusMm: rightRadiusMm, design: j.rightReturn },
-    right: { widthMm: widths.leftMm, radiusMm: leftRadiusMm, design: j.leftReturn },
-  });
-  if (Math.hypot(second.xMm - first.xMm, second.yMm - first.yMm) <= finish)
-    throw new Error("Lengthen the initial tangent or reduce the kerb radii.");
-  for (const s of [finish, ...(d.widths ?? []).map(w => w.stationMm - d.startStationMm).filter(v => v > setbackMm && v < finish)]) {
-    const w = corridorWidthsAt(d, d.startStationMm + s);
-    if (Math.abs(w.leftMm - widths.leftMm) > .001 || Math.abs(w.rightMm - widths.rightMm) > .001)
-      throw new Error("Place side-road tapers beyond the kerb tangency points.");
-  }
+  // Follow the side-road offsets at their true chainages, even when the
+  // return ends on the first bend or a width taper before or on that bend.
+  const left = widths.leftMm + corridorReturnPlan(j, "left", d, setbackMm).entryMm;
+  const right = widths.rightMm + corridorReturnPlan(j, "right", d, setbackMm).entryMm;
+  const fromMm = stationMm - (j.side === "left" ? left : right);
+  const toMm = stationMm + (j.side === "left" ? right : left);
   // Endpoints alone can conceal a reversing curve or a shallow broken tangent inside the mouth.
   let start = main.startStationMm;
   for (const piece of corridorPieces(main.alignment)) {
@@ -91,7 +85,10 @@ export function solveCorridorConnection(through: CorridorDesign, d: CorridorDesi
   } else if (Math.abs(verticalAt(profile, edgeStation).elevationMm - p.z) > .00001) {
     profile.splice(1, 0, { stationMm: edgeStation, elevationMm: p.z });
   }
-  const tie = { setbackMm, grade: (backGrade + aheadGrade) / 2, backGrade, aheadGrade, levelMm: p.z };
+  const tapered = j.leftReturn?.assembly || j.rightReturn?.assembly;
+  if (tapered && (!d.kerb || !main.kerb)) throw new Error("A kerb transition needs kerbs on both connected roads.");
+  const tie = { setbackMm, grade: (backGrade + aheadGrade) / 2, backGrade, aheadGrade, levelMm: p.z,
+    ...(tapered && main.kerb ? { mainKerb: main.kerb } : {}) };
   const design = { ...d, alignment, profile, tie, ...(d.sectionDirectionDeg === undefined ? {} :
     { sectionDirectionDeg: (heading / DEG + 450) % 360 }) };
   return { design, opening: { side: j.side, fromMm, toMm, stationMm } };

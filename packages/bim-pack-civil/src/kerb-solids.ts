@@ -3,7 +3,7 @@ import { civilLoft, rampLevel, STATION_EPS_MM } from "./assembly-loft";
 import { componentSide } from "./assembly-types";
 import type { KindSolidShape } from "@permitzip/bim-kernel";
 import type { CorridorDesign, CorridorGeometry } from "./corridor-types";
-import { corridorReturnPlan } from "./corridor-return";
+import { corridorKerbAt, corridorReturnPlan, KERB_EMBED_MM } from "./corridor-return";
 import { kerbRuns, type OffsetPoint } from "./offset-alignments";
 
 function normal(a: OffsetPoint, b: OffsetPoint) {
@@ -12,7 +12,7 @@ function normal(a: OffsetPoint, b: OffsetPoint) {
   return { x: (a.y - b.y) / length, y: (b.x - a.x) / length, length };
 }
 
-export const KERB_EMBED_MM = 160;
+export { KERB_EMBED_MM };
 type Side = "left" | "right";
 
 /** Outward direction per mm of true lateral width. Share the mitre between
@@ -26,7 +26,7 @@ export function kerbFrames(design: CorridorDesign, g: CorridorGeometry, side: Si
     const q = row.points[axis];
     if (q && vertices.has(q.x + "," + q.y)) corners.add(row.stationMm);
   }
-  const plan = design.junction && corridorReturnPlan(design.junction, side);
+  const plan = design.junction && corridorReturnPlan(design.junction, side, design);
   const origin = design.startStationMm + (design.tie?.setbackMm ?? 0);
   return kerbRuns(design, g, side).map(run => run.map((p, i) => {
     // The two exact arc tangents agree at the join. A chord bisector across
@@ -65,8 +65,9 @@ export function kerbStrips(design: CorridorDesign, g: CorridorGeometry) {
     const sign = side === "left" ? 1 : -1;
     const changes = (design.assemblies ?? []).flatMap(p => p.definition.components.flatMap(c =>
       c.kind === "kerb" && componentSide(p, c) === side ? [{ p, c }] : []));
-    const plan = design.junction && corridorReturnPlan(design.junction, side);
+    const plan = design.junction && corridorReturnPlan(design.junction, side, design);
     const depth = plan?.design?.depthMm;
+    const origin = design.startStationMm + (design.tie?.setbackMm ?? 0);
     const runs = kerbFrames(design, g, side);
     // Stop an independent return assembly at the side tangency. Sharing that
     // station avoids tapering the depth along the next stretch of ordinary kerb.
@@ -82,11 +83,14 @@ export function kerbStrips(design: CorridorDesign, g: CorridorGeometry) {
       const sections = run.map(({ x, y, z, stationMm, outward }) => {
         const change = changes.find(({ p, c }) => stationMm >= p.stationMm + c.fromMm - STATION_EPS_MM &&
           stationMm <= p.stationMm + c.toMm + STATION_EPS_MM);
-        const upstand = change ? rampLevel(change.p, change.c, stationMm, kerb.upstandMm) : kerb.upstandMm;
+        const transition = plan?.design?.assembly && stationMm < origin + plan.exitMm
+          ? corridorKerbAt(design, side, plan.atRun(stationMm - origin).stationMm / plan.lengthMm) : undefined;
+        const upstand = transition?.upstandMm ?? (change ? rampLevel(change.p, change.c, stationMm, kerb.upstandMm) : kerb.upstandMm);
+        const width = transition?.kerbWidthMm ?? kerb.widthMm;
         const top = { x, y, z: z + upstand, offsetMm: 0 };
-        const outer = { x: x + outward.x * kerb.widthMm, y: y + outward.y * kerb.widthMm,
-          z: top.z, offsetMm: kerb.widthMm * sign };
-        const base = total === undefined ? z - KERB_EMBED_MM : top.z - total;
+        const outer = { x: x + outward.x * width, y: y + outward.y * width, z: top.z, offsetMm: width * sign };
+        const thickness = transition?.depthMm ?? total;
+        const base = thickness === undefined ? z - KERB_EMBED_MM : top.z - thickness;
         bottomMm.push(base, base);
         return { stationMm, directionDeg: 0, gradePct: 0, points: sign === 1 ? [top, outer] : [outer, top] };
       });

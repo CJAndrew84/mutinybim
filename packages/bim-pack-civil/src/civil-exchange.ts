@@ -74,6 +74,12 @@ export function civilExchange(model: ModelState) {
     exitRadiusM: r.exitRadiusMm === undefined ? undefined : r.exitRadiusMm * m, splitPct: r.splitPct,
     liftM: r.liftMm === undefined ? undefined : r.liftMm / 1000,
     depthM: r.depthMm === undefined ? undefined : r.depthMm / 1000,
+    assembly: r.assembly && {
+      inPct: r.assembly.inPct, outPct: r.assembly.outPct,
+      kerbWidthM: r.assembly.kerbWidthMm === undefined ? undefined : r.assembly.kerbWidthMm / 1000,
+      upstandM: r.assembly.upstandMm === undefined ? undefined : r.assembly.upstandMm / 1000,
+      depthM: r.assembly.depthMm === undefined ? undefined : r.assembly.depthMm / 1000,
+    },
   });
   const terrain = readGradingSurfaces(model.elements);
   if (terrain.problems.length) throw new Error("Check terrain before export. " + terrain.problems[0]);

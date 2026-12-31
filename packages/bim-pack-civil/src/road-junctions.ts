@@ -6,6 +6,7 @@ import {
 } from "@permitzip/bim-kernel";
 import type { PackCommandDef, RuleDef } from "@permitzip/bim-pack/runtime";
 import { qty, to } from "@permitzip/bim-units";
+import { taperedCorner } from "./corner-assembly";
 import { CIVIL_PACK_ID } from "./ids";
 import { kerbReturnDesignSchema, type KerbReturnDesign } from "./kerb-return";
 import { roadStationAt, roadStations, stripAreaMm2, stripBody, stripOutline } from "./road-geometry";
@@ -83,7 +84,9 @@ export const ROAD_JUNCTION_KIND_ROW: ElementKindItem = {
 
 const cornerDrawn = (el: BimElement, elements: Elements) => {
   const c = readRoadCorner(el), solved = c && cornerOf(elements, c);
-  return c && solved && c.innerMm + c.widthMm < Math.min(solved.radiusMm, solved.design?.exitRadiusMm ?? solved.radiusMm) ? { c, solved, section: cornerSection(c, solved) } : null;
+  if (!c || !solved || c.innerMm + c.widthMm >= Math.min(solved.radiusMm, solved.design?.exitRadiusMm ?? solved.radiusMm)) return null;
+  const taper = taperedCorner(solved, c);
+  return solved.assembly && !taper ? null : { c, solved, section: cornerSection(c, solved), taper };
 };
 
 export const ROAD_CORNER_KIND_ROW: ElementKindItem = {
@@ -115,21 +118,31 @@ export const ROAD_CORNER_KIND_ROW: ElementKindItem = {
   tagText: (el) => readRoadCorner(el)?.name ?? null,
   solid: (el, ctx) => {
     const found = cornerDrawn(el, ctx.elements);
-    const body = found && stripBody(found.solved.path, found.section, found.c.depthMm ?? ROAD_SKIN_MM);
+    const body = found?.taper ? found.taper.body(ROAD_SKIN_MM) : found && stripBody(found.solved.path, found.section, found.c.depthMm ?? ROAD_SKIN_MM);
     return found && body ? { form: "mesh", ...body, materialId: instanceMaterialId(el) ?? ROAD_USE_LOOK[found.c.use], category: "structure", role: "architecture" } : null;
   },
   planGraphics: (el, ctx) => {
     if (ctx.lookingUp) return [];
-    const found = cornerDrawn(el, ctx.elements), stations = found && roadStations(found.solved.path);
-    return found && stations ? [{ form: "polyline", points: stripOutline(stations, found.section), closed: true, pen: found.c.use === "curb" ? "medium" : "thin" }] : null;
+    const found = cornerDrawn(el, ctx.elements);
+    if (!found) return null;
+    const stations = !found.taper && roadStations(found.solved.path);
+    const points = found.taper ? found.taper.outline() : stations && stripOutline(stations, found.section);
+    return points ? [{ form: "polyline", points, closed: true, pen: found.c.use === "curb" ? "medium" : "thin" }] : null;
   },
 };
 
 /** Plan area of a corner strip or a junction's mouth, mm², or null when it isn't drawn. */
 export function junctionPartAreaOf(elements: Elements, el: BimElement): number | null {
-  if (readRoadJunction(el)) return solvedOf(elements, el.id)?.mouth.areaMm2 ?? null;
-  const found = cornerDrawn(el, elements);
-  return found && stripAreaMm2(found.solved.path, found.section);
+  return junctionPartQuantities(elements, el)?.areaMm2 ?? null;
+}
+
+export function junctionPartQuantities(elements: Elements, el: BimElement) {
+  const j = readRoadJunction(el);
+  const found = j ? null : cornerDrawn(el, elements);
+  if (found?.taper) return found.taper.quantities();
+  const areaMm2 = found ? stripAreaMm2(found.solved.path, found.section) : j && solvedOf(elements, el.id)?.mouth.areaMm2;
+  const depthMm = (j ?? found?.c)?.depthMm;
+  return areaMm2 == null ? null : { areaMm2, volumeMm3: depthMm === undefined ? undefined : areaMm2 * depthMm };
 }
 
 export const ROAD_JUNCTION_MEASURE_RULE: MeasureRuleDef = {
@@ -138,12 +151,12 @@ export const ROAD_JUNCTION_MEASURE_RULE: MeasureRuleDef = {
   kinds: [ROAD_JUNCTION_KIND, ROAD_CORNER_KIND],
   measures: [
     { key: "qto.area", kind: "area", unit: "m2", from: "plan area of the mouth, or of the strip round the corner", label: "Area", primary: true },
-    { key: "qto.volume", kind: "volume", unit: "m3", from: "plan area times the stated depth", label: "Volume" },
+    { key: "qto.volume", kind: "volume", unit: "m3", from: "plan area integrated with the stated depth along the return", label: "Volume" },
     { key: "qto.count", kind: "count", unit: "ea", from: "one per element", label: "Count" },
   ],
   measure(el, elements): Readonly<Record<string, number>> {
-    const area = junctionPartAreaOf(elements, el), depth = (readRoadJunction(el) ?? readRoadCorner(el))?.depthMm;
-    return { ...(area === null ? {} : { "qto.area": area / 1e6, ...(depth !== undefined ? { "qto.volume": (area * depth) / 1e9 } : {}) }), "qto.count": 1 };
+    const q = junctionPartQuantities(elements, el);
+    return { ...(q ? { "qto.area": q.areaMm2 / 1e6, ...(q.volumeMm3 !== undefined ? { "qto.volume": q.volumeMm3 / 1e9 } : {}) } : {}), "qto.count": 1 };
   },
   reads(el, elements): readonly string[] {
     const c = readRoadCorner(el), j = c ? liveJunction(elements, c.junctionId) : readRoadJunction(el);

@@ -19719,6 +19719,44 @@ export interface CivilAssemblyItem {
 }
 export interface CivilImportedRoad { design: CivilCorridorDesign; profileName: string; declaredGrid: boolean }
 
+/** Project millimetres. Heights are absolute. A bulge belongs to the outgoing
+ * segment and equals tan(signed sweep / 4), positive for a left turn. */
+export interface CivilConstructionString {
+  readonly name: string;
+  readonly points: readonly { readonly x: number; readonly y: number; readonly z: number; readonly bulge?: number }[];
+  /** Zero-based segment. Positive offsets are left in authored vertex order, even when travel reverses. */
+  readonly segment: number;
+  readonly offsetMm: number;
+  readonly reverse: boolean;
+}
+export interface CivilStringReturnDesign {
+  readonly name: string;
+  readonly entry: CivilConstructionString;
+  readonly exit: CivilConstructionString;
+  readonly radiusMm: number;
+  readonly kerbWidthMm: number;
+  readonly upstandMm: number;
+  readonly depthMm: number;
+  /** Zero omits the footway. Kerb and footway share the section's total depth. */
+  readonly footwayWidthMm: number;
+  readonly design?: {
+    readonly exitRadiusMm?: number; readonly splitPct?: number; readonly liftMm?: number;
+    /** A constant depth override and an assembly transition are mutually exclusive. */
+    readonly depthMm?: number;
+    readonly assembly?: {
+      readonly inPct: number; readonly outPct: number; readonly kerbWidthMm?: number;
+      readonly upstandMm?: number; readonly depthMm?: number; readonly footwayWidthMm?: number;
+    };
+  };
+}
+export interface CivilStringReturnSpec {
+  readonly levelId: string;
+  readonly design: CivilStringReturnDesign;
+  readonly id?: string;
+  /** Provide the saved id and the complete design to replace one standalone return. */
+  readonly replace?: boolean;
+}
+
 /** Numeric millimetres throughout. East is +x, north is +y and elevations use project zero. */
 export interface CivilCorridorDesign {
   readonly assemblyLibrary?: readonly CivilAssemblyDefinition[];
@@ -21406,7 +21444,11 @@ export interface JunctionSpec {
   /** From the through tangent to the side tangent. Optional exit radius creates two tangent arcs.
    * Split is the entry share of the turn (1 to 99%, default 50). Lift is measured vertically from
    * the chord at half length. Depth overrides only the kerb strip, measured down from its top. */
-  readonly leftReturn?: { readonly exitRadius?: Measure; readonly splitPct?: number; readonly lift?: Measure; readonly depth?: Measure };
+  readonly leftReturn?: {
+    readonly exitRadius?: Measure; readonly splitPct?: number; readonly lift?: Measure; readonly depth?: Measure;
+    /** Entry and exit taper lengths are percentages of arc length. Omit depth above when using an assembly. */
+    readonly assembly?: { readonly inPct: number; readonly outPct: number; readonly kerbWidth?: Measure; readonly upstand?: Measure; readonly depth?: Measure; readonly footwayWidth?: Measure };
+  };
   readonly rightReturn?: JunctionSpec["leftReturn"];
   /** The mouth's paving. Default: the side road's lane beside its centreline. */
   readonly depth?: Measure;
@@ -21434,7 +21476,7 @@ export interface RoadJunctionReport {
   readonly mouthGradePct: number | null;
   readonly corners: readonly {
     readonly corner: "left" | "right"; readonly radiusMm: number; readonly throughStationMm: number; readonly sideStationMm: number;
-    readonly exitRadiusMm?: number; readonly splitPct?: number; readonly liftMm?: number; readonly depthMm?: number;
+    readonly exitRadiusMm?: number; readonly splitPct?: number; readonly liftMm?: number; readonly depthMm?: number; readonly assembly?: { readonly inPct: number; readonly outPct: number; readonly kerbWidthMm?: number; readonly upstandMm?: number; readonly depthMm?: number; readonly footwayWidthMm?: number };
     readonly lengthMm: number; readonly turnDeg: number; readonly startElevationMm: number; readonly endElevationMm: number;
   }[];
   readonly parts: readonly RoadJunctionPart[];

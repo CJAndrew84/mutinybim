@@ -87,7 +87,7 @@ export function ReturnCreate({ s, edges }: { s: CivilSession, edges: ReturnEdge[
         !a ? 'Select a through edge in plan or from the list. Edge names follow increasing chainage.' :
         !b ? 'Select the approaching edge. Drag to pan, or zoom in to separate close lines.' :
         existing || connected ? 'These roads are connected. Edit their existing return.' :
-        a.native ? 'The native approach must meet the through road on a straight.' :
+        a.native ? 'The approach must reach the through road. Check the chosen end and crossing angle.' :
         'The side road will rotate and move to a perpendicular tie at this chainage.'}</FieldHint></div>
       <Button size="sm" disabled={!b || !!k.readOnly} onClick={startDesign}>{existing || connected ? 'Edit connected return' : 'Preview returns'}</Button>
     </div>

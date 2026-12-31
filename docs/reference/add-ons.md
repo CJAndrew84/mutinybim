@@ -293,9 +293,9 @@ Storm catchments, inlets, manholes, outfalls and alignments; rational-method run
 | Built-in part types | 17 |
 | Calculation sheets | 14 |
 | Calculations | 19 |
-| Commands | 18 |
-| Element classes | 57 |
-| Element kinds | 11 |
+| Commands | 19 |
+| Element classes | 58 |
+| Element kinds | 12 |
 | Existing conditions | 2 |
 | Export formats | 1 |
 | Field providers | 1 |
@@ -303,7 +303,7 @@ Storm catchments, inlets, manholes, outfalls and alignments; rational-method run
 | IFC relationships | 1 |
 | Lint rules | 31 |
 | Materials | 38 |
-| Measure rules | 7 |
+| Measure rules | 8 |
 | Network adapters | 1 |
 | Pack reads | 49 |
 | Parameter sets | 11 |

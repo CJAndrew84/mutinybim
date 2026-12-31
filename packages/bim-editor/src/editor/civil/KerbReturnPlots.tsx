@@ -2,7 +2,7 @@
 import { useRef, useState, type PointerEvent } from 'react'
 import { LocateFixed, Minus, Plus } from 'lucide-react'
 import { Button } from '@permitzip/bim-ui'
-import type { KerbReturnDesign } from '@permitzip/bim-pack-civil/ui'
+import type { KerbReturnDesign, StringReturnDesign } from '@permitzip/bim-pack-civil/ui'
 import type { Vec2 } from '@permitzip/bim-kernel'
 import { metres } from './civil-session'
 import { coords, gridPitch, planFrame, type View } from './plan-view'
@@ -26,13 +26,15 @@ function fit(edges: ReturnEdge[], returns: KerbView[]) {
   return { x: (l + r) / 2, y: (b + t) / 2, scale: Math.min(516 / Math.max(1000, r - l), 218 / Math.max(1000, t - b)) }
 }
 
-export function ReturnPlan({ edges, returns, selected, choose, side, pick, sample, edit }: {
+export function ReturnPlan({ edges, returns, selected, choose, side, pick, sample, edit, construction, draw }: {
+  construction?: StringReturnDesign, draw?: (point: Vec2) => void,
   edges: ReturnEdge[], returns: KerbView[], selected: string[], choose?: (edge: ReturnEdge) => void, side: Side,
   edit?: { radius: number, design?: KerbReturnDesign, commit: (mm: number, separate: boolean) => void },
   pick: (which: Side) => void, sample?: Vec2,
 }) {
   const [camera, set] = useState<View | null>(null)
-  const frame = planFrame(camera ?? fit(edges, returns), size)
+  const guideEdges = edges.filter(e => selected.includes(e.id))
+  const frame = planFrame(camera ?? (construction && guideEdges.length === 2 ? fit(guideEdges, []) : fit(edges, returns)), size)
   const step = gridPitch(92 / frame.scale)
   const drag = useRef<{ p: Vec2, view: View } | null>(null)
   const grip = useRef<{ p: Vec2, handle: NonNullable<ReturnType<typeof returnGrip>> } | null>(null)
@@ -48,7 +50,13 @@ export function ReturnPlan({ edges, returns, selected, choose, side, pick, sampl
   const mark = sample && frame.screen(sample)
   return <div className="relative flex min-h-0 flex-1 bg-(--mutiny-canvas)">
     <svg className="h-full w-full touch-none select-none" aria-label="Kerb return plan" viewBox="0 0 760 342"
+      style={draw ? { cursor: 'crosshair' } : undefined}
       onPointerDown={e => {
+        if (draw) {
+          drag.current = { p: pointer(e), view: frame }
+          e.currentTarget.setPointerCapture(e.pointerId)
+          return
+        }
         const hit = e.target instanceof Element ? e.target.getAttribute('data-tangency') : null
         const active = returns.find(c => c.side === side)
         if (hit && active && edit) {
@@ -76,7 +84,14 @@ export function ReturnPlan({ edges, returns, selected, choose, side, pick, sampl
         const { view, p } = drag.current, q = pointer(e)
         set({ scale: view.scale, x: view.x - (q.x - p.x) / view.scale, y: view.y + (q.y - p.y) / view.scale })
       }}
-      onPointerUp={() => {
+      onPointerUp={e => {
+        if (drag.current && draw) {
+          const { p } = drag.current, q = pointer(e)
+          if (Math.hypot(p.x - q.x, p.y - q.y) < 3) {
+            set({ scale: frame.scale, x: frame.x, y: frame.y })
+            draw(frame.world(q))
+          }
+        }
         if (grip.current && guide && guide.mm !== grip.current.handle.original) edit?.commit(guide.mm, grip.current.handle.separate)
         drag.current = null; grip.current = null; move(null)
       }} onLostPointerCapture={() => { drag.current = null; grip.current = null; move(null) }}>
@@ -94,13 +109,36 @@ export function ReturnPlan({ edges, returns, selected, choose, side, pick, sampl
             onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(edge) } }}><title>{label}</title></polyline>}
         </g>
       })}
+      {construction && [construction.entry, construction.exit].map((arm, i) => {
+        const color = i ? link : sel
+        const shape = edges.find(e => e.id === (i ? 'exit' : 'entry'))
+        const a = shape?.points[0], b = shape?.points[1]
+        const pos = a && frame.screen(a)
+        return <g key={i} pointerEvents="none">
+          {arm.points.map((v, j) => {
+            const p = frame.screen(v), next = arm.points[j + 1]
+            const q = next && frame.screen(next)
+            const radius = q && v.bulge ? Math.hypot(q.x - p.x, q.y - p.y) * (1 + v.bulge ** 2) / (4 * Math.abs(v.bulge)) : 0
+            return <g key={j}>
+              {q && <path d={'M' + coords(p) + (radius ? 'A' + radius + ' ' + radius + ' 0 0 ' + (v.bulge && v.bulge > 0 ? 0 : 1) + ' ' : 'L') + coords(q)}
+                fill="none" stroke={color} strokeWidth="2" strokeDasharray="5 4" />}
+              <circle cx={p.x} cy={p.y} r="4" fill={paper} stroke={color} strokeWidth="2" />
+            </g>
+          })}
+          {pos && a && b && <>
+            <path transform={'translate(' + coords(pos) + ') rotate(' + Math.atan2(a.y - b.y, b.x - a.x) * 180 / Math.PI + ')'}
+              d="M0 -5 L13 0 L0 5Z" fill={color} />
+            <text x={pos.x} y={pos.y - 10} fontSize="14" fill={ink} stroke={paper} strokeWidth={3} paintOrder="stroke">{i ? 'Exit' : 'Entry'}</text>
+          </>}
+        </g>
+      })}
       {returns.map(curve => {
         const pts = curve.points, start = pts[0], end = pts.at(-1), mid = pts[Math.floor(pts.length / 2)]
         if (!start || !end || !mid) return null
         const selected = curve.side === side, color = selected ? sel : link
         const a = frame.screen(start), b = frame.screen(end), centre = frame.screen(mid)
         const sign = a.x < 380 ? -1 : 1
-        const title = sideName[curve.side] + ' return'
+        const title = curve.name ?? sideName[curve.side] + ' return'
         return <g key={curve.side} className="cursor-pointer" role="button" tabIndex={0} aria-pressed={selected}
           aria-label={'Select ' + title} onClick={() => pick(curve.side)} onKeyDown={e => {
             if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(curve.side) }
@@ -114,7 +152,7 @@ export function ReturnPlan({ edges, returns, selected, choose, side, pick, sampl
           <g fill={ink} fontSize="14" stroke={paper} strokeWidth="4" paintOrder="stroke">
             <text x={a.x + sign * 10} y={a.y + (a.y > 171 ? 22 : -14)} textAnchor={sign < 0 ? 'end' : 'start'}>Ch {metres(curve.throughStationMm)}</text>
             <text x={b.x + sign * 12} y={b.y + 4} textAnchor={sign < 0 ? 'end' : 'start'}>Ch {metres(curve.sideStationMm)}</text>
-            <text x={centre.x + sign * 15} y={centre.y + (a.y > b.y ? -13 : 21)} fontWeight="600" textAnchor={sign < 0 ? 'end' : 'start'}>{title}</text>
+            <text x={centre.x + sign * 15} y={centre.y + (Math.hypot(a.x - b.x, a.y - b.y) < 85 ? -38 : a.y > b.y ? -13 : 21)} fontWeight="600" textAnchor={sign < 0 ? 'end' : 'start'}>{title}</text>
           </g>
         </g>
       })}
@@ -150,7 +188,7 @@ export function ReturnProfile({ curve, index, seek }: { curve: KerbView, index: 
   const y = (z: number) => 76 - 94 * (z - (low + high) / 2) / range
   return <div className="border-t border-(--mutiny-border) bg-(--mutiny-canvas)">
     <div className="flex flex-wrap items-center justify-between gap-1 bg-(--mutiny-surface) px-3 py-1 tabular-nums">
-      <strong>{sideName[curve.side]} return · Long section</strong>
+      <strong>{curve.name ?? sideName[curve.side] + ' return'} · Long section</strong>
       <span>Ch {metres(at.stationMm)} m · Level {metres(at.z)} m</span>
     </div>
     <svg className="block max-h-48 w-full" viewBox="0 0 760 160" aria-label="Kerb return long section"

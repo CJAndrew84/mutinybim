@@ -154,7 +154,11 @@ export interface JunctionSpec {
   /** From the through tangent to the side tangent. Optional exit radius creates two tangent arcs.
    * Split is the entry share of the turn (1 to 99%, default 50). Lift is measured vertically from
    * the chord at half length. Depth overrides only the kerb strip, measured down from its top. */
-  readonly leftReturn?: { readonly exitRadius?: Measure; readonly splitPct?: number; readonly lift?: Measure; readonly depth?: Measure };
+  readonly leftReturn?: {
+    readonly exitRadius?: Measure; readonly splitPct?: number; readonly lift?: Measure; readonly depth?: Measure;
+    /** Entry and exit taper lengths are percentages of arc length. Omit depth above when using an assembly. */
+    readonly assembly?: { readonly inPct: number; readonly outPct: number; readonly kerbWidth?: Measure; readonly upstand?: Measure; readonly depth?: Measure; readonly footwayWidth?: Measure };
+  };
   readonly rightReturn?: JunctionSpec["leftReturn"];
   /** The mouth's paving. Default: the side road's lane beside its centreline. */
   readonly depth?: Measure;
@@ -182,7 +186,7 @@ export interface RoadJunctionReport {
   readonly mouthGradePct: number | null;
   readonly corners: readonly {
     readonly corner: "left" | "right"; readonly radiusMm: number; readonly throughStationMm: number; readonly sideStationMm: number;
-    readonly exitRadiusMm?: number; readonly splitPct?: number; readonly liftMm?: number; readonly depthMm?: number;
+    readonly exitRadiusMm?: number; readonly splitPct?: number; readonly liftMm?: number; readonly depthMm?: number; readonly assembly?: { readonly inPct: number; readonly outPct: number; readonly kerbWidthMm?: number; readonly upstandMm?: number; readonly depthMm?: number; readonly footwayWidthMm?: number };
     readonly lengthMm: number; readonly turnDeg: number; readonly startElevationMm: number; readonly endElevationMm: number;
   }[];
   readonly parts: readonly RoadJunctionPart[];
@@ -201,7 +205,10 @@ export interface RoadNetwork {
 }
 
 const JUNCTION_KEYS = knownOptionKeys<JunctionSpec>({ name: true, id: true, through: true, side: true, end: true, radius: true, leftReturn: true, rightReturn: true, depth: true, material: true, replace: true });
-const RETURN_KEYS = knownOptionKeys<NonNullable<JunctionSpec["leftReturn"]>>({ exitRadius: true, splitPct: true, lift: true, depth: true });
+const RETURN_KEYS = knownOptionKeys<NonNullable<JunctionSpec["leftReturn"]>>({ exitRadius: true, splitPct: true, lift: true, depth: true, assembly: true });
+const TAPER_KEYS = knownOptionKeys<NonNullable<NonNullable<JunctionSpec["leftReturn"]>["assembly"]>>({
+  inPct: true, outPct: true, kerbWidth: true, upstand: true, depth: true, footwayWidth: true,
+});
 const RADIUS_KEYS = knownOptionKeys<{ readonly left: Measure; readonly right: Measure }>({ left: true, right: true });
 const ALIGNMENT_KEYS = knownOptionKeys<AlignmentSpec>({ replace: true, name: true, id: true, level: true, points: true, startStation: true, profile: true });
 const POINT_KEYS = knownOptionKeys<AlignmentSpec["points"][number]>({ x: true, y: true, radius: true, transitionLength: true });
@@ -325,7 +332,19 @@ export function joinRoads(ctx: ScriptContext, spec: JunctionSpec): string {
     const label = `${helper} ${side} return`;
     if (!d || typeof d !== "object" || Array.isArray(d)) throw new ScriptRunError(label + " must be an object.");
     assertKnownOptions(d, RETURN_KEYS, label);
+    const a = d.assembly;
+    if (a !== undefined) {
+      if (!a || typeof a !== "object" || Array.isArray(a)) throw new ScriptRunError(label + " assembly must be an object.");
+      assertKnownOptions(a, TAPER_KEYS, label + " assembly");
+    }
     return {
+      ...(a && { assembly: {
+        inPct: a.inPct, outPct: a.outPct,
+        ...(a.kerbWidth !== undefined ? { kerbWidthMm: mm(a.kerbWidth, label + " kerb width") } : {}),
+        ...(a.upstand !== undefined ? { upstandMm: mm(a.upstand, label + " upstand") } : {}),
+        ...(a.depth !== undefined ? { depthMm: mm(a.depth, label + " taper depth") } : {}),
+        ...(a.footwayWidth !== undefined ? { footwayWidthMm: mm(a.footwayWidth, label + " footway width") } : {}),
+      } }),
       ...(d.exitRadius !== undefined ? { exitRadiusMm: mm(d.exitRadius, label + " exit radius") } : {}),
       ...(d.splitPct !== undefined ? { splitPct: d.splitPct } : {}),
       ...(d.lift !== undefined ? { liftMm: mm(d.lift, label + " lift") } : {}),

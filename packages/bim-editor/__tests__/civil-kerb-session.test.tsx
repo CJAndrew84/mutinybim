@@ -9,6 +9,7 @@ import { corridorCommand, readAlignmentRecords } from '@permitzip/bim-pack-civil
 import { twoLevels } from '../../bim-kernel/__tests__/a13a-fixtures'
 import { toDesign, toDraft } from '../src/editor/civil/corridor-draft'
 import { useCivilSession } from '../src/editor/civil/civil-session'
+import { parseString } from '../src/editor/civil/ConstructionStrings'
 import { returnExits } from '../src/editor/civil/kerb-session'
 import { renderCivil } from './fixtures/civil-workflow'
 
@@ -224,4 +225,50 @@ it('keeps a new junction off a model server that does not advertise the Civil fe
   fireEvent.click(screen.getByRole('button', { name: 'Preview returns' }))
   expect(screen.getByRole('alert')).toHaveTextContent(/older version/)
   expect(host.services.submit).not.toHaveBeenCalled()
+})
+
+it('owns a separate construction draft, checks directions and holds the revision across an edit', () => {
+  const model = roads('construction-draft')
+  const { state, submit, refresh } = open(model)
+  act(() => state.current.kerb.construction())
+  expect(state.current.kerb.mode).toBe('strings')
+  expect(state.current.kerb.blocked).toMatch(/two points/)
+  act(() => state.current.construction.change('entry', { points: parseString('-40,10,0,.05\n-18,10,0.15'), offsetMm: 250 }))
+  act(() => state.current.construction.change('exit', { points: parseString('-18 10 .15\n-18 32 .30') }))
+  act(() => state.current.kerb.change({ leftRadiusMm: 6000, leftReturn: {
+    exitRadiusMm: 9000, splitPct: 40, liftMm: 60, assembly: { inPct: 20, outPct: 30, depthMm: 335 },
+  } }))
+  expect(state.current.construction.proposed?.geometry.lengthMm).toBeCloseTo(11965.989, 2)
+  act(() => state.current.construction.change('exit', { reverse: true }))
+  expect(state.current.kerb.blocked).toMatch(/tangent/)
+  act(state.current.kerb.undo)
+  expect(state.current.kerb.issue).toBe('')
+  act(state.current.kerb.create)
+  expect(state.current.pending).toBeTruthy()
+  act(state.current.cancelDiscard)
+  refresh('View only')
+  act(state.current.kerb.apply)
+  expect(submit).not.toHaveBeenCalled()
+  refresh(null)
+  act(state.current.kerb.apply)
+  expect(submit).toHaveBeenCalledWith(expect.objectContaining({ type: 'civil.save_string_return', expectedRevision: model.head.revision }), 'Create string return')
+  model.ok(submit.mock.calls[0]?.[0])
+  refresh(null)
+  expect(state.current.kerb.dirty).toBe(false)
+  expect(state.current.construction.rows).toHaveLength(1)
+  act(() => state.current.construction.patch({ radiusMm: 6500 }))
+  const undo = model.ok({ type: 'undo', revision: model.head.revision })
+  refresh(null)
+  expect(state.current.kerb.issue).toMatch(/Model changed/)
+  act(state.current.kerb.apply)
+  expect(submit).toHaveBeenCalledTimes(1)
+  model.ok({ type: 'undo', revision: undo.revision })
+  refresh(null)
+  act(state.current.kerb.discard)
+  expect(state.current.kerb.values?.leftRadiusMm).toBe(6000)
+  expect(state.current.kerb.dirty).toBe(false)
+})
+
+it('rejects missing ordinates, non-finite levels and excessive bulges', () => {
+  for (const text of ['1,,2', '1,2,Infinity', '1,2,3,-2', 'NaN 3']) expect(() => parseString(text)).toThrow(/row 1/)
 })

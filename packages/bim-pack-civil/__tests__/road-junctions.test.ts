@@ -7,6 +7,7 @@ import { asElementId, buildViewScene, closedTriangleMeshVolumeM3, DEFAULT_SETTIN
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
 import { bindModelPacks, runPackLint, WHOLE_MODEL_READ_SCOPE } from "@permitzip/bim-pack";
 import { CIVIL_ROAD_REPORT_READ, CIVIL_ROAD_GROUND_READ, gradeRoad, ROAD_GROUND_SHEET, roadGroundSheetSpec, roadJunctionSheetSpec, CIVIL_JUNCTION_REPORT_READ, CIVIL_ROAD_NETWORK_READ, JUNCTION_BROKEN_RULE, junctionPartAreaOf, roadGroundReport, roadJunctionReport, roadNetwork, roadReport, roadStrips, ROAD_JUNCTION_SHEET, ROAD_JUNCTION_SHEET_ID, solveJunction, type RoadJunctionReport } from "../src";
+import { previewNativeJunctionEdit, readNativeJunctionEdit } from "../src/native-junction-edit";
 import { CIVIL_SET, commit } from "./fixtures/synthetic-site";
 
 const M = 1000;
@@ -58,6 +59,49 @@ const PARTS = ["m-l1", "m-l2", "m-l3", "m-r1", "m-r2", "m-r3", "s-l1", "s-l2", "
 describe("a side road ending on a through road", () => {
   const roads = model("tee-roads", ...ROADS);
   const tee = commit(roads, TEE);
+
+  it("tapers one assembly to a new kerb and footway, holds the ends and integrates the varying depths", () => {
+    const assembly = { inPct: 20, outPct: 30, kerbWidthMm: 250, upstandMm: 40, depthMm: 300, footwayWidthMm: 2200 };
+    const edit = { ...readNativeJunctionEdit(tee, "j"), leftReturn: { assembly } };
+    const { returns, model: updated } = previewNativeJunctionEdit(tee, edit);
+    expect(returns.left.entryStrips).toEqual(returns.left.exitStrips);
+    expect(returns.left.entryStrips).toEqual(returns.right.strips);
+    expect(returns.left.strips[0]).toMatchObject({ widthMm: 250, innerRiseMm: 40, depthMm: 300 });
+    expect(returns.left.strips[1]).toMatchObject({ widthMm: 2200, innerRiseMm: 40, riseMm: 44 });
+    expect(readNativeJunctionEdit(updated, "j").leftReturn).toEqual({ assembly });
+    const measured = report(updated).parts.find(p => p.elementId === "j-l1");
+    // Half the length is at the target and half varies linearly from
+    // 150 × 450 to 250 × 300. Integrate the annulus in metres by hand.
+    const width = (f: number) => .15 + .10 * f, depth = (f: number) => .45 - .15 * f;
+    const area = (f: number) => width(f) * (6 - width(f) / 2) * Math.PI / 2;
+    const volume = (f: number) => area(f) * depth(f);
+    const average = (q: (f: number) => number) => (q(0) + 4 * q(.5) + 7 * q(1)) / 12;
+    expect(measured?.areaM2).toBeCloseTo(average(area), 9);
+    expect(measured?.volumeM3).toBeCloseTo(average(volume), 9);
+    for (const id of ["j", "j-l1", "j-l2"]) {
+      const body = bodyOf(updated, id);
+      if (!body) throw new Error("Missing corner solid.");
+      const actual = closedTriangleMeshVolumeM3(body.positionsMm, body.indices);
+      const expected = report(updated).parts.find(p => p.elementId === id)?.volumeM3;
+      expect(Math.abs((actual ?? 0) / (expected ?? NaN) - 1)).toBeLessThan(.005);
+    }
+    expect(bodyOf(updated, "j-r1")).toEqual(bodyOf(tee, "j-r1"));
+    expect(refusal(roads, { ...TEE, leftReturn: { assembly: { ...assembly, footwayWidthMm: 5800 } } })).toMatch(/no room/);
+  });
+
+  it("ties different kerb widths and upstands to the correct road and refuses an unsupported missing strip", () => {
+    const arm = both("s", "Side Lane", "side", [SIDE_LANE, { ...CURB, widthMm: 200, stepMm: 90 }, WALK]);
+    const pair = model("tapered-arms", ...ROADS.slice(0, -1), arm);
+    expect(refusal(pair, TEE)).toMatch(/don't match/);
+    const tapered = { assembly: { inPct: 10, outPct: 15 } };
+    const j = commit(pair, { ...TEE, leftReturn: tapered, rightReturn: tapered });
+    const { returns } = previewNativeJunctionEdit(j, readNativeJunctionEdit(j, "j"));
+    expect(returns.left.entryStrips?.[0]).toMatchObject({ widthMm: 150, innerRiseMm: 150 });
+    expect(returns.left.exitStrips?.[0]).toMatchObject({ widthMm: 200, innerRiseMm: 90 });
+    expect(returns.left.strips[0]).toMatchObject({ widthMm: 175, innerRiseMm: 120 });
+    const plain = model("missing-walk", ...ROADS.slice(0, -1), both("s", "Side Lane", "side", [SIDE_LANE, CURB]));
+    expect(refusal(plain, { ...TEE, leftReturn: tapered, rightReturn: tapered })).toMatch(/matching strip types/);
+  });
 
   it("works out where the lanes stop and the corners turn", () => {
     const r = report(tee);
@@ -204,6 +248,51 @@ describe("a side road ending on a through road", () => {
     expect(strips(gone, "m").get("m-r2")?.lengthM).toBeCloseTo(100, 6);
   });
 
+  it("ties to both edges of a curved approach using their measured radii", () => {
+    const bend = { ...SIDE, points: [{ x: 0, y: -40 * M }, { x: 50 * M, y: -40 * M, radiusMm: 40 * M }, { x: 50 * M, y: 0 }] };
+    const roads = model("tee-bend", ...ROADS.map(s => s === SIDE ? bend : s));
+    const tee = commit(roads, TEE);
+    const r = report(tee);
+    // Side's centre is at (10,0). The two 6 m fillet centres sit 9.5 m below
+    // Main's axis at radii of 40 − 3 − 6 m and 40 + 3 + 6 m respectively.
+    for (const c of r.corners) {
+      const radius = c.corner === "left" ? 31 : 49;
+      expect(c.throughStationMm / M).toBeCloseTo(10 + Math.sqrt(radius ** 2 - 9.5 ** 2), 7);
+      expect(c.sideStationMm / M).toBeCloseTo(10 + 40 * (Math.PI / 2 - Math.asin(9.5 / radius)), 7);
+    }
+    expect(r.problems).toEqual([]);
+    expect(refusal(roads, { ...TEE, leftRadiusMm: 30 * M })).toMatch(/cannot fit tangent/);
+  });
+
+  it("measures the opening and coincident seam vertices on a circular through road", () => {
+    const main = { ...MAIN, points: [{ x: 0, y: -50 * M }, { x: 50 * M, y: -50 * M, radiusMm: 50 * M }, { x: 50 * M, y: 0 }] };
+    const side = { ...SIDE, points: [90, 50].map(r => ({ x: r * M / Math.SQRT2, y: -r * M / Math.SQRT2 })) };
+    const tee = model("tee-through-arc", ...ROADS.map(s => s === MAIN ? main : s === SIDE ? side : s), TEE);
+    const r = report(tee);
+    // The side axis is radial. The 6 m fillet centres are 9 m either
+    // side of that axis, on a concentric circle at 50 + 3.5 + 6 m.
+    expect(r.throughStationMm).toBeCloseTo(50 * M * Math.PI / 4, 5);
+    // Trapezoid between the four ties less two return segments and
+    // the circular segment occupied by the through lane.
+    const alpha = Math.asin(9 / 59.5);
+    const trapezoid = (53.5 * Math.sin(alpha) + 3) * 6 * Math.cos(alpha);
+    const returns = 36 * (Math.PI / 2 - alpha - Math.cos(alpha));
+    const through = 53.5 ** 2 * (2 * alpha - Math.sin(2 * alpha)) / 2;
+    expect(r.parts[0]?.areaM2).toBeCloseTo(trapezoid - returns - through, 6);
+    for (const c of r.corners) {
+      const k = c.corner === "left" ? -1 : 1;
+      const theta = Math.PI / 4 + k * Math.asin(9 / 59.5);
+      expect(c.throughStationMm / M).toBeCloseTo(50 * theta, 7);
+      expect(c.sideStationMm / M).toBeCloseTo(90 - Math.sqrt(59.5 ** 2 - 9 ** 2), 7);
+      const x = 53500 * Math.sin(theta), y = -53500 * Math.cos(theta);
+      for (const id of ["j", "m-r1", "m-r2"]) {
+        const positions = Array.from(bodyOf(tee, id)?.positionsMm ?? []);
+        expect(positions.some((v, i) => i % 3 === 0 && Math.hypot(v - x, (positions[i + 1] ?? 0) - y) < 0.001)).toBe(true);
+      }
+    }
+    expect(r.problems).toEqual([]);
+  });
+
   it("refuses what it can't draw, in words", () => {
     const other = (id: string, side: object, ...rest: object[]) => model(id, ...ROADS.map((s) => (s === SIDE ? { ...SIDE, ...side } : s)), ...rest);
     expect(refusal(roads, { ...TEE, leftRadiusMm: 2000 })).toContain("no room for the 2 000 mm of curb and sidewalk");
@@ -212,7 +301,6 @@ describe("a side road ending on a through road", () => {
     expect(refusal(roads, { ...TEE, sideEnd: "start" })).toContain("past the centreline of Main Street");
     expect(refusal(other("tee-past", { points: [{ x: 50 * M, y: -40 * M }, { x: 50 * M, y: 5 * M }] }), { ...TEE, sideEnd: "end" })).toContain("5 000 mm past the centreline of Main Street");
     expect(refusal(other("tee-flat", { points: [{ x: 10 * M, y: -5 * M }, { x: 50 * M, y: 0 }] }), TEE)).toContain("Under 15 degrees");
-    expect(refusal(other("tee-bend", { points: [{ x: 0, y: -40 * M }, { x: 50 * M, y: -40 * M, radiusMm: 40 * M }, { x: 50 * M, y: 0 }] }), TEE)).toMatch(/ends on a curve/);
     const plain = commit(roads, { ...both("s", "Side Lane", "side", [SIDE_LANE]), replace: true });
     expect(refusal(plain, TEE)).toContain("don't match at the left corner (Main Street has curb 150 mm wide against nothing on Side Lane)");
     expect(refusal(tee, TEE)).toContain("replace: true");

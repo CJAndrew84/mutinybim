@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { corridorReturnPlan } from "./corridor-return";
-import { kerbLiftAt } from "./kerb-return";
+import { corridorKerbAt, corridorReturnPlan } from "./corridor-return";
+import { assemblyFractions, kerbLiftAt, kerbReturnDesignSchema } from "./kerb-return";
 import type { CorridorDesign, CorridorSection } from "./corridor-types";
 
 /** Return stations are spaced in angle. Include the exact four points of tangency. */
@@ -26,13 +26,27 @@ export function addJunctionEvents(d: CorridorDesign, events: number[], length: n
   if (!junction && !tie) return;
   if (!junction || !tie) throw new Error("Resolve the side road against its mainline before building the corridor.");
   events.push(tie.setbackMm);
-  const plans = { left: corridorReturnPlan(junction, "left"), right: corridorReturnPlan(junction, "right") };
-  const edited = [plans.left, plans.right].some(p => p.arcs.length > 1 || p.design?.liftMm !== undefined);
+  const plans = { left: corridorReturnPlan(junction, "left", d), right: corridorReturnPlan(junction, "right", d) };
+  const edited = [plans.left, plans.right].some(p => p.curved || p.arcs.length > 1 || p.design?.liftMm !== undefined || p.design?.assembly);
   const endpoints: number[] = [];
   const samples: number[] = [];
   for (const side of ["left", "right"] as const) {
     const plan = plans[side];
     const depth = plan.design?.depthMm;
+    if (plan.design?.assembly) {
+      const parsed = kerbReturnDesignSchema.safeParse(plan.design);
+      if (!parsed.success) throw new Error("Check the " + side + " return. " + parsed.error.issues[0]?.message);
+      if (plan.design.assembly.footwayWidthMm !== undefined)
+        throw new Error("A connected corridor has no continuous footway to taper. Use a native road with a footway.");
+      for (const f of assemblyFractions(plan.design)) {
+        const kerb = corridorKerbAt(d, side, f);
+        if (!kerb || kerb.depthMm <= kerb.upstandMm)
+          throw new Error("The " + side + " return needs a kerb deeper than its upstand throughout both transitions.");
+        if (plan.arcs.some(a => a.radiusMm <= kerb.kerbWidthMm))
+          throw new Error("Every " + side + " return radius must exceed the widest kerb section.");
+        if (f > 0 && f < 1) events.push(tie.setbackMm + plan.runAt(f * plan.lengthMm));
+      }
+    }
     if (depth !== undefined && (!d.kerb || depth <= d.kerb.upstandMm))
       throw new Error("Enable kerbs and choose a " + side + " return depth greater than the upstand.");
     if (tie.setbackMm + plan.exitMm >= length) throw new Error("The side road must extend beyond both kerb returns.");
@@ -49,15 +63,15 @@ export function addJunctionEvents(d: CorridorDesign, events: number[], length: n
       const count = Math.ceil(arc.turn * Math.max(64 / Math.PI, Math.sqrt(arc.radiusMm / 8)));
       for (let i = 1; i < count; i++) {
         const at = arc.fromMm + (arc.toMm - arc.fromMm) * i / count;
-        samples.push(tie.setbackMm + plan.pointAt(at).y);
+        samples.push(tie.setbackMm + plan.runAt(at));
       }
-      events.push(tie.setbackMm + plan.pointAt(arc.toMm).y);
+      events.push(tie.setbackMm + plan.runAt(arc.toMm));
     }
     if (plan.design?.liftMm !== undefined) {
       // Include the true mid-station and bound vertical chord error to 1 mm.
       const n = Math.max(2, 2 * Math.ceil(Math.sqrt(Math.abs(plan.design.liftMm)) / 2));
       for (let i = 1; i < n; i++) {
-        const y = tie.setbackMm + plan.pointAt(plan.lengthMm * i / n).y;
+        const y = tie.setbackMm + plan.runAt(plan.lengthMm * i / n);
         if (i * 2 === n) events.push(y);
         else samples.push(y);
       }
@@ -113,10 +127,10 @@ export function flareSections(d: CorridorDesign, rows: CorridorSection[], return
       const t = run / plan.exitMm;
       const widening = plan.arcs.length === 1
         ? plan.entryMm - Math.sqrt(Math.max(0, run * (2 * plan.entryMm - run))) : plan.entryMm - at.x;
-      const factor = 1 + widening / Math.abs(edge.offsetMm);
+      const factor = at.widthMm === undefined ? 1 + widening / Math.abs(edge.offsetMm) : at.widthMm / Math.abs(edge.offsetMm);
       const q = sign * Math.sign(edge.offsetMm);
       const slope = q < 0 ? tie.backGrade ?? tie.grade : tie.aheadGrade ?? tie.grade;
-      const a = tie.levelMm + slope * q * (Math.abs(edge.offsetMm) + plan.entryMm);
+      const a = tie.levelMm + slope * q * (plan.atRun(0).widthMm ?? (Math.abs(edge.offsetMm) + plan.entryMm));
       const f = at.stationMm / plan.lengthMm;
       const target = end === undefined ? undefined : a + (end - a) * f + kerbLiftAt(plan.design, f);
       return (p: typeof edge) => {

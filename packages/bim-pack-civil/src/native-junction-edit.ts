@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { asElementId, executeCommand, MATERIAL_ID_KEY, withUpgradePolicy, type ModelState } from "@permitzip/bim-kernel";
 import { withModelStatePacks } from "@permitzip/bim-kernel/packs";
+import { assemblyStripAt, cornerStations } from "./corner-assembly";
 import type { KerbReturnDesign } from "./kerb-return";
 import { offsetPoint, roadStationAt, roadStations } from "./road-geometry";
 import { cornerStripSection, junctionsSolved, liveJunction, splitRoadEdge, type JunctionCorner, type SolvedJunction } from "./road-junction-solve";
@@ -35,12 +36,14 @@ export interface NativeReturnPath {
   readonly turnDeg: number;
   /** From the through-road tangent towards the side road, with local chainage. */
   readonly points: readonly ReturnPoint[];
+  readonly entryStrips?: NativeReturnPath["strips"];
+  readonly exitStrips?: NativeReturnPath["strips"];
   readonly strips: readonly { use: RoadStripUse; widthMm: number; innerRiseMm: number; riseMm: number; depthMm: number | null }[];
 }
 
 /** Highway edge picks use the same lane split and offsets as the junction solver.
  * Include untrimmed edges so existing returns can be changed or replaced. */
-export function nativeReturnEdges(model: ModelState): NativeReturnEdge[] {
+export function nativeReturnEdges(model: ModelState, extraStationsMm?: readonly number[]): NativeReturnEdge[] {
   const groups = new Map<string, RoadStrip[]>();
   for (const strip of roadStrips(model.elements)) {
     const group = groups.get(strip.roadId);
@@ -51,7 +54,7 @@ export function nativeReturnEdges(model: ModelState): NativeReturnEdge[] {
   for (const [roadId, strips] of groups) {
     const first = strips[0], path = first && pathOfStrip(model.elements, first);
     if (!first || !path || "problem" in path) continue;
-    const stations = roadStations(path);
+    const stations = roadStations(extraStationsMm ? { ...path, extraStationsMm } : path);
     if (!stations || stations.length < 2) continue;
     for (const side of ["left", "right"] as const) {
       const { edgeMm, edgeRiseMm } = splitRoadEdge({ strips }, side);
@@ -88,18 +91,20 @@ export function newNativeJunctionEdit(model: ModelState, throughRoadId: string, 
 }
 
 function returnPath(solved: SolvedJunction, corner: JunctionCorner): NativeReturnPath {
-  const { path, turn, throughStationMm, sideStationMm, design } = solved.corners[corner];
-  const samples = roadStations(path), middle = roadStationAt(path, path.toMm / 2);
+  const { path, turn, throughStationMm, sideStationMm, design, assembly } = solved.corners[corner];
+  const samples = cornerStations(solved.corners[corner]), middle = roadStationAt(path, path.toMm / 2);
   if (!samples || !middle) throw new Error("Cannot sample the " + corner + " return.");
   const stations = samples.some(s => Math.abs(s.stationMm - middle.stationMm) < 1e-6)
     ? samples : [...samples, middle].sort((a, b) => a.stationMm - b.stationMm);
+  const stripsAt = (fraction: number) => solved.outer.map((o, i) => {
+    const { use, widthMm, innerRiseMm, riseMm, depthMm } = assembly ? assemblyStripAt(assembly, i, fraction) : cornerStripSection(o, design);
+    return { use, widthMm, innerRiseMm, riseMm, depthMm: depthMm ?? null };
+  });
   return {
     throughSide: solved.throughSide, throughStationMm, sideStationMm, lengthMm: path.toMm, turnDeg: turn * 180 / Math.PI,
     points: stations.map(s => ({ ...s.point, z: s.z, stationMm: s.stationMm })),
-    strips: solved.outer.map(o => {
-      const { use, widthMm, innerRiseMm, riseMm, depthMm } = cornerStripSection(o, design);
-      return { use, widthMm, innerRiseMm, riseMm, depthMm: depthMm ?? null };
-    }),
+    strips: stripsAt(.5),
+    ...(assembly ? { entryStrips: stripsAt(0), exitStrips: stripsAt(1) } : {}),
   };
 }
 

@@ -35,6 +35,7 @@ export default defineScript({
     const junction = civil.junction(ctx, {
       name: "High Street at Well Lane", through, side, radius: { left: m(6), right: m(8) },
       leftReturn: { exitRadius: m(7), splitPct: 50, lift: mm(40), depth: mm(500) },
+      rightReturn: { assembly: { inPct: 20, outPct: 30, kerbWidth: mm(200), upstand: mm(80), depth: mm(335), footwayWidth: m(1.8) } },
     });
     const read = civil.junctionReport(ctx, junction), network = civil.roadNetwork(ctx);
     ctx.report("After", {

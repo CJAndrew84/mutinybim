@@ -83,10 +83,10 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
   const layers = dock?.layers ?? []
   const kerb = mode === 'Kerb' ? s.kerb : null
   const native = s.native.target ? s.native : null
-  const dirty = native ? native.dirty || native.saving : s.dirty || !!s.saving || !!s.networkDraft
+  const dirty = kerb ? kerb.dirty || kerb.saving : native ? native.dirty || native.saving : s.dirty || !!s.saving || !!s.networkDraft
   const applyBlocked = kerb ? kerb.blocked : native ? native.blocked : s.blocked || s.issue || (!report ? 'Check the alignment.' : s.saving ? 'Applying changes.' :
     !s.dirty && s.road ? 'No alignment changes to apply.' : null)
-  const selection = kerb?.mode === 'create' ? 'Kerb returns' : native ? native.base?.name ?? native.target?.id : civilSelection(s)
+  const selection = s.construction.design?.name ?? (kerb?.mode === 'create' ? 'Kerb returns' : native ? native.base?.name ?? native.target?.id : civilSelection(s))
   const table = showTable && (mode === 'Horizontal' || mode === 'Vertical') && !!report && !full
   const section = mode === 'Library' || mode === 'Sections' || mode === 'Corridor' || mode === 'Quantities'
   const alert = s.problem || s.issue || s.blocked
@@ -134,7 +134,7 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
         }
       }
     }
-    if (native) {
+    if (native || kerb?.mode === 'strings') {
       s.choose(s.current ?? s.roads[0], undefined, () => { setActive(true); s.modeTo(next); requestInspector() })
       return
     }
@@ -185,11 +185,14 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
     newRoad: { blocked: services.editBlocked, run: () => { setActive(true); s.choose(); requestInspector() } },
   }
   const document: WorkflowDocument = {
-    id: 'civil-design', title: 'Civil · ' + (kerb?.mode === 'create' ? 'Kerb returns' : native?.base?.name ?? design.name), label: 'Civil', tab: 'civil', active, dirty,
+    id: 'civil-design', title: 'Civil · ' + (s.construction.design?.name ?? (kerb?.mode === 'create' ? 'Kerb returns' : native?.base?.name ?? design.name)), label: 'Civil', tab: 'civil', active, dirty,
     activate, suspend, close: () => s.withDiscard(onClose), select,
     fit: () => { if (full && full !== 'plan') maximise(null); plan.current?.fit() },
     apply: () => { if (active && !applyBlocked) apply() }, inspectorRequest,
-    ...(native ? (native.dirty || native.saving || native.canRedo ? { history: {
+    ...(kerb?.mode === 'strings' ? (dirty || kerb.canRedo ? { history: {
+      undoLabel: kerb.canUndo ? 'string return' : null, redoLabel: kerb.canRedo ? 'string return' : null,
+      undo: kerb.undo, redo: kerb.redo,
+    } } : {}) : native ? (native.dirty || native.saving || native.canRedo ? { history: {
       undoLabel: native.canUndo && !native.saving ? 'native edit' : null,
       redoLabel: native.canRedo && !native.saving ? 'native edit' : null,
       undo: native.undo, redo: native.redo,

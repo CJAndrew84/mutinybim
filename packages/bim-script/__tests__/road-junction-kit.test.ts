@@ -29,7 +29,7 @@ describe("civil.junction, civil.junctionReport and civil.roadNetwork", () => {
     const q = Math.SQRT1_2;
     const left = 6 * (7 - q) * (1 - q) - 36 * (Math.PI / 8 - 0.25) + 49 * (q - Math.PI / 8 - 0.25);
     expect(after?.parts[0]).toContain(`${(48 + left + (1 - Math.PI / 4) * 64).toFixed(2)} m²`);
-    expect(after).toMatchObject({ returns: [{ radiusMm: 6000, exitRadiusMm: 7000, liftMm: 40, depthMm: 500 }, { radiusMm: 8000 }] });
+    expect(after).toMatchObject({ returns: [{ radiusMm: 6000, exitRadiusMm: 7000, liftMm: 40, depthMm: 500 }, { radiusMm: 8000, assembly: { inPct: 20, outPct: 30, kerbWidthMm: 200, upstandMm: 80, depthMm: 335, footwayWidthMm: 1800 } }] });
     expect([...(after?.stretches ?? [])].sort()).toEqual(["High Street, 45.0 m", "High Street, 45.0 m", "Well Lane, 45.0 m"]);
     expect(after).toMatchObject({ unjoined: 0, problems: [] });
   });

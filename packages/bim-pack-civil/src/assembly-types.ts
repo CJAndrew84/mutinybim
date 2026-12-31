@@ -61,8 +61,8 @@ type Range = { id: string; from: number; to: number };
 export function addAssemblyEvents(d: CorridorDesign, events: number[], length: number) {
   if (!d.assemblies?.length) return;
   const reaches = d.junction ? {
-    left: corridorReturnPlan(d.junction, "left").exitMm,
-    right: corridorReturnPlan(d.junction, "right").exitMm,
+    left: corridorReturnPlan(d.junction, "left", d).exitMm,
+    right: corridorReturnPlan(d.junction, "right", d).exitMm,
   } : { left: 0, right: 0 };
   const kerbs: Record<"left" | "right", Range[]> = { left: [], right: [] };
   const seen = new Set<string>();

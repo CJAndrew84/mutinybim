@@ -80,16 +80,47 @@ Open [Native roads](https://mutinybim-highways.netlify.app/?stage=native) or [Pr
 2. Drag an end circle along its approach to set a radius, or type **Return radius (m)** and press Enter. The control in the centreline PI table changes the road bend. The designer changes the kerb. The side-road cut and the through-road opening follow the two tangency points.
 3. For two tangent arcs choose **Compound · two radii**. Enter the radius at each end in metres and set **Entry share of turn (%)**. This is the share of the total angle swept by the first arc. Both radii can vary independently. Use **Copy settings** only when the other corner should take all the same settings.
 4. In **Vertical alignment**, keep the existing profile or choose **Parabola between ties**. **Midpoint lift (mm)** measures the signed vertical distance from the straight chord at half the return length. A positive value raises the surface. The two endpoint levels remain tied to the parent roads. Check drainage and end gradients separately. Position the pointer over the long section to locate a sample in plan.
-5. Inspect **Return assembly**. Widths and upstands follow the parent sections. **Custom kerb depth** changes the total depth of this corner’s kerb, measured down from its top. The adjoining footway and the other corner retain their own depths.
+5. Inspect **Return assembly**. **Custom kerb depth** sets the total depth measured down from the kerb top. Choose **Independent transition** for a separate target section and entry and exit tapers.
 6. Choose **Apply returns**. Wait for **Saved locally**. Open **3D** to check the applied solid. Undo and Redo operate on the draft until Apply, then on the model. Use **Save JSON** to keep a copy outside this browser.
 
 **Create a junction**
 
 Choose **Pick edges**. Click the through-road edge facing the junction and then the side-road edge, or use the two lists. Edge names in the picker follow increasing road chainage. Pan by dragging the background. Use the zoom buttons to separate nearby edges. An existing pair offers **Edit connected return**. For new work, pick two different roads of the same type on the same level, enter the initial radius and choose **Preview returns**. Review both corners before applying.
 
-- For native roads the side road must already reach the through road. Set the approach end if needed. The solver accepts straight approaches at crossing angles of at least 15 degrees. It requires matching outer strips at the connection.
-- For connected corridors, set the mainline chainage. Connecting the side road moves and rotates it to a perpendicular tie. Keep the initial tangent long enough and widths constant across the opening.
-- The parent strings are the carriageway edges, offset from their road alignments. Arbitrary construction strings, curved approaches, multileg junctions and independent width changes within a corner are outside this design. The corner paths belong to the junction and regenerate with it. The [road-junction example](../packages/bim-script/examples/road-junction.ts) shows the equivalent native script.
+- **Native roads** can meet on tangents or curves at a crossing angle of 15° or more. Set the approach end if needed. Its road must reach the through carriageway. The solver follows the actual parent edges, including smooth transitions. Shorten the return if the contact would fall outside a road.
+- **Connected corridors** rotate the side road onto a perpendicular tie. The through edge must be straight and constant in width over the opening. The initial side tangent must cross that edge. The return can extend onto the first smooth bend. A second bend, an abrupt change of direction, a width break at tangency or folding sections can prevent a solution.
+- The carriageway edges are offsets from the two road alignments. Road-linked returns rebuild the opening and approach cuts. The [road-junction example](../packages/bim-script/examples/road-junction.ts) shows the native script.
+
+**Taper a section independently**
+
+1. Choose a corner, then **Return assembly → Independent transition**. The target width, upstand and depth are in millimetres. Where a continuous footway exists, enter its target width as well. Use the section selector to inspect the entry, middle and exit.
+2. Enter the taper lengths as percentages of the total return length. For example, 20% in and 30% out holds the target from 20% to 70% of local chainage. Their sum cannot exceed 100%. This is separate from **Entry share of turn**, which is an angle.
+3. Check that the narrowest radius accommodates the widest section and the depth covers the upstand. Native ties need a kerb of known depth immediately outside the carriageway and the same strip types in order at both ends. Dimensions can differ when a transition is active. Connected corridors taper the kerb only.
+4. Apply, check the sweep in 3D and reopen the saved return. The opposite corner has its own settings.
+
+**Construct an independent return**
+
+Choose **Construction strings**. This creates a separate editable object. It leaves road openings and cuts untouched. Select **Draw entry**, click at least two points towards the corner, then **Draw exit** and click away from the corner. Drag the background to pan. Use **Finish drawing** before moving the tangent grips. Set precise coordinates or elevations in Properties. A new drawn entry starts at zero elevation.
+
+Alternatively, paste one vertex per line using X, Y and absolute level in metres. The optional fourth value is the signed bulge of the outgoing arc. It equals the tangent of one quarter of its signed sweep. The sweep control lets you enter degrees instead. A positive sweep turns left. Select the active span on each string and reverse travel when necessary. A positive offset is always left in the original vertex order.
+
+**Copy an alignment segment** takes an independent snapshot of a line or circular arc up to 180° with its endpoint levels. Construction strings use a linear grade between vertices. Later changes to the source alignment do not move that copy. For an associative road tie use **Pick edges**.
+
+For a reproducible example on Mill Lane, enter these two rows in **Entry coordinates**.
+
+```text
+-40, 10, 0, 0.05
+-18, 10, 0.15
+```
+
+Enter these rows in **Exit coordinates**.
+
+```text
+-18, 10, 0.15
+-18, 32, 0.30
+```
+
+Set the entry offset to +0.25 m. Use 6 m and 9 m radii, a 40% entry share and a +60 mm lift. Set a 1,800 mm tie footway before enabling a transition. Try a 200 mm kerb, 80 mm upstand, 335 mm total depth and 1,200 mm footway with 20% and 30% tapers. The kerb and footway share the total depth on an independent return. Expect a length of 11.966 m. Apply and reopen the object from **String returns** or the junction list. The equivalent script operation is `civil.stringReturn` with coordinates and dimensions in millimetres.
 
 **Check Mill Lane R08**
 
@@ -101,6 +132,8 @@ On an unchanged example, edit only the left return. Use a 6 m entry, 9 m exit, o
 | Proposed corridor | 1189.100 | 13.598 | 6.200 |
 
 The displayed return uses its own chainage from zero at the through-road tangency. The tie table uses each parent’s chainage. Measurements here describe the synthetic example only.
+
+To reach the bend, use the east corner, **Left return** on Native or **Right return** on Proposed. Set the entry to 30 m, exit to 40 m and entry share to 33.333333%. The native Mill Lane contact is at Ch 46.969 m. The Proposed model has a side width transition and fixed sections. Its contact is at Ch 46.621 m. The long return on the west side of Proposed would overlap a mainline width change. Reduce the radius there.
 
 ### Script a native alignment edit
 

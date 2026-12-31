@@ -153,6 +153,7 @@ function checkConnection(main: CorridorDesign, side: CorridorDesign) {
     return q && close(p.stationMm, q.stationMm) && close(p.elevationMm, q.elevationMm);
   });
   if (!matching || !onAxis || !onProfile || !tie || !solved || !close(tie.setbackMm, solved.setbackMm)
+    || tie.mainKerb?.widthMm !== solved.mainKerb?.widthMm || tie.mainKerb?.upstandMm !== solved.mainKerb?.upstandMm
     || !close(tie.levelMm, solved.levelMm) || Math.abs((tie.backGrade ?? tie.grade) - solved.backGrade) > 1e-8
     || Math.abs((tie.aheadGrade ?? tie.grade) - solved.aheadGrade) > 1e-8) {
     throw new Error("The saved opening or tie is out of date. Reapply the junction.");

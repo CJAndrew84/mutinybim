@@ -44,6 +44,8 @@ interface CutPiece {
 }
 
 export interface RoadPath {
+  /** Additional mesh sections at cuts shared with an adjoining feature. */
+  readonly extraStationsMm?: readonly number[];
   readonly fromMm: number;
   readonly toMm: number;
   readonly pieces: readonly CutPiece[];
@@ -207,6 +209,10 @@ export function roadStations(road: RoadPath): readonly RoadStation[] | null {
   const out: RoadStation[] = [];
   const profile = profileStations(road.path);
   if (!profile) return null;
+  if (road.extraStationsMm) {
+    for (const s of road.extraStationsMm) profile.push(s);
+    profile.sort((a, b) => a - b);
+  }
   let next = 0;
   for (const [i, p] of road.pieces.entries()) {
     const kMax = Math.max(Math.abs(pathCurvatureAt(p.piece, p.fromMm)), Math.abs(pathCurvatureAt(p.piece, p.fromMm + p.lengthMm)));
@@ -254,9 +260,16 @@ export function stripBody(road: RoadPath, section: StripSection, depthMm: number
   if (!(depthMm > 0) || foldStation(road, section.innerOffsetMm) !== null || foldStation(road, section.outerOffsetMm) !== null) return null;
   const stations = roadStations(road);
   if (!stations || stations.length < 2) return null;
-  // Each ring runs the same way seen from the start, so the faces point out on both sides of the road.
-  const ends = [{ offset: section.innerOffsetMm, rise: section.innerRiseMm }, { offset: section.outerOffsetMm, rise: section.outerRiseMm }].sort((a, b) => a.offset - b.offset);
+  const constant = { ...section, depthMm };
+  return taperedStripBody(stations, () => constant);
+}
+
+/** A variable sweep uses the same closed ring order as a constant strip.
+ * The caller checks the maximum offsets and includes the taper break stations. */
+export function taperedStripBody(stations: readonly RoadStation[], at: (stationMm: number) => StripSection & { depthMm: number }): StripBody {
   const rings = stations.map((s) => {
+    const section = at(s.stationMm), { depthMm } = section;
+    const ends = [{ offset: section.innerOffsetMm, rise: section.innerRiseMm }, { offset: section.outerOffsetMm, rise: section.outerRiseMm }].sort((a, b) => a.offset - b.offset);
     const [right, left] = ends.map((e) => ({ ...offsetPoint(s, e.offset), z: s.z + e.rise }));
     if (!right || !left) throw new RangeError("A strip has two edges.");
     return [right, left, { ...left, z: left.z - depthMm }, { ...right, z: right.z - depthMm }];

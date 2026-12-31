@@ -85,6 +85,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`civil.poolReport`](#civilpoolreport): A pool's water area and volume, perimeter, least and greatest depth, elevations, floor slopes, inside faces (floor on the slope, walls to the underside of the coping, tops and faces of steps, each once), each part's area, volume and material, and the height of every step down. problems lists parts someone deleted and materials nobody gave.
 - [`civil.roadGround`](#civilroadground): A road against a grading surface: at each station the road's finished height, the ground, the cut and fill areas and how far each side slope runs, and the cut and fill volumes in all.
 - [`civil.gradeRoad`](#civilgraderoad): Make a proposed grading surface from a road: the underside of its layers, or its finished top, with side slopes out to the ground you name.
+- [`civil.stringReturn`](#civilstringreturn): Sweep one independent kerb and optional footway between two construction strings, keeping the roads untouched.
 - [`civil.junction`](#civiljunction): Join a side road to a through road (a T-junction) with a radius at each corner.
 - [`civil.junctionReport`](#civiljunctionreport): One junction: where the centrelines meet, the angle, the station where the side road's lanes stop, the grade across the mouth, each corner's radii, deflection, split, lift, length, tangent stations and end levels, and the area and volume of the mouth and each corner strip. problems says when its roads no longer fit it.
 - [`civil.roadNetwork`](#civilroadnetwork): Read native roads and saved corridors as stretches between junctions and ends.
@@ -3622,9 +3623,47 @@ export default defineScript({
 
 </details>
 
+## civil.stringReturn
+
+Sweep one independent kerb and optional footway between two construction strings, keeping the roads untouched. Use project millimetres, absolute heights and zero-based segment indices. Each string may contain lines and circular arcs up to 180 degrees per segment. Positive offsets are left in vertex order. Reverse travel to select another solution. The two tangencies must lie on the selected segments. Set a second radius and share of turn, lift the midpoint above its chord or taper widths, upstand and depth along the arc. Supply the saved id and replace true to edit. Returns the element id.
+
+```ts
+stringReturn(ctx: ScriptContext, spec: CivilStringReturnSpec): string
+```
+
+Topics: civil, construction strings, kerb return, curb, fillet, offset, tangent, footway, assembly transition
+
+Search phrases: join two construction strings, independent kerb return, tangent fillet between arcs, kerb from survey points
+
+<details><summary>Example script</summary>
+
+```ts
+import { defineScript, units, routes, parts, building, equipment, documents, markups, drafting, checks, electrical, plumbing, mechanical, civil, rendering, branches } from "@permitzip/bim-script";
+export default defineScript({
+  kind: "layout",
+  reads: { all: true },
+  parameters: {},
+  run(ctx) {
+    const levelId = building.level(ctx, { name: "String return study", elevation: units.m(0) });
+    const id = civil.stringReturn(ctx, { levelId, design: {
+      name: "West entrance", radiusMm: 6000, kerbWidthMm: 150, upstandMm: 125, depthMm: 300, footwayWidthMm: 1800,
+      entry: { name: "Set out", segment: 0, offsetMm: 250, reverse: false,
+        points: [{ x: -40000, y: 10000, z: 0, bulge: .05 }, { x: -18000, y: 10000, z: 150 }] },
+      exit: { name: "Site track", segment: 0, offsetMm: 0, reverse: false,
+        points: [{ x: -18000, y: 10000, z: 150 }, { x: -18000, y: 32000, z: 300 }] },
+      design: { exitRadiusMm: 9000, splitPct: 40, liftMm: 60,
+        assembly: { inPct: 20, outPct: 30, kerbWidthMm: 200, upstandMm: 80, depthMm: 335, footwayWidthMm: 1200 } },
+    } });
+    ctx.report("Independent kerb return", id);
+  },
+});
+```
+
+</details>
+
 ## civil.junction
 
-Join a side road to a through road (a T-junction) with a radius at each corner. Enter both radii looking towards the through road. For a compound kerb return, give leftReturn or rightReturn an exitRadius and optional splitPct of the turn. A signed lift shapes a parabola between the fixed edge levels. Use depth on a return to override its kerb depth. The through road's lanes run on. Its curb, sidewalk or verge opens and turns each corner as its own elements, the side road's strips stop at the mouth, and the mouth is paved between them, so nothing is counted twice. It is worked out from both roads each time, so it follows them. Run the side road's centreline to the through road's. Both must be straight there, and the strips outside the lanes must match in order, width and height. Two side roads facing each other make a crossroads. Refuses, in words, a curved approach, an angle under 15 degrees, corners that don't fit and edges that differ. replace: true changes a junction and keeps its ids. No road standard is checked. Returns the junction's id.
+Join a side road to a through road (a T-junction) with a radius at each corner. Enter both radii looking towards the through road. For a compound kerb return, give leftReturn or rightReturn an exitRadius and optional splitPct of the turn. A signed lift shapes a parabola between the fixed edge levels. Use depth on a return to override its kerb depth. The through road's lanes run on. Its curb, sidewalk or verge opens and turns each corner as its own elements, the side road's strips stop at the mouth, and the mouth is paved between them, so nothing is counted twice. It is worked out from both roads each time, so it follows them. Run the side road's centreline to the through road's. Tangencies can fall on curves. For matching strip types, assembly.inPct and outPct taper the kerb to chosen widths, depth and upstand and back to the opposite road. Two side roads facing each other make a crossroads. Refuses crossing angles below 15 degrees, corners that do not fit and incompatible strip sequences. replace: true changes a junction and keeps its ids. No road standard is checked. Returns the junction's id.
 
 ```ts
 junction(ctx: ScriptContext, spec: JunctionSpec): string
@@ -3632,7 +3671,7 @@ junction(ctx: ScriptContext, spec: JunctionSpec): string
 
 Topics: road, junction, intersection, t-junction, tee, side road, curb return, corner radius, C-135
 
-Search phrases: join two roads, road intersection, curb returns at a side street, crossroads, kerb return alignment designer, compound kerb radius, parabolic kerb return profile
+Search phrases: join two roads, road intersection, curb returns at a side street, crossroads, kerb return alignment designer, compound kerb radius, parabolic kerb return profile, curved approach, independent kerb taper
 
 <details><summary>Example script</summary>
 
@@ -3674,6 +3713,7 @@ export default defineScript({
     const junction = civil.junction(ctx, {
       name: "High Street at Well Lane", through, side, radius: { left: m(6), right: m(8) },
       leftReturn: { exitRadius: m(7), splitPct: 50, lift: mm(40), depth: mm(500) },
+      rightReturn: { assembly: { inPct: 20, outPct: 30, kerbWidth: mm(200), upstand: mm(80), depth: mm(335), footwayWidth: m(1.8) } },
     });
     const read = civil.junctionReport(ctx, junction), network = civil.roadNetwork(ctx);
     ctx.report("After", {
@@ -3746,6 +3786,7 @@ export default defineScript({
     const junction = civil.junction(ctx, {
       name: "High Street at Well Lane", through, side, radius: { left: m(6), right: m(8) },
       leftReturn: { exitRadius: m(7), splitPct: 50, lift: mm(40), depth: mm(500) },
+      rightReturn: { assembly: { inPct: 20, outPct: 30, kerbWidth: mm(200), upstand: mm(80), depth: mm(335), footwayWidth: m(1.8) } },
     });
     const read = civil.junctionReport(ctx, junction), network = civil.roadNetwork(ctx);
     ctx.report("After", {
@@ -3818,6 +3859,7 @@ export default defineScript({
     const junction = civil.junction(ctx, {
       name: "High Street at Well Lane", through, side, radius: { left: m(6), right: m(8) },
       leftReturn: { exitRadius: m(7), splitPct: 50, lift: mm(40), depth: mm(500) },
+      rightReturn: { assembly: { inPct: 20, outPct: 30, kerbWidth: mm(200), upstand: mm(80), depth: mm(335), footwayWidth: m(1.8) } },
     });
     const read = civil.junctionReport(ctx, junction), network = civil.roadNetwork(ctx);
     ctx.report("After", {

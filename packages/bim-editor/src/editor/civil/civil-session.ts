@@ -9,6 +9,7 @@ import type { NetworkDraft } from './NetworkDesigner'
 import type { WorkflowServices } from '../contributions/types'
 import { newId } from '../views-sheets/types'
 import { useNativeAxisSession } from './native-axis-session'
+import { useStringSession } from './string-session'
 import { useNativeSession } from './native-session'
 import { connectedSide, useKerbSession } from './kerb-session'
 import { toDesign, toDraft } from './corridor-draft'
@@ -46,6 +47,7 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
     try { return { networks: listCivilNetworks(model), networkIssue: '' } }
     catch (e) { return { networks: [], networkIssue: reason(e) } }
   }, [model])
+  const construction = useStringSession(model, services)
   const axis = useNativeAxisSession(model, services)
   const junctions = useMemo(() => roadJunctions(model.elements), [model])
   const [state, set] = useState(() => {
@@ -87,7 +89,7 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
   const [position, seek] = useState(initialPlacement?.stationMm ?? design.startStationMm)
   const [saving, waitFor] = useState<{ id: string, version: number, expected: string } | null>(null)
   const dirty = state.design !== state.base
-  const nativeBusy = native.dirty || native.saving
+  const nativeBusy = native.dirty || native.saving || construction.dirty || construction.saving
   const current = roads.find(r => r.id === road?.id)
   const levelId = road?.levelId ?? services.levelId ?? elementsOfKind(model.elements, 'level')[0]?.id
   // The Civil document provides its own live plan even when a sheet is
@@ -146,12 +148,12 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
   }, [saving, dirty, networkDraft, road, current, roads])
 
   function withDiscard(run: () => void) {
-    if (saving || native.saving) return
-    if (dirty || networkDraft || native.dirty) request({ run })
+    if (saving || construction.saving || native.saving) return
+    if (dirty || networkDraft || native.dirty || construction.dirty) request({ run })
     else run()
   }
   function confirmDiscard() {
-    if (saving || native.saving || !pending) return
+    if (saving || construction.saving || native.saving || !pending) return
     request(null)
     setNetworkDraft(null)
     native.discard()
@@ -165,6 +167,7 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
     if (native.target?.kind === kind && native.target.id === id && typeof kerb !== 'object') return focus()
     withDiscard(() => {
       focus()
+      construction.open()
       set(start(current))
       selectOffset('')
       reset()
@@ -179,6 +182,7 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
   }
   function choose(target?: CorridorSummary, copy?: CorridorDesign, onChosen?: () => void) {
     withDiscard(() => {
+      construction.open()
       axis.open(null)
       strips.open(null)
       const next = start(target, copy)
@@ -232,7 +236,7 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
     } catch (e) { fail(reason(e)) }
   }
   return {
-    model, native, axis, strips, openNative, junctions, editBlocked: services.editBlocked, serverFeatures: services.serverFeatures, signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
+    model, native, axis, construction, strips, openNative, junctions, editBlocked: services.editBlocked, serverFeatures: services.serverFeatures, signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
     networkLimits, setNetworkLimits, networkDraft, setNetworkDraft, strings, highlight, selectOffset, labelled, roads, grounds, ground, setGround, road, current, design, report, section, stationMm, seek, end,
     dirty, saving, blocked, notice, problem, fail, notify, issue, reset, levelId,
     mode, modeTo, others, otherDesigns, change, record, choose, withDiscard, pending, confirmDiscard, cancelDiscard: () => request(null), apply, undo, redo, past, future,

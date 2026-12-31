@@ -28,7 +28,8 @@ export function showcaseRoadJunction(): readonly Command[] {
     road(ROAD_JUNCTION_SHOWCASE.through, "Orchard Street", "c135-orchard-line", 12),
     road(ROAD_JUNCTION_SHOWCASE.side, "Mill Street", "c135-mill-line", 10),
     commandSchema.parse({ type: "civil.layout_junction", junctionId: ROAD_JUNCTION_SHOWCASE.junction, name: "Orchard at Mill", throughRoadId: ROAD_JUNCTION_SHOWCASE.through, sideRoadId: ROAD_JUNCTION_SHOWCASE.side, leftRadiusMm: ft(20), rightRadiusMm: ft(25),
-      leftReturn: { exitRadiusMm: ft(24), splitPct: 40, liftMm: ft(0.1), depthMm: ft(1.75) } }),
+      leftReturn: { exitRadiusMm: ft(24), splitPct: 40, liftMm: ft(0.1), depthMm: ft(1.75) },
+      rightReturn: { assembly: { inPct: 20, outPct: 30, kerbWidthMm: ft(.65), upstandMm: ft(.25), depthMm: ft(1.25), footwayWidthMm: ft(6) } } }),
     {
       type: "create_view", viewId: PLAN, name: "Orchard at Mill plan", viewType: "floor_plan", crop: { min: at(92, -2505), max: at(268, -2368) },
       props: { level: "Level 1", scale: 360, discipline: "civil", phaseId: "phase-2-data-center", phaseFilterId: "pf-complete", hiddenCategories: [...HIDDEN] },
@@ -41,7 +42,7 @@ export function showcaseRoadJunction(): readonly Command[] {
         { runs: [{ text: "TWO STREETS, JOINED ONCE", bold: true }] },
         { runs: [{ text: "Orchard Street's lanes run on. Its curb, verge and sidewalk open for Mill Street and turn each corner as their own elements. Mill Street stops at its mouth, and the paving between is one more element." }] },
         { runs: [{ text: "Move either centreline and the junction is worked out again. The areas of the two streets and the junction add up with nothing counted twice." }] },
-        { runs: [{ text: "The left return uses two tangent arcs and a parabolic profile. No road standard is checked. Run road-junction or call civil.junction(ctx, spec)." }] },
+        { runs: [{ text: "The left return uses two tangent arcs and a parabola. The right tapers to a wider sidewalk and lower curb. No road standard is checked." }] },
       ],
     },
     { type: "add_field_block", itemId: "calc-c135-junction", sheetId: ROAD_JUNCTION_SHOWCASE.sheet, at: { x: 182, y: 20 }, textSize: 1.8, block: { template: "Road junction", subjectId: ROAD_JUNCTION_SHOWCASE.junction, title: "ORCHARD AT MILL (LIVE)", calc: { template: ROAD_JUNCTION_SHEET_ID } } },

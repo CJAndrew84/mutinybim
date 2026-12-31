@@ -28,7 +28,7 @@ export interface CorridorDesign {
     readonly leftReturn?: KerbReturnDesign; readonly rightReturn?: KerbReturnDesign;
   };
   /** Solved by the corridor command. These cached values keep a detached solid reproducible. */
-  readonly tie?: { readonly setbackMm: number; readonly grade: number; readonly backGrade?: number; readonly aheadGrade?: number; readonly levelMm: number };
+  readonly tie?: { readonly mainKerb?: CorridorDesign["kerb"]; readonly setbackMm: number; readonly grade: number; readonly backGrade?: number; readonly aheadGrade?: number; readonly levelMm: number };
   readonly openings?: readonly { readonly side: "left" | "right"; readonly fromMm: number; readonly toMm: number; readonly stationMm?: number }[];
 
   readonly superelevation?: readonly { readonly stationMm: number; readonly leftPct: number; readonly rightPct: number }[];
@@ -45,6 +45,7 @@ export interface CorridorDesign {
 }
 
 const coordinate = z.number().min(-1e10).max(1e10);
+const kerb = z.strictObject({ widthMm: z.number().min(1).max(2000), upstandMm: z.number().min(1).max(2000) });
 const halfWidth = z.number().min(1).max(1e6);
 export const corridorDesignSchema: z.ZodType<CorridorDesign> = z.strictObject({
   name: z.string().trim().min(1).max(120).regex(/^[^\u0000-\u001f]+$/u, "Use a single-line corridor name."),
@@ -71,12 +72,12 @@ export const corridorDesignSchema: z.ZodType<CorridorDesign> = z.strictObject({
   offsets: z.array(z.strictObject({ name: z.string().trim().min(1).max(80), controls: z.array(z.strictObject({
     stationMm: coordinate, offsetMm: z.number().min(-1e6).max(1e6),
   })).min(1).max(500) })).max(40).optional(),
-  kerb: z.strictObject({ widthMm: z.number().min(1).max(2000), upstandMm: z.number().min(1).max(2000) }).optional(),
+  kerb: kerb.optional(),
   junction: z.strictObject({ mainId: z.string().min(1).max(120), side: z.enum(["left", "right"]), stationMm: coordinate,
     leftRadiusMm: z.number().min(100).max(1e6), rightRadiusMm: z.number().min(100).max(1e6),
     leftReturn: kerbReturnDesignSchema.optional(), rightReturn: kerbReturnDesignSchema.optional(),
   }).optional(),
-  tie: z.strictObject({ setbackMm: halfWidth, grade: z.number(), backGrade: z.number().optional(), aheadGrade: z.number().optional(), levelMm: coordinate }).optional(),
+  tie: z.strictObject({ mainKerb: kerb.optional(), setbackMm: halfWidth, grade: z.number(), backGrade: z.number().optional(), aheadGrade: z.number().optional(), levelMm: coordinate }).optional(),
   openings: z.array(z.strictObject({ side: z.enum(["left", "right"]), fromMm: coordinate, toMm: coordinate, stationMm: coordinate.optional() })).max(500).optional(),
   assemblyLibrary: assemblyDefinitionsSchema.optional(),
   assemblies: assemblyPlacementsSchema.optional(),

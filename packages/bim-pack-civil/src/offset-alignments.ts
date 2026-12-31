@@ -54,7 +54,7 @@ function offsetAt(path: Offset, row: CorridorSection): OffsetPoint {
  * stations are the normal projections of points on the two arcs. */
 export function corridorReturnProfile(d: CorridorDesign, g: CorridorGeometry, side: Side) {
   if (!d.junction || !d.tie) throw new Error("Connect a side road first.");
-  const plan = corridorReturnPlan(d.junction, side);
+  const plan = corridorReturnPlan(d.junction, side, d);
   const start = d.startStationMm + d.tie.setbackMm;
   const profile: { stationMm: number; elevationMm: number }[] = [];
   for (const row of g.sections) {
@@ -86,7 +86,7 @@ export function corridorReturnPvis(d: CorridorDesign, g: CorridorGeometry, side:
 export function offsetAlignments(d: CorridorDesign, g: CorridorGeometry): OffsetAlignment[] {
   const out: OffsetAlignment[] = [];
   for (const side of ["left", "right"] as const) {
-    const plan = d.junction && corridorReturnPlan(d.junction, side);
+    const plan = d.junction && corridorReturnPlan(d.junction, side, d);
     const runs = kerbRuns(d, g, side);
     for (const [i, path] of runs.entries()) {
       let points = path;
@@ -98,7 +98,7 @@ export function offsetAlignments(d: CorridorDesign, g: CorridorGeometry): Offset
         if (!finish) throw new Error("Incomplete kerb return.");
         const sign = side === "left" ? 1 : -1;
         const controls = plan.arcs.map(arc => {
-          const p = path[pointIndex(arc.start.y)];
+          const p = path[pointIndex(plan.runAt(arc.fromMm))];
           if (!p) throw new Error("Missing kerb return arc.");
           return { ...p, stationMm: arc.fromMm, bulge: sign * Math.tan(arc.turn / 4) };
         });

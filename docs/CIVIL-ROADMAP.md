@@ -4,7 +4,32 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
-## Kerb Return Alignment Designer · 31 December 2026
+## Curved approaches, construction strings and independent sections · 31 December 2026
+
+[Designer walkthrough](HIGHWAY-CORRIDORS.md#create-or-adjust-kerb-returns) · [Native road checks](../packages/bim-pack-civil/__tests__/road-junctions.test.ts) · [String solid checks](../packages/bim-pack-civil/__tests__/string-return.test.ts)
+
+- [x] Solve tangencies on curved native approaches using actual road offsets. Include contact stations in the road and mouth meshes. Preserve parent alignment editing and ordinary straight returns.
+- [x] Author an independent kerb return with two named construction strings, selectable line and circular spans, signed offsets, travel directions, end levels and profile. Save an editable solid with its own stable ID and quantities.
+- [x] Taper kerb width, upstand, depth and optional footway width independently on each return. Keep the two tie sections and check for impossible tapers and insufficient radius.
+- [x] Create, edit, save and reopen the native and string cases on a disposable Mill Lane R08 model in Chromium with WebGL2.
+- [x] Check the connected corridor bend on Proposed with the linked R08 reference in 3D. Select the independent solid and the Mill Lane road strip on Native. Check drawing, segment copy, undo, redo and persistence in both stages.
+- [ ] Verify the final integrated build on the Netlify test bed, including the saved geometry and reference files.
+
+### Mill Lane control cases
+
+On Native, choose **Left return** for the east corner. Use a compound 30 m entry and 40 m exit with one third of the turn on the first arc. The side approach enters its R170 m arc at Ch 33.521. The solver places the ties at Dale Road Ch 1238.569 and Mill Lane Ch 46.969. The turn is 94.532° and the length is 60.496 m. A +60 mm lift keeps the two levels at −0.345 and +0.767 m. A 30% entry and 30% exit taper give target section limits at local Ch 18.149 and 42.348. The trial target is 200 mm wide, 75 mm high and 400 mm deep with a 2,100 mm footway. The opposite return stays at R6.2 m. These stress-test dimensions are synthetic.
+
+On Proposed, select **Right return** for the same physical corner. Native labels the corners looking towards Dale Road. Proposed labels them looking away. With the same radii, split, lift and kerb dimensions, the changing side width moves the ties to Ch 1238.165 and Ch 46.621. The turn is 94.415° and the length is 60.421 m. The target runs from Ch 18.126 to 42.295. The through road still needs a straight, constant-width opening. The side tangent must cross that edge before its first bend. Connected corridors transition the kerb alone.
+
+The independent example in the walkthrough gives entry Ch 15.065, exit Ch 8.158 and 11.966 m of kerb. The midpoint level is +0.214 m. The 20% and 30% ramps meet the target section at Ch 2.393 and 8.376. Changing target depth from 335 to 340 mm retained the same object ID after a reload.
+
+### Test scope
+
+The 11 focused Civil, editor and script suites passed 105 tests. Coverage includes tangency, profile levels, connected seams, closed solids, taper limits, quantities, edit history and saving. The native script example completed with no unjoined roads or junction problems. The generated reference check covered 50 files.
+
+Chromium used software WebGL2. The Proposed run included the R08 plan and linked 3D fragment. Two saves from separate runs matched byte for byte. Loading the full linked scene was slow under software rendering. Hardware performance and independent downstream checks remain open. Copied lines and arcs are snapshots with linear grades between vertices. They neither follow later axis edits nor cut a road opening.
+
+## Initial Kerb Return Alignment Designer · 31 December 2026
 
 [Mill Lane walkthrough](HIGHWAY-CORRIDORS.md#create-or-adjust-kerb-returns) · [Road junction script](../packages/bim-script/examples/road-junction.ts) · [Tangent geometry tests](../packages/bim-pack-civil/__tests__/kerb-return-plan.test.ts) · [Editor tests](../packages/bim-editor/__tests__/civil-kerb-session.test.tsx)
 
@@ -30,7 +55,7 @@ On Native, a 145 m exit radius ran past the straight approach and was refused. A
 
 The direct R08 sweep exercised 70 combinations across Proposed, Existing, Studies, Coordination and Assemblies. It checked both sides, sections, levels, closed kerb solids and parent ties. Connected corridors export the compound return and profile through the existing IFC and LandXML paths. These tests do not establish downstream design-package interoperability or conformance to a road standard.
 
-Native roads support straight skew approaches at 15° or more. The connected corridor tool uses perpendicular approaches. The swept assembly inherits the parent geometry with an optional local kerb depth. Next steps include arbitrary construction offsets, curved approaches, independent assembly transitions and cross-checks in another road-design package.
+The first version used straight native approaches and perpendicular corridor connections. The extension above adds construction strings, curved tangencies and assembly transitions. Cross-checks in another road-design package remain open.
 
 ### Kerb designer deployment and checks
 

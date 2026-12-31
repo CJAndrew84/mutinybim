@@ -46,6 +46,7 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 | [`civil.layout_storm`](#civillayout_storm) | add-on |
 | [`civil.save_corridor`](#civilsave_corridor) | add-on |
 | [`civil.save_network`](#civilsave_network) | add-on |
+| [`civil.save_string_return`](#civilsave_string_return) | add-on |
 | [`clear_classification`](#clear_classification) | kernel |
 | [`clear_group_typical`](#clear_group_typical) | kernel |
 | [`clear_sheet_markups`](#clear_sheet_markups) | kernel |
@@ -646,8 +647,8 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 - sideEnd?: "start"|"end"
 - leftRadiusMm: number
 - rightRadiusMm: number
-- leftReturn?: { exitRadiusMm?: number; splitPct?: number; liftMm?: number; depthMm?: number }
-- rightReturn?: { exitRadiusMm?: number; splitPct?: number; liftMm?: number; depthMm?: number }
+- leftReturn?: { exitRadiusMm?: number; splitPct?: number; liftMm?: number; depthMm?: number; assembly?: { inPct: number; outPct: number; kerbWidthMm?: number; upstandMm?: number; depthMm?: number; footwayWidthMm?: number } }
+- rightReturn?: { exitRadiusMm?: number; splitPct?: number; liftMm?: number; depthMm?: number; assembly?: { inPct: number; outPct: number; kerbWidthMm?: number; upstandMm?: number; depthMm?: number; footwayWidthMm?: number } }
 - depthMm?: number
 - materialId?: string
 - replace?: boolean
@@ -695,7 +696,7 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 
 - id: string
 - levelId: string
-- design: { name: string; startStationMm: number; alignment: { xMm: number; yMm: number; bulge?: number; transition?: {…} }[]; profile: { stationMm: number; elevationMm: number; curveLengthMm?: number }[]; intervalMm: number; template: { offsetMm: number; deltaMm: number }[]; widths?: { stationMm: number; leftMm: number; rightMm: number }[]; sectionDirectionDeg?: number; superelevation?: { stationMm: number; leftPct: number; rightPct: number }[]; criteria?: { minRadiusMm: number; maxGradePct: number; minCrestK: number; minSagK: number; maxCrossfallPct: number; maxRunoffPct: number; maxKinkDeg: number; minReturnRadiusMm?: number; maxLeftTaperPct?: number; maxRightTaperPct?: number }; offsets?: { name: string; controls: {…}[] }[]; kerb?: { widthMm: number; upstandMm: number }; junction?: { mainId: string; side: "left"|"right"; stationMm: number; leftRadiusMm: number; rightRadiusMm: number; leftReturn?: {…}; rightReturn?: {…} }; tie?: { setbackMm: number; grade: number; backGrade?: number; aheadGrade?: number; levelMm: number }; openings?: { side: "left"|"right"; fromMm: number; toMm: number; stationMm?: number }[]; assemblyLibrary?: { id: string; name: string; category: string; revision: number; description: string; components: {…}[] }[]; assemblies?: { id: string; stationMm: number; side: "left"|"right"; definition: {…} }[]; assets?: { id: string; stage: "existing"|"proposed"|"remove"|"as-built"; stationMm: number; offsetMm: number; kind: "lighting"; foundation?: {…}; endStationMm: number; spacingMm: number; heightMm: number; armMm: number; powerW: number } | { id: string; stage: "existing"|"proposed"|"remove"|"as-built"; stationMm: number; offsetMm: number; kind: "signal"; foundation?: {…}; controller: string; phase: string; heightMm: number; cycleSeconds: number; greenStartSeconds: number; greenSeconds: number; amberSeconds: number; stopStationMm: number } | { id: string; stage: "existing"|"proposed"|"remove"|"as-built"; stationMm: number; offsetMm: number; kind: "sign"; foundation?: {…}; legend: string; heightMm: number; widthMm: number; clearanceMm: number } | { id: string; stage: "existing"|"proposed"|"remove"|"as-built"; stationMm: number; offsetMm: number; kind: "marking"; endStationMm: number; widthMm: number; dashMm: number; gapMm: number } | { id: string; stage: "existing"|"proposed"|"remove"|"as-built"; stationMm: number; offsetMm: number; kind: "barrier"; endStationMm: number; widthMm: number; heightMm: number }[]; depthMm: number }
+- design: { name: string; startStationMm: number; alignment: { xMm: number; yMm: number; bulge?: number; transition?: {…} }[]; profile: { stationMm: number; elevationMm: number; curveLengthMm?: number }[]; intervalMm: number; template: { offsetMm: number; deltaMm: number }[]; widths?: { stationMm: number; leftMm: number; rightMm: number }[]; sectionDirectionDeg?: number; superelevation?: { stationMm: number; leftPct: number; rightPct: number }[]; criteria?: { minRadiusMm: number; maxGradePct: number; minCrestK: number; minSagK: number; maxCrossfallPct: number; maxRunoffPct: number; maxKinkDeg: number; minReturnRadiusMm?: number; maxLeftTaperPct?: number; maxRightTaperPct?: number }; offsets?: { name: string; controls: {…}[] }[]; kerb?: { widthMm: number; upstandMm: number }; junction?: { mainId: string; side: "left"|"right"; stationMm: number; leftRadiusMm: number; rightRadiusMm: number; leftReturn?: {…}; rightReturn?: {…} }; tie?: { mainKerb?: {…}; setbackMm: number; grade: number; backGrade?: number; aheadGrade?: number; levelMm: number }; openings?: { side: "left"|"right"; fromMm: number; toMm: number; stationMm?: number }[]; assemblyLibrary?: { id: string; name: string; category: string; revision: number; description: string; components: {…}[] }[]; assemblies?: { id: string; stationMm: number; side: "left"|"right"; definition: {…} }[]; assets?: { id: string; stage: "existing"|"proposed"|"remove"|"as-built"; stationMm: number; offsetMm: number; kind: "lighting"; foundation?: {…}; endStationMm: number; spacingMm: number; heightMm: number; armMm: number; powerW: number } | { id: string; stage: "existing"|"proposed"|"remove"|"as-built"; stationMm: number; offsetMm: number; kind: "signal"; foundation?: {…}; controller: string; phase: string; heightMm: number; cycleSeconds: number; greenStartSeconds: number; greenSeconds: number; amberSeconds: number; stopStationMm: number } | { id: string; stage: "existing"|"proposed"|"remove"|"as-built"; stationMm: number; offsetMm: number; kind: "sign"; foundation?: {…}; legend: string; heightMm: number; widthMm: number; clearanceMm: number } | { id: string; stage: "existing"|"proposed"|"remove"|"as-built"; stationMm: number; offsetMm: number; kind: "marking"; endStationMm: number; widthMm: number; dashMm: number; gapMm: number } | { id: string; stage: "existing"|"proposed"|"remove"|"as-built"; stationMm: number; offsetMm: number; kind: "barrier"; endStationMm: number; widthMm: number; heightMm: number }[]; depthMm: number }
 - expectedVersion?: number
 
 ## civil.save_network
@@ -704,6 +705,14 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 - levelId: string
 - design: { name: string; service: "storm"|"sanitary"|"water"|"fire_water"|"gas"|"electric"|"telecom"; material: "concrete"|"pvc"|"hdpe"|"ductile"; diameterMm: number; nodes: { name: string; xMm: number; yMm: number; rimMm: number; invertMm: number }[]; flowLps?: number; minCoverMm?: number } | null
 - expectedRevision?: number
+
+## civil.save_string_return
+
+- id: string
+- levelId: string
+- design: { name: string; entry: { name: string; points: {…}[]; segment: number; offsetMm: number; reverse: boolean }; exit: { name: string; points: {…}[]; segment: number; offsetMm: number; reverse: boolean }; radiusMm: number; design?: { exitRadiusMm?: number; splitPct?: number; liftMm?: number; depthMm?: number; assembly?: {…} }; kerbWidthMm: number; upstandMm: number; depthMm: number; footwayWidthMm: number }
+- expectedRevision: number
+- replace?: boolean
 
 ## clear_classification
 

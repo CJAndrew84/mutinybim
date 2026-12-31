@@ -77,7 +77,7 @@ function Kerbs({ s }: Props) {
 export function JunctionDesigner({ s }: Props) {
   const { design, road, others, change, seek, stationMm } = s
   const j = design.junction
-  const reach = returnExits(j)
+  const reach = returnExits(j, design)
   const children = others.filter(r => r.design.junction?.mainId === road?.id && !!road)
   const options = others.filter(r => !r.design.junction && r.levelId === s.levelId)
   const [parent, select] = useState('')
