@@ -4,15 +4,24 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
-## Native road consolidation · in progress
+## Native road consolidation · verified on the test bed
 
-The Civil pack owns alignment, section and junction geometry. The editor and script kit should read the same applied road network. Native strips and versioned corridors retain their own editing commands and identities. No conversion or duplicate road geometry is required.
+The Civil pack owns alignment, section and junction geometry. The editor and script kit read the same applied road network. Native strips and versioned corridors retain their own editing commands and identities. No conversion or duplicate road geometry is required.
 
 - [x] Share the station, heading and offset calculations. Check tangents, arcs, transitions and non-zero chainage.
 - [x] Share the tangent return calculation. Check unequal kerb radii in both directions, mainline changes and the side-road tie.
 - [x] Include both representations in one network. Check mixed crossings, overlapping IDs, stale links, navigation and read scope.
 - [x] Test Proposed, IFC export, local recovery, Undo and Redo.
-- [ ] Refresh the existing Netlify test bed and compare it with the verified build.
+- [x] Refresh the existing Netlify test bed and compare it with the verified build.
+
+### Deployment verification · 31 December 2026
+
+The [Netlify test bed](https://mutinybim-highways.netlify.app/) published [build 6b365d9b6f3c40e5791385de](https://6b365d9b6f3c40e5791385de--mutinybim-highways.netlify.app/) at 13:50 UTC from the verified static output. The site stays a browser-local test bed for an upstream contribution. It does not require a Netlify account to self-host the same build. The previous [test build](https://6b2ea7a5c974774bdf986cb1--mutinybim-highways.netlify.app/) is kept for comparison.
+
+- All 38 file comparisons matched SHA-256, covering 19 files on each URL. Checks covered the page, app entry, stylesheet, Civil workflow, three licence and notice files and all 12 synthetic seed and reference files. The deployed seed is unchanged. The app entry hash is `463972f815ddc2b8b2a0aa432f280e75633fe8f1bc7c9a0332cf756582a49d75`.
+- Live Chromium in an isolated profile reproduced the 1200 → 1201 m edit, asymmetric returns, Undo, Redo and reload. The displayed network and downloaded applied records agreed. The mainline split changed from 120 + 120 m to 121 + 119 m. The test profile used the 2D fallback.
+- The application code is at `87174b08b` with regenerated script documentation at `13d9718d1`. Subsequent roadmap updates do not change the static files. Publish only the output of the seeded static builder, as described in the [self-hosting guide](HIGHWAY-CORRIDORS.md#build-a-browser-local-editor).
+- Before upstream submission, reconcile the 13 later upstream commits seen through `3594de5e1` with the tested base `603fc260a`. They include new Showcase material and reference updates. Confirm the contribution against current main and regenerate docs after integrating. No maintainer review, DCO or upstream submission is claimed.
 
 ### Static test build · `13d9718d1`
 
@@ -43,7 +52,7 @@ The Civil pack owns alignment, section and junction geometry. The editor and scr
 
 | Phase | Status | Implemented and checked | Next acceptance check |
 | --- | --- | --- | --- |
-| 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `603fc260a`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. The integrated static build opened Mill Lane with no build warnings. | Finish the full changed-file check, type-check and live MCP/Showcase verification. Reconcile overlapping road commands with maintainers. |
+| 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `603fc260a`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. The integrated static build opened Mill Lane with no build warnings. | Finish the full changed-file check, type-check and live MCP/Showcase verification. Review the shared road boundary with maintainers. |
 | 1 · Workspace | In progress | Local status tracks IndexedDB and drafts. A failed write leaves a JSON recovery route. Thirteen storage tests passed against a real model host and simulated transactions. Chromium confirmed saving after Apply, reloading, trapping a stale tab and reopening its recovery JSON separately without overwriting the first tab. | Repeat quota handling on a device, test offline startup and check mobile drawers. Inspect narrow layouts and GPU 3D. |
 | 2 · Alignment | In progress | Local-distance chainage accumulation keeps end snaps and sections consistent. CAD validation checks declared stations, lengths and gradients. 43 tests passed across six suites. | Compare independent reference geometry for transition curves and vertical profiles. |
 | 3 · Corridors | In progress | Shared cross-section frames and offsets verified on Mill Lane. | Independently check assemblies, superelevation, material area and quantities. |
@@ -71,8 +80,8 @@ The commit was fetched from the fork and matched the local source tree. Tests us
 
 ## January 2027
 
-- **1–8 January** · Pin the upstream and seed revisions. Build in a clean checkout and repeat local checks.
-- **9–15 January** · Verify Civil workspace, storage recovery, Showcase, MCP and device coverage. Review native road integration.
+- **1–8 January** · Retain the verified seed and reconcile the upstream changes above. Build in a clean checkout and repeat local checks.
+- **9–15 January** · Verify Civil workspace, storage recovery, Showcase, MCP and device coverage. Review larger road networks and cross-package editing limits.
 - **16–22 January** · Separate patches by dependency, record exact evidence and confirm contribution rights and DCO.
 - **23–31 January** · Review a first contribution with the author. Submit only with approval and track maintainer feedback.
 
