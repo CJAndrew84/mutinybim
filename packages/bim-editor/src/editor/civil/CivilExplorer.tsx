@@ -5,6 +5,7 @@ import { Button, Input, cn } from '@permitzip/bim-ui'
 import { corridorLengthMm } from '@permitzip/bim-pack-civil/ui'
 import { LayoutSection } from '../layout/LayoutSection'
 import { serviceLabel, services } from './NetworkReport'
+import { RoadNetworkPanel, useAppliedRoads } from './RoadNetworkPanel'
 import { civilModes } from './civil-modes'
 import type { CivilLayer } from './civil-dock'
 import { pickCivilObject, type CivilPick } from './civil-pick'
@@ -73,6 +74,7 @@ export function CivilExplorer({ s, layers, hidden, hide, show = s.modeTo }: Laye
     Icon: road.design.alignment.some(p => p.bulge) ? Spline : Route,
   })), [s.roads])
   const roads = alignments.filter(({ road }) => matches(road.id === s.road?.id ? s.design.name : road.design.name))
+  const applied = useAppliedRoads(s.model, filter)
   const strings = s.strings.filter(path => matches(path.name))
   const assemblies = s.design.assemblies?.filter(p => matches(p.definition.name + ' ' + p.id + ' ' + p.side)) ?? []
   const assets = s.design.assets?.filter(a => matches(a.id + ' ' + a.kind)) ?? []
@@ -83,7 +85,7 @@ export function CivilExplorer({ s, layers, hidden, hide, show = s.modeTo }: Laye
   const grounds = s.grounds.filter(g => matches(g.name))
   const references = layers.filter(layer => matches(layer.name))
   const draft = !s.road && matches(s.design.name)
-  const empty = !draft && !roads.length && !strings.length && !assemblies.length && !assets.length && !networkCount && !grounds.length && !references.length
+  const empty = !draft && !roads.length && !applied && !strings.length && !assemblies.length && !assets.length && !networkCount && !grounds.length && !references.length
   return <section aria-label="Civil project explorer" className="@container/browser flex min-w-0 flex-col gap-2 text-xs">
     <Input type="search" placeholder="Search civil objects" aria-label="Search civil objects" className="h-8 text-xs"
       value={query} onChange={e => search(e.target.value)} />
@@ -118,6 +120,7 @@ export function CivilExplorer({ s, layers, hidden, hide, show = s.modeTo }: Laye
           })}><Copy /> Duplicate alignment</Button>}
       </div>
     </LayoutSection>
+    {applied && <RoadNetworkPanel s={s} show={show} applied={applied} searching={!!filter} />}
     {!!strings.length && <LayoutSection surface="rail" id="civil-strings" title="Offset alignments" meta={strings.length}>
       <div className={list}>
         {strings.map((path, i) => <Button variant="ghost" size="sm" key={i} className={row} title={path.name}

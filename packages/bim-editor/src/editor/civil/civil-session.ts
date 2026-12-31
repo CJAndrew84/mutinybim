@@ -143,7 +143,7 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     setNetworkDraft(null)
     pending.run()
   }
-  function choose(target?: CorridorSummary, copy?: CorridorDesign) {
+  function choose(target?: CorridorSummary, copy?: CorridorDesign, onChosen?: () => void) {
     withDiscard(() => {
       const next = start(target, copy)
       set(next)
@@ -152,6 +152,7 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
       hPoint(0); vPoint(0); reset()
       if (!target) modeTo('Horizontal')
       else if (target.id !== road?.id) services.select([target.id])
+      onChosen?.()
     })
   }
   function record(next: CorridorDesign) {
@@ -195,7 +196,7 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     } catch (e) { fail(reason(e)) }
   }
   return {
-    signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
+    model, signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
     networkLimits, setNetworkLimits, networkDraft, setNetworkDraft, strings, highlight, selectOffset, labelled, roads, grounds, ground, setGround, road, current, design, report, section, stationMm, seek, end,
     dirty, saving, blocked, notice, problem, fail, notify, issue, reset, levelId,
     mode, modeTo, others, otherDesigns, change, record, choose, withDiscard, pending, confirmDiscard, cancelDiscard: () => request(null), apply, undo, redo, past, future,

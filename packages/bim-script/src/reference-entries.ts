@@ -10012,7 +10012,7 @@ export default defineScript({
   },
   {
     name: "civil.roadNetwork",
-    summary: "Every road as edges between nodes. A node is a junction or a road's loose end, and each edge is one road's stretch between two nodes, with stable ids and stations. unjoined lists roads that touch or cross in plan with no junction, so their areas may count the same ground twice. Edits nothing.",
+    summary: "Read native roads and saved corridors as stretches between junctions and ends. Use reads.all or include civil.corridor alongside all road strips, junctions, corners, components and levels. Each edge has stations and a graph roadId. For a corridor, use edge.corridorId to find its record. Otherwise roadId identifies the native strips. unjoined flags outline crossings in plan. notRead explains missing roads and stale connections. Edits nothing.",
     signature: "roadNetwork(ctx: ScriptContext): RoadNetwork",
     topics: ["road", "junction", "intersection", "t-junction", "tee", "side road", "curb return", "corner radius", "C-135", "road network", "graph", "nodes and edges"],
     searchPhrases: ["how do the roads connect", "roads that cross with no junction", "street network"],

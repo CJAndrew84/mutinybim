@@ -1,0 +1,98 @@
+/** @jest-environment jsdom */
+// SPDX-License-Identifier: Apache-2.0
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { fireEvent, screen, within } from '@testing-library/react'
+import { installFirstPartyAddOns } from '@permitzip/bim-first-party'
+import { DEFAULT_SITE } from '@permitzip/bim-kernel'
+import { corridorCommand, readAlignmentRecords } from '@permitzip/bim-pack-civil/ui'
+import { twoLevels } from '../../bim-kernel/__tests__/a13a-fixtures'
+import { toDesign, toDraft } from '../src/editor/civil/corridor-draft'
+import { renderCivil } from './fixtures/civil-workflow'
+
+beforeAll(() => {
+  installFirstPartyAddOns()
+  globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} }
+})
+
+function edit(label: string, value: string) {
+  const control = screen.getByLabelText(label)
+  fireEvent.focus(control)
+  fireEvent.change(control, { target: { value } })
+  fireEvent.blur(control)
+}
+
+function openNetwork(model: ReturnType<typeof twoLevels>, selected: string) {
+  const host = renderCivil(model.head, { selectedIds: [selected] })
+  host.command('workspace')
+  const toggle = screen.getByTestId('panel-section-toggle-civil-road-network')
+  expect(toggle).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(toggle)
+  return { ...host, panel: within(screen.getByTestId('panel-section-civil-road-network')) }
+}
+
+it('opens the applied Dale Road and Mill Lane junction at each axis chainage, preserving drafts on Cancel', () => {
+  const model = twoLevels('road-network-junction')
+  const source = readFileSync(join(__dirname, '../../../tools/civil-json/Check/MillLane.json'), 'utf8')
+  const [dale, mill] = readAlignmentRecords(source, toDesign(toDraft()), {
+    ...DEFAULT_SITE, crs: { crsCode: 'EPSG:27700', verticalDatum: 'Newlyn', gridScaleFactor: 1 },
+    basePointShared: { eastWest: 425000000, northSouth: 370000000, elevation: 100000 },
+  })
+  if (!dale || !mill) throw new Error('Missing Mill Lane example')
+  model.ok(corridorCommand('dale', 'L1', dale.design))
+  model.ok(corridorCommand('mill', 'L1', { ...mill.design, junction: {
+    mainId: 'dale', side: 'left', stationMm: 1200000, leftRadiusMm: 6200, rightRadiusMm: 6200,
+  } }))
+  const { panel, services, document } = openNetwork(model, 'mill')
+  expect(panel.getByText('2 roads · 1 junction · 3 stretches')).toBeInTheDocument()
+  edit('Chainage (m)', '15')
+  edit('Alignment name', 'Unsaved')
+  const daleJunction = panel.getByRole('button', { name: /Dale Road at 1200.000 m/ })
+  fireEvent.click(daleJunction)
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.getByLabelText('Alignment name')).toHaveValue('Unsaved')
+  expect(screen.getByLabelText('Chainage (m)')).toHaveValue('15')
+  expect(services.select).not.toHaveBeenCalled()
+  fireEvent.click(daleJunction)
+  fireEvent.click(screen.getByRole('button', { name: 'Discard edits' }))
+  expect(document().title).toContain('Dale Road')
+  expect(screen.getByLabelText('Chainage (m)')).toHaveValue('1200')
+  expect(screen.getByText('Ch. 1200.000 m · looking ahead')).toBeInTheDocument()
+  fireEvent.click(panel.getByRole('button', { name: /Mill Lane at 0.000 m/ }))
+  expect(document().title).toContain('Mill Lane')
+  expect(screen.getByLabelText('Chainage (m)')).toHaveValue('0')
+  expect(screen.getByLabelText('Mainline Ch. (m)')).toHaveValue('1200')
+  expect(services.submit).not.toHaveBeenCalled()
+})
+
+it('inspects a native section without treating its roadId as a matching corridor id or losing the draft', () => {
+  const model = twoLevels('road-network-native')
+  model.ok(corridorCommand('shared', 'L1', toDesign(toDraft())))
+  model.ok({ type: 'civil.create_alignment', levelId: 'L2', id: 'axis', name: 'Axis',
+    points: [{ x: 20000, y: -30000 }, { x: 20000, y: 30000 }],
+    profile: [{ stationMm: 0, elevationMm: 0 }, { stationMm: 60000, elevationMm: 600 }] })
+  const lane = [{ use: 'lane', widthMm: 3500, fallPct: 2 }]
+  model.ok({ type: 'civil.layout_road', roadId: 'shared', name: 'Overpass', alignmentId: 'axis', left: lane, right: lane })
+  const { panel, services, document } = openNetwork(model, 'shared')
+  expect(panel.getByText(/Unjoined .*different levels/)).toBeInTheDocument()
+  edit('Alignment name', 'Keep this name')
+  fireEvent.change(screen.getByLabelText('Search civil objects'), { target: { value: 'Overpass' } })
+  expect(screen.queryByText('No matching civil objects.')).toBeNull()
+  expect(panel.getByText('Native · read only')).toBeInTheDocument()
+  fireEvent.click(panel.getByRole('button', { name: /0.000 – 60.000 m/ }))
+  const section = panel.getByRole('table', { name: 'Native road section' })
+  // L2 is 4 m above datum. At 30 m the centre rises 300 mm, and each lane falls outwards 70 mm.
+  expect(section).toHaveTextContent('4.300')
+  expect(section).toHaveTextContent('4.230')
+  edit('Native chainage (m)', '10')
+  expect(section).toHaveTextContent('4.030')
+  edit('Native chainage (m)', '70')
+  expect(panel.getByRole('alert')).toHaveTextContent(/isn't on Overpass/)
+  expect(panel.queryByRole('table')).toBeNull()
+  fireEvent.click(panel.getByRole('button', { name: /0.000 – 60.000 m/ }))
+  expect(panel.getByRole('table')).toHaveTextContent('4.300')
+  expect(document().dirty).toBe(true)
+  expect(screen.getByLabelText('Alignment name')).toHaveValue('Keep this name')
+  expect(services.select).not.toHaveBeenCalled()
+  expect(services.submit).not.toHaveBeenCalled()
+})

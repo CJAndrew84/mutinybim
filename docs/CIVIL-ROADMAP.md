@@ -10,10 +10,18 @@ The Civil pack owns alignment, section and junction geometry. The editor and scr
 
 - [x] Share the station, heading and offset calculations. Check tangents, arcs, transitions and non-zero chainage.
 - [x] Share the tangent return calculation. Check unequal kerb radii in both directions, mainline changes and the side-road tie.
-- [ ] Include both representations in one network. Check mixed crossings, overlapping IDs, stale links, navigation and read scope.
+- [x] Include both representations in one network. Check mixed crossings, overlapping IDs, stale links, navigation and read scope.
 - [ ] Test with the proposed Mill Lane R08 model, verify export and local recovery, then refresh the existing Netlify test bed.
 
-### Geometry checkpoint
+### Network checkpoint
+
+- The script kit and the Civil explorer use the same applied network. Both see native road strips, corridor axes, resolved junctions, open ends and stretches. The graph uses the full centreline for stationing and the trimmed corridor surface for crossing checks. It does not combine quantity schedules or infer a connection from a plan crossing.
+- Select a stretch to inspect its midpoint or select the junction on either arm. Native strips are read-only in the explorer. Existing Civil edits use the normal draft and Apply workflow. The [guide](HIGHWAY-CORRIDORS.md#inspect-the-applied-road-network) covers the controls and the additional script read scope.
+- The graph checks a saved opening and tie against a fresh connection. Stale and overlapping junctions are omitted with a reason. A junction on the opposite side can share the same mainline station. Native sheet calculations continue to read their declared native dependencies.
+- The new editor tests passed for guarded navigation and a native strip group sharing an id with a Civil corridor. The original two editor suites passed nine tests. A browser run on the proposed model found two roads, one junction and three stretches. After a 1 m move and 7.2 m left return, the saved JSON and the reopened network both reflected Ch 1201 m.
+- All 21 changed TypeScript files passed targeted compiler diagnostics under the package configuration and ESLint. This was a scoped check. The whole repository has a separate verification gate.
+
+### Geometry checkpoint · `726a65646`
 
 - Native strip and corridor paths now use the same line and circular arc sampling, tangent turns, mitres, section orientation and offsets. Both add the start chainage to a local distance. Civil retains its analytic transitions, profile curves and template rules.
 - The same tangent construction gives both workflows the opening and tangent distances. Native radii face into the junction. Civil radii face away. Native roads retain skew support. A Civil connection still needs a perpendicular side road and a straight, constant-width mainline through its opening.

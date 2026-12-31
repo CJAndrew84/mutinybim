@@ -181,8 +181,8 @@ export interface RoadJunctionReport {
 /** How the roads in a model join. */
 export interface RoadNetwork {
   readonly nodes: readonly { readonly nodeId: string; readonly kind: "junction" | "end"; readonly name: string; readonly x: number; readonly y: number; readonly roadIds: readonly string[] }[];
-  /** One stretch of one road between two nodes, by station. */
-  readonly edges: readonly { readonly edgeId: string; readonly roadId: string; readonly name: string; readonly fromNode: string; readonly toNode: string; readonly fromStationMm: number; readonly toStationMm: number; readonly lengthM: number }[];
+  /** One stretch by station. For a corridor use corridorId to find its record. Otherwise roadId identifies native strips. */
+  readonly edges: readonly { readonly edgeId: string; readonly roadId: string; readonly corridorId?: string; readonly name: string; readonly fromNode: string; readonly toNode: string; readonly fromStationMm: number; readonly toStationMm: number; readonly lengthM: number }[];
   /** Roads that touch or cross in plan with no junction between them. */
   readonly unjoined: readonly { readonly roadIds: readonly [string, string]; readonly x: number; readonly y: number; readonly message: string }[];
   readonly notRead: readonly { readonly id: string; readonly message: string }[];

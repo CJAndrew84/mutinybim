@@ -34,6 +34,16 @@ The through alignment is **Dale Road** from Ch. 1080.000 to 1320.000. **Mill Lan
 | Mainline kerb gap | Ch. 1187 to 1213 | Ch. 1190.4 to 1209.6 |
 | Outer tangencies on Mill Lane | Ch. 13.5 | Ch. 11.2 |
 
+### Inspect the applied road network
+
+In **Browser → Civil**, expand **Road network**. Proposed has two roads, one junction and three stretches. Select a stretch for its midpoint. Select **Dale Road / Mill Lane** under Dale Road to see the cross section at Ch 1200.000 m. Under Mill Lane the same junction opens the junction editor at Ch 0.000 m because its first 5 m lie inside Dale Road. Apply edits to refresh the network. Cancel a discard prompt to keep your current draft.
+
+Native roads appear alongside corridors. Pick a native stretch and enter a chainage to inspect strip offsets and levels. Native sections are read-only here. Use the native road commands to change the strips. Positive offsets are left looking along increasing chainage. When entering a return radius, the Civil side road faces away from the mainline and the native approach faces towards it.
+
+**Unjoined** identifies a potential plan crossing without a modelled junction. Check the levels before acting. An omitted junction can indicate a stale opening or tie. Review the affected designs before reapplying. The network does not join crossing geometry automatically or add any material quantities.
+
+In a script, call `civil.roadNetwork(ctx)` with `reads: { all: true }`, or read all components, levels, road strips, junctions, corners and `civil.corridor` records. Use `edge.corridorId` to locate an editable corridor. For a native edge, `edge.roadId` identifies the strip group. Graph ids are opaque. Neither kind of road needs a duplicate in the other format.
+
 ### Edit the junction
 
 1. Select **Dale Road** in **Browser → Civil**, then choose **Road junction**. Select **Ch. 1200.000** to see the crossing. Its finished centreline elevation is 0.000 m in local coordinates. The 90 m sag curve passes above the PVI at −0.0675 m.
