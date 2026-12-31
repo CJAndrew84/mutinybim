@@ -4,6 +4,15 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
+## Native road consolidation · in progress
+
+The Civil pack owns alignment, section and junction geometry. The editor and script kit should read the same applied road network. Native strips and versioned corridors retain their own editing commands and identities. No conversion or duplicate road geometry is required.
+
+- [ ] Share the station, heading and offset calculations. Check tangents, arcs, transitions and non-zero chainage.
+- [ ] Share the tangent return calculation. Check unequal kerb radii in both directions, mainline changes and the side-road tie.
+- [ ] Include both representations in one network. Check mixed crossings, overlapping IDs, stale links, navigation and read scope.
+- [ ] Test with the proposed Mill Lane R08 model, verify export and local recovery, then refresh the existing Netlify test bed.
+
 ## Tracking progress
 
 | Phase | Status | Implemented and checked | Next acceptance check |
