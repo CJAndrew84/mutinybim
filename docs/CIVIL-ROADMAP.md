@@ -30,7 +30,8 @@ The [Netlify test bed](https://mutinybim-highways.netlify.app/) published [build
 - The four mixed-network regression cases passed, including a colliding native id, a colliding prefixed id, refusal of incomplete read scope, duplicate claims and opposite arms. Native quantities remain separate. Crossings are a plan review aid and cannot establish clearance or design compliance.
 - The two-tab conflict test preserved the first applied name, blocked the stale tab from exporting IFC and recovered its JSON under a separate workspace. An independent web-ifc read of the fresh Proposed export found IFC4X3_ADD2, two roads, nine alignments, two positioning relationships and pavement meshes of 4,704 and 8,648 triangles. EPSG:27700, the OSGB36 and Newlyn datums, E 425000, N 370000, H 100 m and scale 0.001 were retained.
 - Verification used a disposable desktop Chromium profile with WebGL disabled. Optional policy endpoints returned 404 and the local fallback ran. This does not establish GPU performance, formal IFC compliance or surveyed geometry.
-- `npm run docs` refreshed the generated Civil script reference. A 320-second `check:changed` run against `f92c312d2` ran 42 guard suites. Of 178 tests, 175 passed and two were skipped. The terminology scan took 2.72 seconds against its 2-second limit under load. The command timed out during the documentation recheck. A combined Jest run was killed with exit 137. Separate results above are scoped.
+- `npm run docs` refreshed the generated Civil script reference. A 320-second `check:changed` run against `f92c312d2` ran 42 guard suites. Of 178 tests, 175 passed and two were skipped. The terminology scan took 2.72 seconds against its 2-second limit under load. The command timed out during the documentation recheck. A combined Jest run was killed with exit 137. The isolated rerun of all four terminology tests passed. These scoped results leave the repository-wide gate open.
+- All ten checks from `road-junction-kit.test.ts` and `showcase-road-junction-c135.test.ts` passed using Node’s test runner with tsx and Jest assertions after the combined run exceeded memory. These covered kit lookup, the example, invalid inputs, the skew native junction and imperial and metric sheet proofs. This was a programmatic Showcase check. Interactive Showcase and MCP checks remain open.
 
 ### Network checkpoint · `87174b08b`
 
@@ -52,7 +53,7 @@ The [Netlify test bed](https://mutinybim-highways.netlify.app/) published [build
 
 | Phase | Status | Implemented and checked | Next acceptance check |
 | --- | --- | --- | --- |
-| 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `603fc260a`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. The integrated static build opened Mill Lane with no build warnings. | Finish the full changed-file check, type-check and live MCP/Showcase verification. Review the shared road boundary with maintainers. |
+| 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `603fc260a`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. The integrated static build opened Mill Lane with no build warnings. | Complete the whole-repository checks and interactive MCP/Showcase verification. Review the shared road boundary with maintainers. |
 | 1 · Workspace | In progress | Local status tracks IndexedDB and drafts. A failed write leaves a JSON recovery route. Thirteen storage tests passed against a real model host and simulated transactions. Chromium confirmed saving after Apply, reloading, trapping a stale tab and reopening its recovery JSON separately without overwriting the first tab. | Repeat quota handling on a device, test offline startup and check mobile drawers. Inspect narrow layouts and GPU 3D. |
 | 2 · Alignment | In progress | Local-distance chainage accumulation keeps end snaps and sections consistent. CAD validation checks declared stations, lengths and gradients. 43 tests passed across six suites. | Compare independent reference geometry for transition curves and vertical profiles. |
 | 3 · Corridors | In progress | Shared cross-section frames and offsets verified on Mill Lane. | Independently check assemblies, superelevation, material area and quantities. |
@@ -81,7 +82,7 @@ The commit was fetched from the fork and matched the local source tree. Tests us
 ## January 2027
 
 - **1–8 January** · Retain the verified seed and reconcile the upstream changes above. Build in a clean checkout and repeat local checks.
-- **9–15 January** · Verify Civil workspace, storage recovery, Showcase, MCP and device coverage. Review larger road networks and cross-package editing limits.
+- **9–15 January** · Repeat storage recovery on devices and verify interactive Showcase and MCP. Review larger road networks and cross-package editing limits.
 - **16–22 January** · Separate patches by dependency, record exact evidence and confirm contribution rights and DCO.
 - **23–31 January** · Review a first contribution with the author. Submit only with approval and track maintainer feedback.
 
