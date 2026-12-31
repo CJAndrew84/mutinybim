@@ -38,6 +38,10 @@ The existing [Netlify test bed](https://mutinybim-highways.netlify.app/?stage=na
 
 The live two-dimensional workflow reproduced the alignment edit, refusal checks, history, local reload, JSON reopening and independent kerb-radius change. The first 3D attempt received an HTTP 503 for the orientation controls. That file subsequently matched the tested asset on both URLs. A fresh Chromium 158 session with software WebGL2 rendered the junction, selected `r08-mill-l1` and reported no page or shader errors. Its saved model matched the local result. Optional local policy lookups still return 404 on the static host.
 
+Across ten Civil suites, 122 of 123 tests passed on the first run. The 2 km grading case took 8.63 s under concurrent load and passed its unchanged 8 s limit on rerun. The editor (8 tests), script kit (12), IFC export (3) and Showcase C-123 (4) passed, including sheet overlap checks in metric and imperial units. The road-corridor example applied ten edits. Targeted TypeScript diagnostics and lint passed for the 42 implementation files.
+
+The combined `npm run check:changed` run did not pass. The source guard timing test passed on rerun and all 12 active Station 9 checks passed using `node --import tsx benchmarks/station-9/run.mts --ci`. The licence check passed in an isolated checkout with the authority dependencies installed and the copied-code record refreshed. Its generated third-party inventory still differed from the tracked file. Repository-wide type checking and type-aware lint were killed under memory pressure. Rerun the combined check and the wider test suite in CI before proposing integration.
+
 The Civil changes follow the generic path commit in a separate commit. Contribution sign-off, review and any upstream PR remain with the contributor. Hardware rendering, an interactive Showcase and MCP session, and checks against an independent road-design package remain open.
 
 ## Native horizontal and vertical editing · earlier test bed milestone
