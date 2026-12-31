@@ -2,12 +2,13 @@
 'use client'
 
 import { useState } from 'react'
-import { ArrowUpRight, Crosshair, Download, Plus, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Crosshair, Download, Plus, Radius, Trash2 } from 'lucide-react'
 import { Button, FieldHint, Input, Label, NativeSelect } from '@permitzip/bim-ui'
 import { corridorHit, type CorridorDesign, type OffsetAlignment } from '@permitzip/bim-pack-civil/ui'
 import { Measure } from './CivilMeasure'
 import { metres, type CivilSession } from './civil-session'
 import { TaperDesigner } from './TaperDesigner'
+import { returnExits } from './kerb-session'
 import { WidthControls } from './TemplateDesigner'
 import { download } from './CivilTools'
 
@@ -18,13 +19,20 @@ const pair = 'grid min-w-0 grid-cols-2 gap-2'
 const group = 'flex min-w-0 flex-col gap-2 border-t border-(--mutiny-border) pt-3'
 
 function shape(path: OffsetAlignment) {
-  const [a, b] = path.points
-  if (!a || !b) return ''
-  if (a.bulge) {
-    const r = Math.hypot(b.x - a.x, b.y - a.y) / Math.SQRT2
-    return 'M' + a.x + ',' + a.y + ' A' + r + ',' + r + ' 0 0 ' + (a.bulge > 0 ? '1 ' : '0 ') + b.x + ',' + b.y
+  const a = path.points[0]
+  if (!a) return ''
+  let d = 'M' + a.x + ',' + a.y
+  for (let i = 1; i < path.points.length; i++) {
+    const start = path.points[i - 1], end = path.points[i]
+    if (!start || !end) continue
+    const b = start.bulge
+    if (b) {
+      const r = Math.hypot(end.x - start.x, end.y - start.y) * (1 + b * b) / (4 * Math.abs(b))
+      d += ' A' + r + ',' + r + ' 0 ' + (Math.abs(b) > 1 ? '1 ' : '0 ') + (b > 0 ? '1 ' : '0 ')
+    } else d += ' L'
+    d += end.x + ',' + end.y
   }
-  return 'M' + path.points.map(p => p.x + ',' + p.y).join('L')
+  return d
 }
 
 export function OffsetOverlay({ s }: Props) {
@@ -61,7 +69,7 @@ function Kerbs({ s }: Props) {
         <Measure title="Width (mm)" value={k.widthMm} commit={widthMm => s.change({ kerb: { ...k, widthMm } })} reject={s.fail} />
         <Measure title="Upstand (mm)" value={k.upstandMm} commit={upstandMm => s.change({ kerb: { ...k, upstandMm } })} reject={s.fail} />
       </div>
-      <FieldHint>Both edges · 160 mm below pavement level. Kerbs follow the tapers and stop at openings.</FieldHint>
+      <FieldHint>Kerbs extend 160 mm below pavement level unless a return has its own depth. Kerbs follow tapers and stop at openings.</FieldHint>
     </>}
   </div>
 }
@@ -69,6 +77,7 @@ function Kerbs({ s }: Props) {
 export function JunctionDesigner({ s }: Props) {
   const { design, road, others, change, seek, stationMm } = s
   const j = design.junction
+  const reach = returnExits(j)
   const children = others.filter(r => r.design.junction?.mainId === road?.id && !!road)
   const options = others.filter(r => !r.design.junction && r.levelId === s.levelId)
   const [parent, select] = useState('')
@@ -91,7 +100,8 @@ export function JunctionDesigner({ s }: Props) {
         <Button size="sm" variant="outline" className="justify-between" onClick={() => s.choose(child)}>{child.design.name}<ArrowUpRight /></Button>
         <Button size="sm" variant="ghost" className="justify-start" onClick={() => seek(connection.stationMm)}>
           <Crosshair /> Ch. {metres(connection.stationMm)} · {connection.side}</Button>
-        <div>Return radii {metres(connection.leftRadiusMm)} / {metres(connection.rightRadiusMm)} m</div>
+        <div>Entry radii {metres(connection.leftRadiusMm)} / {metres(connection.rightRadiusMm)} m</div>
+        <Button size="sm" variant="outline" onClick={() => s.kerb.corridor(child.id)}><Radius />Design kerb returns</Button>
       </div>
     })}
     <TaperDesigner key={s.road?.id} s={s} />
@@ -123,10 +133,11 @@ export function JunctionDesigner({ s }: Props) {
           <Measure title="Left radius (m)" value={j.leftRadiusMm / 1000} commit={v => update({ leftRadiusMm: v * 1000 })} reject={s.fail} />
           <Measure title="Right radius (m)" value={j.rightRadiusMm / 1000} commit={v => update({ rightRadiusMm: v * 1000 })} reject={s.fail} />
         </div>
-        {design.tie && <div className={group}>
+        <Button size="sm" variant="outline" onClick={() => s.kerb.enter()}><Radius />Design kerb returns</Button>
+        {design.tie && reach && s.report && <div className={group}>
           <strong>Points of tangency</strong>
           <div className="flex justify-between"><span>Side road Ch.</span><span>Level {metres(design.tie.levelMm)} m</span></div>
-          {([['Mouth', 0], ['Left', j.leftRadiusMm], ['Right', j.rightRadiusMm]] as const).map(([label, r]) => {
+          {([['Mouth', 0], ['Left', reach.left], ['Right', reach.right]] as const).map(([label, r]) => {
             const ch = design.startStationMm + (design.tie?.setbackMm ?? 0) + r
             return <Button key={label} size="sm" variant="ghost" className="justify-between" onClick={() => {
               s.selectOffset(label + ' kerb return')

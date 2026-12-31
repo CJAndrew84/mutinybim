@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import {
   ArrowRightLeft, Cable, Calculator, ChartSpline, Construction, GitMerge, HardHat, LibraryBig, ListChecks,
-  Mountain, ScanLine, Spline, TrafficCone, Truck, Waypoints,
+  Mountain, Radius, ScanLine, Spline, TrafficCone, Truck, Waypoints,
 } from 'lucide-react'
 import type { Mode } from './civil-session'
 import type { RibbonCommand } from '../ribbon/types'
@@ -33,7 +33,12 @@ export const civilModes = {
   Junction: {
     id: 'junction', label: 'Road junction', icon: GitMerge,
     description: 'Connect a side road to the main alignment and adjust kerb return radii',
-    keywords: ['junction', 'intersection', 'mainline', 'tie-in', 'kerb return', 'curb return'],
+    keywords: ['junction', 'intersection', 'mainline', 'tie-in'],
+  },
+  Kerb: {
+    id: 'kerb', label: 'Kerb Return Alignment Designer', icon: Radius,
+    description: 'Pick two road edges and design linked kerb returns in plan and profile',
+    keywords: ['kerb return', 'curb return', 'corner', 'fillet', 'compound radius', 'kerb alignment'],
   },
   Offsets: {
     id: 'offsets', label: 'Offset alignments', icon: Waypoints,

@@ -10090,15 +10090,15 @@ export default defineScript({
   },
   {
     name: "civil.junction",
-    summary: "Join a side road to a through road (a T-junction) with a radius at each corner. You give the radii: none is assumed. The through road's lanes run on. Its curb, sidewalk or verge opens and turns each corner as its own elements, the side road's strips stop at the mouth, and the mouth is paved between them, so nothing is counted twice. It is worked out from both roads each time, so it follows them. Run the side road's centreline to the through road's. Both must be straight there, and the strips outside the lanes must match in order, width and height. Two side roads facing each other make a crossroads. Refuses, in words, a curved approach, an angle under 15 degrees, corners that don't fit and edges that differ. replace: true changes a junction and keeps its ids. No road standard is checked. Returns the junction's id.",
+    summary: "Join a side road to a through road (a T-junction) with a radius at each corner. Enter both radii looking towards the through road. For a compound kerb return, give leftReturn or rightReturn an exitRadius and optional splitPct of the turn. A signed lift shapes a parabola between the fixed edge levels. Use depth on a return to override its kerb depth. The through road's lanes run on. Its curb, sidewalk or verge opens and turns each corner as its own elements, the side road's strips stop at the mouth, and the mouth is paved between them, so nothing is counted twice. It is worked out from both roads each time, so it follows them. Run the side road's centreline to the through road's. Both must be straight there, and the strips outside the lanes must match in order, width and height. Two side roads facing each other make a crossroads. Refuses, in words, a curved approach, an angle under 15 degrees, corners that don't fit and edges that differ. replace: true changes a junction and keeps its ids. No road standard is checked. Returns the junction's id.",
     signature: "junction(ctx: ScriptContext, spec: JunctionSpec): string",
     topics: ["road", "junction", "intersection", "t-junction", "tee", "side road", "curb return", "corner radius", "C-135"],
-    searchPhrases: ["join two roads", "road intersection", "curb returns at a side street", "crossroads"],
+    searchPhrases: ["join two roads", "road intersection", "curb returns at a side street", "crossroads", "kerb return alignment designer", "compound kerb radius", "parabolic kerb return profile"],
     example: kitExampleSource("road-junction"),
   },
   {
     name: "civil.junctionReport",
-    summary: "One junction: where the centrelines meet, the angle, the station where the side road's lanes stop, the grade across the mouth, each corner's radius and stations, and the area and volume of the mouth and each corner strip. problems says when its roads no longer fit it. Edits nothing. The live sheet block civil.road_junction prints it on a junction.",
+    summary: "One junction: where the centrelines meet, the angle, the station where the side road's lanes stop, the grade across the mouth, each corner's radii, deflection, split, lift, length, tangent stations and end levels, and the area and volume of the mouth and each corner strip. problems says when its roads no longer fit it. Edits nothing. The live sheet block civil.road_junction prints it on a junction.",
     signature: "junctionReport(ctx: ScriptContext, junction: string): RoadJunctionReport",
     topics: ["road", "junction", "intersection", "t-junction", "tee", "side road", "curb return", "corner radius", "C-135", "junction quantities"],
     searchPhrases: ["junction paving area", "curb return quantities", "grade across a junction"],

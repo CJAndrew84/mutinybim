@@ -19752,7 +19752,13 @@ export interface CivilCorridorDesign {
   /** Nominal kerb strip on each unobstructed road edge. */
   readonly kerb?: { readonly widthMm: number; readonly upstandMm: number };
   /** The side road starts at the mainline axis. Radii are relative to travel along the side road. */
-  readonly junction?: { readonly mainId: string; readonly stationMm: number; readonly side: "left" | "right"; readonly leftRadiusMm: number; readonly rightRadiusMm: number };
+  readonly junction?: {
+    readonly mainId: string; readonly stationMm: number; readonly side: "left" | "right";
+    readonly leftRadiusMm: number; readonly rightRadiusMm: number;
+    /** Optional second radius, share of turn on first arc, signed rise above chord and total kerb depth. */
+    readonly leftReturn?: { readonly exitRadiusMm?: number; readonly splitPct?: number; readonly liftMm?: number; readonly depthMm?: number };
+    readonly rightReturn?: { readonly exitRadiusMm?: number; readonly splitPct?: number; readonly liftMm?: number; readonly depthMm?: number };
+  };
   /** Solved by the corridor command. These cached values keep a detached solid reproducible. */
   readonly tie?: { readonly setbackMm: number; readonly grade: number; readonly backGrade?: number; readonly aheadGrade?: number; readonly levelMm: number };
   readonly openings?: readonly { readonly side: "left" | "right"; readonly fromMm: number; readonly toMm: number; readonly stationMm?: number }[];
@@ -21397,6 +21403,11 @@ export interface JunctionSpec {
   readonly end?: "start" | "end";
   /** Radius of the lane edge at each corner, or one for each, looking from the side road toward the through road. */
   readonly radius: Measure | { readonly left: Measure; readonly right: Measure };
+  /** From the through tangent to the side tangent. Optional exit radius creates two tangent arcs.
+   * Split is the entry share of the turn (1 to 99%, default 50). Lift is measured vertically from
+   * the chord at half length. Depth overrides only the kerb strip, measured down from its top. */
+  readonly leftReturn?: { readonly exitRadius?: Measure; readonly splitPct?: number; readonly lift?: Measure; readonly depth?: Measure };
+  readonly rightReturn?: JunctionSpec["leftReturn"];
   /** The mouth's paving. Default: the side road's lane beside its centreline. */
   readonly depth?: Measure;
   readonly material?: string;
@@ -21421,7 +21432,11 @@ export interface RoadJunctionReport {
   readonly angleDeg: number | null;
   /** From the through road's lane edge into the side road, + up. */
   readonly mouthGradePct: number | null;
-  readonly corners: readonly { readonly corner: "left" | "right"; readonly radiusMm: number; readonly throughStationMm: number; readonly sideStationMm: number }[];
+  readonly corners: readonly {
+    readonly corner: "left" | "right"; readonly radiusMm: number; readonly throughStationMm: number; readonly sideStationMm: number;
+    readonly exitRadiusMm?: number; readonly splitPct?: number; readonly liftMm?: number; readonly depthMm?: number;
+    readonly lengthMm: number; readonly turnDeg: number; readonly startElevationMm: number; readonly endElevationMm: number;
+  }[];
   readonly parts: readonly RoadJunctionPart[];
   readonly problems: readonly string[];
   readonly notChecked: readonly string[];

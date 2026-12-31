@@ -86,7 +86,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`civil.roadGround`](#civilroadground): A road against a grading surface: at each station the road's finished height, the ground, the cut and fill areas and how far each side slope runs, and the cut and fill volumes in all.
 - [`civil.gradeRoad`](#civilgraderoad): Make a proposed grading surface from a road: the underside of its layers, or its finished top, with side slopes out to the ground you name.
 - [`civil.junction`](#civiljunction): Join a side road to a through road (a T-junction) with a radius at each corner.
-- [`civil.junctionReport`](#civiljunctionreport): One junction: where the centrelines meet, the angle, the station where the side road's lanes stop, the grade across the mouth, each corner's radius and stations, and the area and volume of the mouth and each corner strip. problems says when its roads no longer fit it.
+- [`civil.junctionReport`](#civiljunctionreport): One junction: where the centrelines meet, the angle, the station where the side road's lanes stop, the grade across the mouth, each corner's radii, deflection, split, lift, length, tangent stations and end levels, and the area and volume of the mouth and each corner strip. problems says when its roads no longer fit it.
 - [`civil.roadNetwork`](#civilroadnetwork): Read native roads and saved corridors as stretches between junctions and ends.
 - [`civil.reviewCadastralParcel`](#civilreviewcadastralparcel): Reads one parcel boundary from a GeoJSON or WKT file (one polygon, one ring, no holes) in the saved site's projected CRS and places it in the model through the site frame: base point, true north, linear unit and grid scale.
 - [`civil.reviewCadastralParcels`](#civilreviewcadastralparcels): Reads every parcel in one GeoJSON FeatureCollection (with a crs member), WKT GEOMETRYCOLLECTION, WKT MULTIPOLYGON or WKT file with one POLYGON per line, in the saved site's projected CRS, for lot consolidation.
@@ -3624,7 +3624,7 @@ export default defineScript({
 
 ## civil.junction
 
-Join a side road to a through road (a T-junction) with a radius at each corner. You give the radii: none is assumed. The through road's lanes run on. Its curb, sidewalk or verge opens and turns each corner as its own elements, the side road's strips stop at the mouth, and the mouth is paved between them, so nothing is counted twice. It is worked out from both roads each time, so it follows them. Run the side road's centreline to the through road's. Both must be straight there, and the strips outside the lanes must match in order, width and height. Two side roads facing each other make a crossroads. Refuses, in words, a curved approach, an angle under 15 degrees, corners that don't fit and edges that differ. replace: true changes a junction and keeps its ids. No road standard is checked. Returns the junction's id.
+Join a side road to a through road (a T-junction) with a radius at each corner. Enter both radii looking towards the through road. For a compound kerb return, give leftReturn or rightReturn an exitRadius and optional splitPct of the turn. A signed lift shapes a parabola between the fixed edge levels. Use depth on a return to override its kerb depth. The through road's lanes run on. Its curb, sidewalk or verge opens and turns each corner as its own elements, the side road's strips stop at the mouth, and the mouth is paved between them, so nothing is counted twice. It is worked out from both roads each time, so it follows them. Run the side road's centreline to the through road's. Both must be straight there, and the strips outside the lanes must match in order, width and height. Two side roads facing each other make a crossroads. Refuses, in words, a curved approach, an angle under 15 degrees, corners that don't fit and edges that differ. replace: true changes a junction and keeps its ids. No road standard is checked. Returns the junction's id.
 
 ```ts
 junction(ctx: ScriptContext, spec: JunctionSpec): string
@@ -3632,7 +3632,7 @@ junction(ctx: ScriptContext, spec: JunctionSpec): string
 
 Topics: road, junction, intersection, t-junction, tee, side road, curb return, corner radius, C-135
 
-Search phrases: join two roads, road intersection, curb returns at a side street, crossroads
+Search phrases: join two roads, road intersection, curb returns at a side street, crossroads, kerb return alignment designer, compound kerb radius, parabolic kerb return profile
 
 <details><summary>Example script</summary>
 
@@ -3669,9 +3669,15 @@ export default defineScript({
     const side = civil.road(ctx, { alignment: well, name: "Well Lane", both: [lane(3), ...edge] });
     ctx.report("Before", { unjoined: civil.roadNetwork(ctx).unjoined.map((u) => u.message) });
 
-    const junction = civil.junction(ctx, { name: "High Street at Well Lane", through, side, radius: { left: m(6), right: m(8) } });
+    // Looking into High Street, the left kerb uses two tangent arcs. The
+    // vertical curve rises 40 mm above the chord and ties to both road edges.
+    const junction = civil.junction(ctx, {
+      name: "High Street at Well Lane", through, side, radius: { left: m(6), right: m(8) },
+      leftReturn: { exitRadius: m(7), splitPct: 50, lift: mm(40), depth: mm(500) },
+    });
     const read = civil.junctionReport(ctx, junction), network = civil.roadNetwork(ctx);
     ctx.report("After", {
+      returns: read.corners,
       stationM: (read.throughStationMm ?? NaN) / 1000, lanesStopAtM: (read.mouthStationMm ?? NaN) / 1000, gradePct: read.mouthGradePct?.toFixed(2),
       parts: read.parts.map((p) => `${p.name}: ${p.areaM2?.toFixed(2)} m²`),
       stretches: network.edges.map((e) => `${e.name}, ${e.lengthM.toFixed(1)} m`), unjoined: network.unjoined.length, problems: read.problems,
@@ -3690,7 +3696,7 @@ export default defineScript({
 
 ## civil.junctionReport
 
-One junction: where the centrelines meet, the angle, the station where the side road's lanes stop, the grade across the mouth, each corner's radius and stations, and the area and volume of the mouth and each corner strip. problems says when its roads no longer fit it. Edits nothing. The live sheet block civil.road_junction prints it on a junction.
+One junction: where the centrelines meet, the angle, the station where the side road's lanes stop, the grade across the mouth, each corner's radii, deflection, split, lift, length, tangent stations and end levels, and the area and volume of the mouth and each corner strip. problems says when its roads no longer fit it. Edits nothing. The live sheet block civil.road_junction prints it on a junction.
 
 ```ts
 junctionReport(ctx: ScriptContext, junction: string): RoadJunctionReport
@@ -3735,9 +3741,15 @@ export default defineScript({
     const side = civil.road(ctx, { alignment: well, name: "Well Lane", both: [lane(3), ...edge] });
     ctx.report("Before", { unjoined: civil.roadNetwork(ctx).unjoined.map((u) => u.message) });
 
-    const junction = civil.junction(ctx, { name: "High Street at Well Lane", through, side, radius: { left: m(6), right: m(8) } });
+    // Looking into High Street, the left kerb uses two tangent arcs. The
+    // vertical curve rises 40 mm above the chord and ties to both road edges.
+    const junction = civil.junction(ctx, {
+      name: "High Street at Well Lane", through, side, radius: { left: m(6), right: m(8) },
+      leftReturn: { exitRadius: m(7), splitPct: 50, lift: mm(40), depth: mm(500) },
+    });
     const read = civil.junctionReport(ctx, junction), network = civil.roadNetwork(ctx);
     ctx.report("After", {
+      returns: read.corners,
       stationM: (read.throughStationMm ?? NaN) / 1000, lanesStopAtM: (read.mouthStationMm ?? NaN) / 1000, gradePct: read.mouthGradePct?.toFixed(2),
       parts: read.parts.map((p) => `${p.name}: ${p.areaM2?.toFixed(2)} m²`),
       stretches: network.edges.map((e) => `${e.name}, ${e.lengthM.toFixed(1)} m`), unjoined: network.unjoined.length, problems: read.problems,
@@ -3801,9 +3813,15 @@ export default defineScript({
     const side = civil.road(ctx, { alignment: well, name: "Well Lane", both: [lane(3), ...edge] });
     ctx.report("Before", { unjoined: civil.roadNetwork(ctx).unjoined.map((u) => u.message) });
 
-    const junction = civil.junction(ctx, { name: "High Street at Well Lane", through, side, radius: { left: m(6), right: m(8) } });
+    // Looking into High Street, the left kerb uses two tangent arcs. The
+    // vertical curve rises 40 mm above the chord and ties to both road edges.
+    const junction = civil.junction(ctx, {
+      name: "High Street at Well Lane", through, side, radius: { left: m(6), right: m(8) },
+      leftReturn: { exitRadius: m(7), splitPct: 50, lift: mm(40), depth: mm(500) },
+    });
     const read = civil.junctionReport(ctx, junction), network = civil.roadNetwork(ctx);
     ctx.report("After", {
+      returns: read.corners,
       stationM: (read.throughStationMm ?? NaN) / 1000, lanesStopAtM: (read.mouthStationMm ?? NaN) / 1000, gradePct: read.mouthGradePct?.toFixed(2),
       parts: read.parts.map((p) => `${p.name}: ${p.areaM2?.toFixed(2)} m²`),
       stretches: network.edges.map((e) => `${e.name}, ${e.lengthM.toFixed(1)} m`), unjoined: network.unjoined.length, problems: read.problems,

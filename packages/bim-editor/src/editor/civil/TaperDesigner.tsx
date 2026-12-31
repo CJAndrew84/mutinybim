@@ -2,6 +2,7 @@
 import { useState } from 'react'
 import { Alert, Button, FieldHint } from '@permitzip/bim-ui'
 import { Measure } from './CivilMeasure'
+import { returnExits } from './kerb-session'
 import { metres, type CivilSession } from './civil-session'
 
 /** Generate editable width controls. Keep existing controls beyond the two tie-ins. */
@@ -9,7 +10,8 @@ export function TaperDesigner({ s }: { s: CivilSession }) {
   const { design: d, end } = s
   const mouth = d.openings?.[0]
   const start = d.startStationMm
-  const tie = d.tie && d.junction ? start + d.tie.setbackMm + Math.max(d.junction.leftRadiusMm, d.junction.rightRadiusMm) : null
+  const reach = returnExits(d.junction)
+  const tie = d.tie && reach ? start + d.tie.setbackMm + Math.max(reach.left, reach.right) : null
   const widths = d.widths ?? []
   const leftMm = d.template.at(-1)?.offsetMm ?? 0, rightMm = -(d.template[0]?.offsetMm ?? 0)
   const stop = mouth?.toMm ?? tie ?? start

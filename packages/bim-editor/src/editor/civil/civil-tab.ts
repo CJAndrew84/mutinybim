@@ -135,7 +135,7 @@ export function civilTab(c: CivilRibbon, select: RibbonGroup): RibbonTab {
   }
   const connect: RibbonGroup = {
     id: 'civil.connections', label: 'Connections',
-    commands: [mode('Junction'), mode('Offsets'), mode('Networks')],
+    commands: [mode('Junction'), mode('Kerb'), mode('Offsets'), mode('Networks')],
   }
   const analyze: RibbonGroup = {
     id: 'civil.analysis', label: 'Analysis',

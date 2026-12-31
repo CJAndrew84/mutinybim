@@ -2,9 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { commit, syntheticSiteModel } from "./fixtures/synthetic-site";
 import { corridorCommand, readCorridor } from "../src/corridor-model";
-import { offsetAlignments } from "../src/offset-alignments";
+import { civilDxf } from "../src/field-export";
+import { civilExchange, civilProjectJson, readCivilProject } from "../src/civil-exchange";
+import { CORRIDOR_KIND_ROW } from "../src/corridor-graphics";
+import { CORRIDOR_IFC } from "../src/corridor-ifc";
+import { gridFrame } from "../src/landxml-frame";
+import { offsetAxesXml } from "../src/landxml-write";
+import { corridorReturnProfile, offsetAlignments } from "../src/offset-alignments";
 import { kerbStrips } from "../src/kerb-solids";
-import { buildCorridor } from "../src/corridor-geometry";
+import { buildCorridor, corridorSectionAt } from "../src/corridor-geometry";
 import { solveJunction } from "../src/road-junction-solve";
 import type { CorridorDesign } from "../src/corridor-types";
 
@@ -117,4 +123,99 @@ it("edits a single return independently and carries station-based tapers into of
   const child = readCorridor(updated.elements.spur).design;
   const found = offsetAlignments(child, buildCorridor(child)).find(o => o.name === "Verge");
   expect(found?.points.find(p => p.stationMm === 30000)?.x).toBeCloseTo(6000);
+});
+
+const leftReturn = { exitRadiusMm: 9000, splitPct: 100 / 3, liftMm: 60, depthMm: 355 };
+const compound = { ...side, junction: { ...junction, leftRadiusMm: 6000, leftReturn } };
+
+it("keeps both arcs, a local lifted profile and one kerb assembly tied to their parents after a move", () => {
+  const base = fixture();
+  const model = commit(base, corridorCommand("spur", "lvl-site", compound, readCorridor(base.elements.spur).version));
+  const parent = readCorridor(model.elements.thru), child = readCorridor(model.elements.spur);
+  // Start east, turn 30° at R6 and 60° at R9. Projection along the main road
+  // = 6 sin(30°) + 9 (1 - sin(30°)). Side reach = 6 + (9 - 6) cos(30°).
+  const through = 1200000 - 3400 - 7500, exit = 5000 + 6000 + 1500 * Math.sqrt(3);
+  expect(parent.design.openings?.[0]?.fromMm).toBeCloseTo(through, 6);
+  expect(parent.design.openings?.[0]?.toMm).toBeCloseTo(1209600, 6);
+  const d = child.design, g = buildCorridor(d);
+  const controls = offsetAlignments(d, g)[0]?.points;
+  expect(controls).toHaveLength(3);
+  expect(controls?.[0]?.x).toBeCloseTo(-10900, 6);
+  expect(controls?.[0]?.bulge).toBeCloseTo(Math.tan(Math.PI / 24), 10);
+  expect(controls?.[1]?.x).toBeCloseTo(-7900, 6);
+  expect(controls?.[1]?.y).toBeCloseTo(5000 + 6000 * (1 - Math.sqrt(3) / 2), 6);
+  expect(controls?.[1]?.bulge).toBeCloseTo(Math.tan(Math.PI / 12), 10);
+  expect(controls?.[2]?.x).toBeCloseTo(-3400, 6);
+  expect(controls?.[2]?.y).toBeCloseTo(exit, 6);
+  expect(controls?.[2]?.stationMm).toBeCloseTo(4000 * Math.PI, 6);
+  const z0 = corridorSectionAt(main, through).points.at(-1)?.z ?? NaN;
+  const z1 = corridorSectionAt({ ...d, junction: undefined, tie: undefined }, exit).points.at(-1)?.z ?? NaN;
+  const profile = corridorReturnProfile(d, g, "left");
+  expect(profile[0]?.elevationMm).toBeCloseTo(z0, 6);
+  expect(profile.at(-1)?.elevationMm).toBeCloseTo(z1, 6);
+  expect(profile.find(p => Math.abs(p.stationMm - 2000 * Math.PI) < .0001)?.elevationMm).toBeCloseTo((z0 + z1) / 2 + 60, 6);
+  // At half-length the turned angle is 30° + (1000π / 9000) radians.
+  const half = exit - 9000 * Math.cos(50 * Math.PI / 180);
+  expect(corridorSectionAt(d, half).points.at(-1)?.z).toBeCloseTo((z0 + z1) / 2 + 60, 6);
+  const strips = kerbStrips(d, g);
+  expect(strips).toHaveLength(3);
+  expect(strips[0]?.sections.at(-1)?.stationMm).toBeCloseTo(exit, 6);
+  expect(strips[1]?.sections[0]?.stationMm).toBeCloseTo(exit, 6);
+  for (const [i, strip] of strips.entries()) {
+    expect(strip.volumeM3 / strip.planAreaM2).toBeCloseTo(i === 0 ? .355 : .285, 8);
+  }
+  const el = model.elements.spur;
+  if (!el) throw new Error("Missing return model.");
+  const context = { elements: model.elements, floorMm: 0 };
+  const mesh = CORRIDOR_KIND_ROW.solid?.(el, context);
+  const prisms = CORRIDOR_KIND_ROW.solid?.(el, { ...context, whole: true });
+  if (mesh?.form !== "mesh" || prisms?.form !== "prisms") throw new Error("Missing return solids.");
+  const count = [g, ...strips].reduce((n, piece) => n + piece.faces.length, 0);
+  expect(mesh.convex).toHaveLength(count);
+  expect(prisms.blocks).toHaveLength(count);
+  expect(Array.from(mesh.indices).every(i => i >= 0 && i < mesh.positionsMm.length / 3)).toBe(true);
+  expect(prisms.blocks.some(b => Math.abs(b.z1 - b.z0 - 355) < 1e-6)).toBe(true);
+  const moved = commit(model, corridorCommand("thru", "lvl-site", {
+    ...main, alignment: main.alignment.map(p => ({ ...p, yMm: p.yMm + 500 })),
+  }, parent.version));
+  const saved = readCorridor(moved.elements.spur).design;
+  expect(saved.junction?.leftReturn).toEqual(leftReturn);
+  expect(offsetAlignments(saved, buildCorridor(saved))[0]?.points.at(-1)?.y).toBeCloseTo(exit + 500, 6);
+});
+
+it("preserves both tangential curves and the analytic return parabola on exchange", () => {
+  const base = fixture();
+  const model = commit(base, corridorCommand("spur", "lvl-site", compound, readCorridor(base.elements.spur).version));
+  const saved = readCivilProject(civilProjectJson(model), "Compound return");
+  const record = saved.elements.spur;
+  if (!record) throw new Error("Missing side road.");
+  const d = readCorridor(record).design;
+  expect(d.junction?.leftReturn).toEqual(leftReturn);
+  const view = civilExchange(saved);
+  const last = view.corridors.find(c => c.id === "spur")?.offsets.find(o => o.name === "Left kerb return")?.points.at(-1);
+  if (!last) throw new Error("Missing return endpoint.");
+  // The DXF follows the sampled 3D pavement all the way past the radius change.
+  const dxf = civilDxf(view);
+  expect(dxf).toContain(["VERTEX", "8", "RETURN", "10", last.x, "20", last.y, "30", last.z, "70", "32", "0", "SEQEND"].join("\r\n"));
+  const xml = offsetAxesXml(gridFrame(), d, buildCorridor(d)).find(p => p.name.endsWith("Left kerb return"))?.xml;
+  expect(xml?.match(/<Curve /g)).toHaveLength(2);
+  expect(xml).toContain('<ParaCurve length="12.566370614">');
+  const axis = CORRIDOR_IFC.relations(record, saved.elements).facility?.axes.find(a => a.name === "Left kerb return");
+  expect(axis?.horizontal).toHaveLength(3);
+  expect(Math.abs(axis?.horizontal[0]?.startRadius ?? NaN)).toBeCloseTo(6000, 6);
+  expect(Math.abs(axis?.horizontal[1]?.startRadius ?? NaN)).toBeCloseTo(9000, 6);
+  const curve = axis?.vertical[0];
+  expect(curve?.run).toBeCloseTo(4000 * Math.PI, 6);
+  expect((curve?.startGrade ?? NaN) - (curve?.endGrade ?? NaN)).toBeCloseTo(8 * 60 / (4000 * Math.PI), 8);
+});
+
+it("rejects collapsed exit kerbs, shallow assemblies, unsupported splits and tangent overruns", () => {
+  const model = fixture();
+  const change = (control: Partial<typeof leftReturn>) => commit(model, corridorCommand("spur", "lvl-site", {
+    ...compound, junction: { ...compound.junction, leftReturn: { ...leftReturn, ...control } },
+  }, readCorridor(model.elements.spur).version));
+  expect(() => change({ exitRadiusMm: 150 })).toThrow(/kerb width/);
+  expect(() => change({ depthMm: 125 })).toThrow(/upstand/);
+  expect(() => change({ splitPct: 100 })).toThrow(/splitPct/);
+  expect(() => change({ exitRadiusMm: 100000 })).toThrow(/initial tangent/);
 });

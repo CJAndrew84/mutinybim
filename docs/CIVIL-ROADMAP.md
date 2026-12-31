@@ -4,6 +4,27 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
+## Kerb Return Alignment Designer · 31 December 2026
+
+[Mill Lane walkthrough](HIGHWAY-CORRIDORS.md#create-or-adjust-kerb-returns) · [Road junction script](../packages/bim-script/examples/road-junction.ts) · [Tangent geometry tests](../packages/bim-pack-civil/__tests__/kerb-return-plan.test.ts) · [Editor tests](../packages/bim-editor/__tests__/civil-kerb-session.test.tsx)
+
+- [x] Use one Civil calculation for single and compound returns. Solve the individual entry and exit tangent distances. Rebuild cuts, strips, quantities and the side-road tie with their parents.
+- [x] Pick the through edge and approach in plan. Start new native junctions and corridor connections, or reopen the current pair. Keep the existing model revision and permissions checks.
+- [x] Edit each side, hold the two tie levels, specify a signed parabolic midpoint lift and set a per-return kerb depth. Keep the parent widths and upstands.
+- [x] Check both Mill Lane workflows in Chromium, including new connections on disposable copies, independent corner edits, draft and model history, local reload and JSON read-back.
+- [x] Open the edited native model in software WebGL2 and select a strip on Mill Lane.
+- [ ] Redeploy to the existing Netlify test bed and verify the live workflows.
+
+### Geometry and coverage
+
+The entry share splits the total turn, measured from the through road. A 6 m arc over 30° followed by a 9 m arc over 60° gives a length of 4π m, a 7.500 m entry setback and an 8.598076 m exit setback. Mill Lane’s 3.4 m half width and the 5 m mainline half width put the native left tangencies at Ch 1210.900 and Ch 13.598076. The corridor left tangency is at Ch 1189.100 because that convention faces the opposite direction. Both browsers and calculated coordinates must agree.
+
+For a +60 mm midpoint lift and 355 mm kerb depth, the saved native edit changed only the junction and left kerb strip. The parent axes and opposite corner stayed unchanged. A 145 m exit radius ran past the straight approach and was refused. A separate exercise removed the existing connection from disposable copies of both Mill Lane stages, picked the parent edges and created new returns of 7.5 m and 7.2 m. No fixture changes are needed in the published models.
+
+The direct R08 sweep exercised 70 combinations across Proposed, Existing, Studies, Coordination and Assemblies. It checked both sides, sections, levels, closed kerb solids and parent ties. Connected corridors export the compound return and profile through the existing IFC and LandXML paths. These tests do not establish downstream design-package interoperability or conformance to a road standard.
+
+Native roads support straight skew approaches at 15° or more. The connected corridor tool uses perpendicular approaches. The swept assembly inherits the parent geometry with an optional local kerb depth. Next steps include arbitrary construction offsets, curved approaches, independent assembly transitions and cross-checks in another road-design package.
+
 ## Parabolic vertical curves and horizontal transitions · verified on the test bed
 
 - [x] [Coordinate with upstream on #311](https://github.com/permitzip/mutinybim/issues/311#issuecomment-8257494462) and bring in the two subsequent commits through `114990788`. The narrower issue and contribution scope are still open for discussion.
@@ -30,7 +51,7 @@ The native generator now reads the three original PVIs on each R08 road. Both ve
 
 Local Chromium checks applied the two changes in one revision. Only `r08-mill-axis` changed among 21 elements. Draft and model Undo/Redo, reload, JSON reopening and a quantity read-back all passed. Changing the left return to 7.2 m then updated only `r08-junction`. The left and right tangencies were Ch 1210.600 and 1190.400 on Dale Road, and Ch 12.200 and 11.200 on Mill Lane. Software WebGL2 picked `r08-mill-l1` on the curved approach. The test used synthetic data.
 
-The native PI editor requires equal transition lengths around a remaining circular arc. New native junctions use `civil.junction`. Existing junctions have independent left and right radii. Next steps include independent comparisons of cross-sections, quantity outputs and junction geometry, physical GPU testing and agreement on the upstream issue scope.
+The native PI editor requires equal transition lengths around a remaining circular arc. At this earlier milestone, new native junctions used `civil.junction`. Existing junctions have independent left and right radii. Next steps include independent comparisons of cross-sections, quantity outputs and junction geometry, physical GPU testing and agreement on the upstream issue scope.
 
 ### Deployment and checks · 31 December 2026
 
@@ -172,7 +193,7 @@ The [Netlify test bed](https://mutinybim-highways.netlify.app/) published [build
 | 1 · Workspace | In progress | Local status tracks IndexedDB and drafts. A failed write leaves a JSON recovery route. Thirteen storage tests passed against a real model host and simulated transactions. Chromium confirmed saving after Apply, reloading, trapping a stale tab and reopening its recovery JSON separately without overwriting the first tab. | Repeat quota handling on a device, test offline startup and check mobile drawers. Check narrow layouts, physical GPU rendering and mobile picking. |
 | 2 · Alignment | In progress | Native PI, radius, clothoid, PVI, parabola and chainage edits use the existing axis. Local-distance chainage accumulation keeps end snaps and sections consistent. CAD validation checks declared stations, lengths and gradients. 43 tests passed across six suites. | Compare transition curves and exact vertical curves with an independent design package. Check unequal entry and exit requirements before broadening the PI editor. |
 | 3 · Corridors | In progress | Shared cross-section frames and offsets verified on Mill Lane. Native road editing uses existing strips and live section previews. | Independently check assemblies, superelevation, material area and quantities. |
-| 4 · Junctions | In progress | Shared tangent calculations, asymmetric returns, tie propagation, stale edits and browser Undo/Redo tested. Native junctions expose both radii and tangency stations. | Test larger connected families and compare against an independent design package. Review whether to extend Civil beyond perpendicular connections. |
+| 4 · Junctions | In progress | Shared tangent calculations, asymmetric returns, tie propagation, stale edits and browser Undo/Redo tested. The designer creates and edits linked single and compound returns with individual profiles and kerb depths. | Test larger connected families and compare against an independent design package. Review whether to extend Civil beyond perpendicular connections. |
 | 5 · Infrastructure | Pending review | Existing study tools are included. | Inspect networks, clearances, lighting, signals and component placement. |
 | 6 · Exchange | In progress | The IFC road writer and native alignment export share the existing model-axis context. Independent web-ifc read-back confirmed the 60 m fixture and both Mill Lane meshes. The exported grid now retains EPSG:27700, OSGB36 and Newlyn for the synthetic site. | Check warning details, survey control and desktop CAD round trips. |
 

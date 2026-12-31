@@ -7,6 +7,7 @@ import {
 import type { PackCommandDef, RuleDef } from "@permitzip/bim-pack/runtime";
 import { qty, to } from "@permitzip/bim-units";
 import { CIVIL_PACK_ID } from "./ids";
+import { kerbReturnDesignSchema, type KerbReturnDesign } from "./kerb-return";
 import { roadStationAt, roadStations, stripAreaMm2, stripBody, stripOutline } from "./road-geometry";
 import {
   cornerOf, cornerSection, cornersMatch, cornerStripSection, junctionConflict, junctionReads, junctionsSolved, liveJunction, readRoadCorner, readRoadJunction, roadCorners, ROAD_CORNER_KIND, ROAD_JUNCTION_KIND, solveJunction,
@@ -39,8 +40,8 @@ export const ROAD_JUNCTION_KIND_ROW: ElementKindItem = {
       if (!j || !solvedOf(ctx.elements, j.id)) return null;
       const [through, side] = [j.throughRoadId, j.sideRoadId].map((r) => roadStrips(ctx.elements, r)[0]);
       if (!through || !side) return null;
-      const { levelId, sideEnd, leftRadiusMm, rightRadiusMm, depthMm } = j;
-      return { levelId, throughRoadId: guestRoadId(through), sideRoadId: guestRoadId(side), sideEnd, leftRadiusMm, rightRadiusMm, depthMm };
+      const { levelId, sideEnd, leftRadiusMm, rightRadiusMm, leftReturn, rightReturn, depthMm } = j;
+      return { levelId, throughRoadId: guestRoadId(through), sideRoadId: guestRoadId(side), sideEnd, leftRadiusMm, rightRadiusMm, leftReturn, rightReturn, depthMm };
     },
     blank: { name: "Junction" },
   },
@@ -48,6 +49,7 @@ export const ROAD_JUNCTION_KIND_ROW: ElementKindItem = {
     fields: [
       { name: "levelId", form: "text" }, { name: "name", form: "text", authored: true }, { name: "throughRoadId", form: "text", authored: true }, { name: "sideRoadId", form: "text", authored: true },
       { name: "sideEnd", form: "text", authored: true }, { name: "leftRadiusMm", form: "number", authored: true }, { name: "rightRadiusMm", form: "number", authored: true },
+      { name: "leftReturn", form: "kerbReturn", optional: true, authored: true }, { name: "rightReturn", form: "kerbReturn", optional: true, authored: true },
       { name: "depthMm", form: "number", optional: true, authored: true },
     ],
     accepts: (record) => readRoadJunction(record) !== null,
@@ -81,7 +83,7 @@ export const ROAD_JUNCTION_KIND_ROW: ElementKindItem = {
 
 const cornerDrawn = (el: BimElement, elements: Elements) => {
   const c = readRoadCorner(el), solved = c && cornerOf(elements, c);
-  return c && solved && c.innerMm + c.widthMm < solved.radiusMm ? { c, solved, section: cornerSection(c, solved) } : null;
+  return c && solved && c.innerMm + c.widthMm < Math.min(solved.radiusMm, solved.design?.exitRadiusMm ?? solved.radiusMm) ? { c, solved, section: cornerSection(c, solved) } : null;
 };
 
 export const ROAD_CORNER_KIND_ROW: ElementKindItem = {
@@ -161,6 +163,7 @@ export const layoutJunctionSchema = z.strictObject({
   sideEnd: z.enum(["start", "end"]).optional(),
   leftRadiusMm: mm.positive().max(1_000_000),
   rightRadiusMm: mm.positive().max(1_000_000),
+  leftReturn: kerbReturnDesignSchema.optional(), rightReturn: kerbReturnDesignSchema.optional(),
   /** The mouth's paving. Absent: the side road's lane beside its centreline. */
   depthMm: mm.min(1).max(10_000).optional(),
   materialId: id.optional(),
@@ -173,7 +176,7 @@ declare module "@permitzip/bim-kernel/commands" {
 }
 
 /** The end of the side road nearer the through road's centreline, or null when a road can't be read. */
-function nearerEnd(elements: Elements, throughRoadId: string, sideRoadId: string): RoadJunction["sideEnd"] | null {
+export function nearerEnd(elements: Elements, throughRoadId: string, sideRoadId: string): RoadJunction["sideEnd"] | null {
   const [through, side] = [throughRoadId, sideRoadId].map((r) => { const s = roadStrips(elements, r)[0], p = s && pathOfStrip(elements, s); return p && !("problem" in p) ? p : null; });
   if (!through || !side) return null;
   const line = (roadStations(through) ?? []).map((s) => s.point);
@@ -198,7 +201,7 @@ function layoutJunction(model: ModelState, command: PackCommand): ExecuteResult 
   const junctionId = asElementId(data.junctionId);
   const before = model.elements[junctionId];
   const editing = data.expectedRevision === undefined ? null : liveJunction(model.elements, data.junctionId);
-  if (data.expectedRevision !== undefined && (!data.replace || !editing || data.expectedRevision !== model.revision))
+  if (data.expectedRevision !== undefined && (data.expectedRevision !== model.revision || (data.replace ? !editing : !!before)))
     refuse("invalid_value", "This model has changed. Reload the junction before applying.", [junctionId]);
   if (before && !(readRoadJunction(before) && data.replace)) refuse("invalid_value", readRoadJunction(before) ? `${data.name} is already in the model. Pass replace: true to change it.` : `${data.junctionId} is already used by something else. Give the junction another id.`, [junctionId]);
   const sideEnd = data.sideEnd ?? editing?.sideEnd ?? nearerEnd(model.elements, data.throughRoadId, data.sideRoadId) ?? "end";
@@ -207,7 +210,11 @@ function layoutJunction(model: ModelState, command: PackCommand): ExecuteResult 
     || (data.materialId !== undefined && data.materialId !== editing.values?.[MATERIAL_ID_KEY]))) {
     refuse("invalid_value", "Keep the existing junction arms and paving when editing the name or radii.", [junctionId]);
   }
-  const input = { throughRoadId: data.throughRoadId, sideRoadId: data.sideRoadId, sideEnd, leftRadiusMm: data.leftRadiusMm, rightRadiusMm: data.rightRadiusMm };
+  const input = {
+    throughRoadId: data.throughRoadId, sideRoadId: data.sideRoadId, sideEnd,
+    leftRadiusMm: data.leftRadiusMm, rightRadiusMm: data.rightRadiusMm,
+    ...(data.leftReturn ? { leftReturn: data.leftReturn } : {}), ...(data.rightReturn ? { rightReturn: data.rightReturn } : {}),
+  };
   const solved = solveJunction(model.elements, input, units);
   if ("refused" in solved) refuse("invalid_value", `${data.name} can't be laid out because ${solved.refused}.`);
   for (const r of junctionReads(model.elements, data)) reader.get(r);
@@ -215,14 +222,28 @@ function layoutJunction(model: ModelState, command: PackCommand): ExecuteResult 
   if (other) refuse("invalid_value", `${data.name} would take part of ${data.throughRoadId} or ${data.sideRoadId} that ${other.name} already takes. Move them apart or use smaller radii.`, [asElementId(other.id)]);
 
   if (editing) {
-    // Returns follow the solved radii live. Preserve their records and never re-infer unset paving from a changed lane.
-    for (const corner of roadCorners(model.elements, editing.id)) reader.get(asElementId(corner.id));
+    // Radius and profile changes only touch the parent. Update a kerb record
+    // when its own depth changes, retaining all material and user metadata.
     if (!cornersMatch(model.elements, editing.id, solved))
       refuse("invalid_value", "Repair the corner strips before editing this junction.", [junctionId]);
-    working[junctionId] = packElementRecord([ROAD_JUNCTION_KIND_ROW], {
-      ...reader.get(junctionId), name: data.name, leftRadiusMm: data.leftRadiusMm, rightRadiusMm: data.rightRadiusMm,
-    });
-    return finish(reader, working, [junctionId], [], () => [], { summary: [`Edited ${data.name}.`] });
+    const touched: ElementId[] = [junctionId];
+    for (const corner of roadCorners(model.elements, editing.id)) {
+      const id = asElementId(corner.id), current = reader.get(id);
+      if (corner.use !== "curb") continue;
+      const match = solved.outer.find(o => o.strip.use === "curb" && Math.abs(o.innerMm - corner.innerMm) <= 1);
+      if (!match) refuse("invalid_value", "Repair the kerb before editing this junction.", [id]);
+      const { depthMm } = cornerStripSection(match, solved.corners[corner.corner].design);
+      if (corner.depthMm === depthMm) continue;
+      const updated = { ...current, depthMm };
+      if (depthMm === undefined) delete updated.depthMm;
+      working[id] = packElementRecord([ROAD_CORNER_KIND_ROW], updated);
+      touched.push(id);
+    }
+    const updated = { ...reader.get(junctionId), ...input, name: data.name };
+    if (!input.leftReturn) delete updated.leftReturn;
+    if (!input.rightReturn) delete updated.rightReturn;
+    working[junctionId] = packElementRecord([ROAD_JUNCTION_KIND_ROW], updated);
+    return finish(reader, working, touched, [], () => [], { summary: [`Edited ${data.name}.`] });
   }
 
   const side = roadStrips(model.elements, data.sideRoadId);
@@ -250,7 +271,7 @@ function layoutJunction(model: ModelState, command: PackCommand): ExecuteResult 
   for (const corner of ["left", "right"] as const) {
     for (const [i, o] of solved.outer.entries()) {
       const material = o.strip.values?.[MATERIAL_ID_KEY];
-      write(ROAD_CORNER_KIND, ROAD_CORNER_KIND_ROW, `${data.junctionId}-${corner === "left" ? "l" : "r"}${i + 1}`, cornerFields(data.junctionId, corner, o), typeof material === "string" ? material : undefined);
+      write(ROAD_CORNER_KIND, ROAD_CORNER_KIND_ROW, `${data.junctionId}-${corner === "left" ? "l" : "r"}${i + 1}`, cornerFields(data.junctionId, corner, o, solved.corners[corner].design), typeof material === "string" ? material : undefined);
     }
   }
   const removedIds = [...old.keys()].map(asElementId);
@@ -262,8 +283,8 @@ function layoutJunction(model: ModelState, command: PackCommand): ExecuteResult 
 }
 
 type CornerFields = Pick<RoadCornerStrip, "name" | "junctionId" | "corner" | "use" | "innerMm" | "widthMm" | "innerRiseMm" | "riseMm" | "depthMm"> & { readonly classId: string };
-function cornerFields(junctionId: string, corner: JunctionCorner, outer: SolvedJunction["outer"][number]): CornerFields {
-  const section = cornerStripSection(outer);
+function cornerFields(junctionId: string, corner: JunctionCorner, outer: SolvedJunction["outer"][number], design?: KerbReturnDesign): CornerFields {
+  const section = cornerStripSection(outer, design);
   return {
     name: `${ROAD_USE_LABEL[section.use]}, ${corner} corner`, junctionId, corner, ...section, classId: roadClassOf(section.use),
   };

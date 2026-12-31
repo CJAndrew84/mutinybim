@@ -26,7 +26,8 @@ export function pickCivilObject(s: CivilSession, show: (mode: Mode) => void, pic
   if (kind === 'offset') {
     const path = s.strings.find(o => o.name === id)
     if (!path) return
-    show(path.kind === 'return' ? 'Junction' : 'Offsets')
+    show(path.kind === 'return' ? 'Kerb' : 'Offsets')
+    if (path.kind === 'return') s.kerb.selectSide(path.name.startsWith('Right') ? 'right' : 'left')
     s.selectOffset(path.name)
     s.seek(path.kind === 'return' ? s.design.startStationMm + (s.design.tie?.setbackMm ?? 0) : path.points[0]?.stationMm ?? s.stationMm)
     return

@@ -42,8 +42,9 @@ export function designChecks(design: CorridorDesign): DesignFinding[] {
   // The return arcs start at the edge of the mainline, in side-road chainage.
   if (design.junction && criteria.minReturnRadiusMm !== undefined) {
     const s = start + (design.tie?.setbackMm ?? 0), minimum = criteria.minReturnRadiusMm / 1000;
-    check("returnRadius", s, design.junction.leftRadiusMm / 1000, minimum, "m", "Minimum left kerb return radius", true);
-    check("returnRadius", s, design.junction.rightRadiusMm / 1000, minimum, "m", "Minimum right kerb return radius", true);
+    const { leftRadiusMm, rightRadiusMm, leftReturn, rightReturn } = design.junction;
+    check("returnRadius", s, Math.min(leftRadiusMm, leftReturn?.exitRadiusMm ?? Infinity) / 1000, minimum, "m", "Minimum left kerb return radius", true);
+    check("returnRadius", s, Math.min(rightRadiusMm, rightReturn?.exitRadiusMm ?? Infinity) / 1000, minimum, "m", "Minimum right kerb return radius", true);
   }
   // Test each authored taper once, independent of intermediate crossfall controls.
   const widths = design.widths ?? [];

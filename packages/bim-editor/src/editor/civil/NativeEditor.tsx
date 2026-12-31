@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useMemo, useState } from 'react'
-import { Box, Check, RotateCcw } from 'lucide-react'
+import { Box, Check, Radius, RotateCcw } from 'lucide-react'
 import { Button, FieldHint, Input, Label } from '@permitzip/bim-ui'
 import { roadReport, type NativeRoadEdit, type RoadReport, type RoadJunctionReport } from '@permitzip/bim-pack-civil/ui'
 import type { NativeSession } from './native-session'
@@ -99,12 +99,16 @@ function CrossSection({ n, report }: Props & { report: RoadReport }) {
 }
 
 function Returns({ report }: { report: RoadJunctionReport }) {
+  const compound = report.corners.some(c => c.exitRadiusMm !== undefined)
   return <div className={panel}>
-    <h3 className="mb-2 font-semibold">Tangency stations</h3>
+    <h3 className="mb-2 font-semibold">Tangency stations{report.angleDeg !== null && ' · Junction angle ' + Number(report.angleDeg.toFixed(3)) + '°'}</h3>
     <table className="w-full text-right tabular-nums" aria-label="Native kerb return tangencies">
-      <thead><tr><th className="text-left">Return</th><th>Radius (m)</th><th>Through (m)</th><th>Side (m)</th></tr></thead>
+      <thead><tr><th className="text-left">Return</th><th>{compound ? 'Entry / exit (m)' : 'Radius (m)'}</th><th>Through (m)</th><th>Side (m)</th></tr></thead>
       <tbody>{report.corners.map(c => <tr key={c.corner} className="h-8 border-t border-(--mutiny-border)">
-        <td className="text-left capitalize">{c.corner}</td><td>{metres(c.radiusMm)}</td>
+        <td className="text-left capitalize">{c.corner}</td>
+        <td title={'Turn ' + Number(c.turnDeg.toFixed(3)) + '°' + (c.splitPct === undefined ? '' : ' · Entry share ' + c.splitPct + '%')}>
+          {metres(c.radiusMm)}{c.exitRadiusMm !== undefined && ' / ' + metres(c.exitRadiusMm)}
+        </td>
         <td>{metres(c.throughStationMm)}</td><td>{metres(c.sideStationMm)}</td>
       </tr>)}</tbody>
     </table>
@@ -112,13 +116,14 @@ function Returns({ report }: { report: RoadJunctionReport }) {
   </div>
 }
 
-export function NativeEditor({ n, view }: Props & { view: () => void }) {
+export function NativeEditor({ n, view, kerbs }: Props & { view: () => void, kerbs: () => void }) {
   const base = n.base, report = n.proposed?.report
   const road = n.target?.kind === 'road'
   return <section role="region" aria-label="Native road design" data-testid="civil-workspace"
     className="@container/native absolute inset-0 flex min-h-0 min-w-0 flex-col bg-(--mutiny-panel) text-xs text-(--mutiny-text)">
     <div className="flex flex-wrap items-center gap-2 border-b border-(--mutiny-border) bg-(--mutiny-surface) p-2">
       <strong className="mr-auto truncate">{road ? 'Native road' : 'Native junction'} · {base?.name}</strong>
+      <Button size="sm" variant="outline" disabled={n.saving} onClick={kerbs}><Radius />Design kerb returns</Button>
       <Button size="sm" variant="outline" disabled={n.saving || (!n.dirty && !n.issue)} onClick={n.discard}><RotateCcw />Discard</Button>
       <Button size="sm" variant="default" title={n.blocked || undefined} disabled={!!n.blocked} onClick={n.apply}>
         <Check />{road ? 'Apply road' : 'Apply junction'}
@@ -141,8 +146,8 @@ export function NativeEditor({ n, view }: Props & { view: () => void }) {
             <FieldHint>Blank limits follow the alignment. Strips run outwards from the centreline. Positive fall slopes down and positive step rises.</FieldHint>
           </> : <>
             <div className="my-2 grid grid-cols-2 gap-2">
-              <Field n={n} field="leftRadius" label="Left radius (m)" original={asMetres(base.leftRadiusMm)} />
-              <Field n={n} field="rightRadius" label="Right radius (m)" original={asMetres(base.rightRadiusMm)} />
+              <Field n={n} field="leftRadius" label="Left radius (m)" caption={n.junction?.leftReturn?.exitRadiusMm ? 'Left entry radius (m)' : undefined} original={asMetres(base.leftRadiusMm)} />
+              <Field n={n} field="rightRadius" label="Right radius (m)" caption={n.junction?.rightReturn?.exitRadiusMm ? 'Right entry radius (m)' : undefined} original={asMetres(base.rightRadiusMm)} />
             </div>
             <FieldHint>Left and right are viewed along the side road towards the through road.</FieldHint>
           </>}

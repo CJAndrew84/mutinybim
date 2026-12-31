@@ -3,6 +3,7 @@ import { civilLoft, rampLevel, STATION_EPS_MM } from "./assembly-loft";
 import { componentSide } from "./assembly-types";
 import type { KindSolidShape } from "@permitzip/bim-kernel";
 import type { CorridorDesign, CorridorGeometry } from "./corridor-types";
+import { corridorReturnPlan } from "./corridor-return";
 import { kerbRuns, type OffsetPoint } from "./offset-alignments";
 
 function normal(a: OffsetPoint, b: OffsetPoint) {
@@ -25,17 +26,21 @@ export function kerbFrames(design: CorridorDesign, g: CorridorGeometry, side: Si
     const q = row.points[axis];
     if (q && vertices.has(q.x + "," + q.y)) corners.add(row.stationMm);
   }
+  const plan = design.junction && corridorReturnPlan(design.junction, side);
+  const origin = design.startStationMm + (design.tie?.setbackMm ?? 0);
   return kerbRuns(design, g, side).map(run => run.map((p, i) => {
+    // The two exact arc tangents agree at the join. A chord bisector across
+    // unequal radii would move the outer edge when a section is inserted.
+    if (plan && p.stationMm <= origin + plan.exitMm + .00001) {
+      const heading = plan.atRun(p.stationMm - origin).heading;
+      const direction = (g.sections[0]?.directionDeg ?? 0) * Math.PI / 180 + sign * heading;
+      return { ...p, outward: { x: Math.cos(direction), y: Math.sin(direction) } };
+    }
     const prev = run[i - 1], next = run[i + 1];
     const incoming = prev ? normal(prev, p) : null, outgoing = next ? normal(p, next) : null;
     const a = incoming ?? outgoing;
     const b = outgoing ?? incoming;
     if (!a || !b) throw new Error("Incomplete kerb.");
-    // Use the exact normal at the tangent point of a circular return.
-    if (i === 0 && design.tie && p.stationMm === g.sections[0]?.stationMm) {
-      const direction = g.sections[0].directionDeg * Math.PI / 180;
-      return { ...p, outward: { x: Math.cos(direction), y: Math.sin(direction) } };
-    }
     // Small parts introduce unevenly spaced stations. On a smooth edge the
     // opposite chord lengths weight the normals to give the tangent exactly
     // for a circle. A simple bisector at a very short chord can reverse a slab.
@@ -60,7 +65,19 @@ export function kerbStrips(design: CorridorDesign, g: CorridorGeometry) {
     const sign = side === "left" ? 1 : -1;
     const changes = (design.assemblies ?? []).flatMap(p => p.definition.components.flatMap(c =>
       c.kind === "kerb" && componentSide(p, c) === side ? [{ p, c }] : []));
-    for (const run of kerbFrames(design, g, side)) {
+    const plan = design.junction && corridorReturnPlan(design.junction, side);
+    const depth = plan?.design?.depthMm;
+    const runs = kerbFrames(design, g, side);
+    // Stop an independent return assembly at the side tangency. Sharing that
+    // station avoids tapering the depth along the next stretch of ordinary kerb.
+    const strips = runs.flatMap((run, i) => {
+      if (!plan || !design.tie || depth === undefined || i !== 0) return [{ run, depth: undefined }];
+      const end = design.startStationMm + design.tie.setbackMm + plan.exitMm;
+      const at = run.findIndex(p => Math.abs(p.stationMm - end) <= .00001);
+      if (at < 1 || at === run.length - 1) throw new Error("Incomplete kerb return assembly.");
+      return [{ run: run.slice(0, at + 1), depth }, { run: run.slice(at), depth: undefined }];
+    });
+    for (const { run, depth: total } of strips) {
       const bottomMm: number[] = [];
       const sections = run.map(({ x, y, z, stationMm, outward }) => {
         const change = changes.find(({ p, c }) => stationMm >= p.stationMm + c.fromMm - STATION_EPS_MM &&
@@ -69,7 +86,8 @@ export function kerbStrips(design: CorridorDesign, g: CorridorGeometry) {
         const top = { x, y, z: z + upstand, offsetMm: 0 };
         const outer = { x: x + outward.x * kerb.widthMm, y: y + outward.y * kerb.widthMm,
           z: top.z, offsetMm: kerb.widthMm * sign };
-        bottomMm.push(z - KERB_EMBED_MM, z - KERB_EMBED_MM);
+        const base = total === undefined ? z - KERB_EMBED_MM : top.z - total;
+        bottomMm.push(base, base);
         return { stationMm, directionDeg: 0, gradePct: 0, points: sign === 1 ? [top, outer] : [outer, top] };
       });
       const { geometry } = civilLoft(sections, bottomMm, "The kerb", sign === 1 ? 0 : 1);
@@ -83,13 +101,21 @@ export function combineRoadParts(main: KindSolidShape, kerbs: readonly KindSolid
   if (!kerbs.length) return main;
   if (main.form === "prisms") return { ...main, blocks: [...main.blocks, ...kerbs.flatMap(k => k.form === "prisms" ? k.blocks : [])] };
   if (main.form !== "mesh") return main;
-  const positionsMm = [...main.positionsMm], indices = [...main.indices];
+  const positionsMm = Array.from(main.positionsMm), indices = Array.from(main.indices);
+  // Mesh buffers can be array-like without an iterator. Append in place to
+  // avoid a second full allocation or a spread past the call argument limit.
+  const append = (out: number[], source: ArrayLike<number>, offset: number) => {
+    for (let i = 0; i < source.length; i++) {
+      const value = source[i];
+      if (value === undefined) throw new Error("Incomplete corridor mesh.");
+      out.push(value + offset);
+    }
+  };
   const uvs = [...(main.uvs ?? [])], convex = [...(main.convex ?? [])];
   for (const part of kerbs) if (part.form === "mesh") {
     const n = positionsMm.length / 3;
-    // Large assemblies can exceed a browser's function argument limit.
-    for (const i of part.indices) indices.push(i + n);
-    for (const coordinate of part.positionsMm) positionsMm.push(coordinate);
+    append(indices, part.indices, n);
+    append(positionsMm, part.positionsMm, 0);
     for (const uv of part.uvs ?? []) uvs.push(uv);
     for (const piece of part.convex ?? []) convex.push(piece);
   }

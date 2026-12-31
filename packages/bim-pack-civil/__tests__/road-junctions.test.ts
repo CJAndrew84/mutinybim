@@ -157,6 +157,34 @@ describe("a side road ending on a through road", () => {
     expect(paved).toBeCloseTo(lanes, 5);
   });
 
+  it("holds skew compound tangencies, updates the mouth and draws closed return solids", () => {
+    // A 3:4:5 triangle keeps both the initial and moved arm on the exact grid.
+    const a = Math.atan2(4, 3);
+    const arm = { ...SIDE, points: [{ x: 26 * M, y: -32 * M }, { x: 50 * M, y: 0 }] };
+    const compound = model("skew-returns", ...ROADS.map(s => s === SIDE ? arm : s), {
+      ...TEE, leftReturn: { exitRadiusMm: 4000, splitPct: 40, liftMm: -25, depthMm: 550 },
+      rightReturn: { exitRadiusMm: 8000, liftMm: 15 },
+    });
+    const result = report(compound);
+    expect(result.problems).toEqual([]);
+    expect(result.corners[0]?.lengthMm).toBeCloseTo((6000 * .4 + 4000 * .6) * (Math.PI - a), 6);
+    expect(result.corners[1]?.lengthMm).toBeCloseTo(7000 * a, 6);
+    for (const p of result.parts) {
+      const body = bodyOf(compound, p.elementId);
+      if (!body || !p.volumeM3) throw new Error("Missing junction solid or volume.");
+      const volume = closedTriangleMeshVolumeM3(body.positionsMm, body.indices);
+      expect(Math.abs((volume ?? 0) / p.volumeM3 - 1)).toBeLessThan(.002);
+    }
+    const moved = commit(compound, { type: "move_elements", ids: ["side"], delta: { x: 2000, y: 0 } });
+    const next = report(moved);
+    expect(next.problems).toEqual([]);
+    for (const [i, c] of result.corners.entries()) {
+      expect(next.corners[i]?.throughStationMm).toBeCloseTo(c.throughStationMm + 2000, 6);
+      expect(next.corners[i]?.startElevationMm).toBeCloseTo(c.startElevationMm + 40, 6);
+      expect(next.corners[i]?.endElevationMm).toBeCloseTo(c.endElevationMm, 6);
+    }
+  });
+
   it("follows its roads, and says when they no longer fit", () => {
     const moved = commit(tee, { type: "move_elements", ids: ["side"], delta: { x: 10 * M, y: 0 } });
     expect(report(moved).throughStationMm).toBeCloseTo(60 * M, 6);

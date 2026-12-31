@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
+import { corridorReturnPlan } from "./corridor-return";
+import { kerbLiftAt } from "./kerb-return";
 import type { CorridorDesign, CorridorSection } from "./corridor-types";
 
 /** Return stations are spaced in angle. Include the exact four points of tangency. */
@@ -24,36 +26,112 @@ export function addJunctionEvents(d: CorridorDesign, events: number[], length: n
   if (!junction && !tie) return;
   if (!junction || !tie) throw new Error("Resolve the side road against its mainline before building the corridor.");
   events.push(tie.setbackMm);
-  for (const r of [junction.leftRadiusMm, junction.rightRadiusMm]) {
-    if (tie.setbackMm + r >= length) throw new Error("The side road must extend beyond both kerb returns.");
-    const count = Math.max(32, Math.ceil(Math.PI / 2 * Math.sqrt(r / 8)));
-    for (let i = 1; i <= count; i++) events.push(tie.setbackMm + r * (1 - Math.cos(Math.PI * i / (2 * count))));
+  const plans = { left: corridorReturnPlan(junction, "left"), right: corridorReturnPlan(junction, "right") };
+  const edited = [plans.left, plans.right].some(p => p.arcs.length > 1 || p.design?.liftMm !== undefined);
+  const endpoints: number[] = [];
+  const samples: number[] = [];
+  for (const side of ["left", "right"] as const) {
+    const plan = plans[side];
+    const depth = plan.design?.depthMm;
+    if (depth !== undefined && (!d.kerb || depth <= d.kerb.upstandMm))
+      throw new Error("Enable kerbs and choose a " + side + " return depth greater than the upstand.");
+    if (tie.setbackMm + plan.exitMm >= length) throw new Error("The side road must extend beyond both kerb returns.");
+    for (const arc of plan.arcs) {
+      if (arc.radiusMm <= (d.kerb?.widthMm ?? 0))
+        throw new Error("Every " + side + " return radius must exceed the kerb width.");
+      if (!edited) {
+        // Keep existing section stations exactly reproducible on JSON reopen.
+        const n = Math.max(32, Math.ceil(Math.PI / 2 * Math.sqrt(arc.radiusMm / 8)));
+        for (let i = 1; i <= n; i++) events.push(tie.setbackMm + arc.radiusMm * (1 - Math.cos(Math.PI * i / (2 * n))));
+        continue;
+      }
+      // Limit plan chord error to 1 mm and keep each change of radius exact.
+      const count = Math.ceil(arc.turn * Math.max(64 / Math.PI, Math.sqrt(arc.radiusMm / 8)));
+      for (let i = 1; i < count; i++) {
+        const at = arc.fromMm + (arc.toMm - arc.fromMm) * i / count;
+        samples.push(tie.setbackMm + plan.pointAt(at).y);
+      }
+      events.push(tie.setbackMm + plan.pointAt(arc.toMm).y);
+    }
+    if (plan.design?.liftMm !== undefined) {
+      // Include the true mid-station and bound vertical chord error to 1 mm.
+      const n = Math.max(2, 2 * Math.ceil(Math.sqrt(Math.abs(plan.design.liftMm)) / 2));
+      for (let i = 1; i < n; i++) {
+        const y = tie.setbackMm + plan.pointAt(plan.lengthMm * i / n).y;
+        if (i * 2 === n) events.push(y);
+        else samples.push(y);
+      }
+      endpoints.push(tie.setbackMm + plan.exitMm);
+    }
+  }
+  return { plans, endpoints, samples };
+}
+
+type Returns = ReturnType<typeof addJunctionEvents>;
+
+/** Sampling both arcs on the same sections can produce sub-micron slivers.
+ * Keep all design controls, dropping only redundant tessellation samples. */
+export function addReturnSamples(events: number[], returns: Returns) {
+  if (!returns?.samples.length) return;
+  const controls = [...events].sort((a, b) => a - b);
+  let i = 0, previous = -Infinity;
+  for (const s of returns.samples.sort((a, b) => a - b)) {
+    while (i < controls.length && (controls[i] ?? Infinity) < s) i++;
+    if (s - Math.max(previous, controls[i - 1] ?? -Infinity) < .05 || (controls[i] ?? Infinity) - s < .05) continue;
+    events.push(s);
+    previous = s;
   }
 }
 
-/** A side alignment starts on the main axis. Only its pavement starts on the main edge. */
-export function flareSection(d: CorridorDesign, s: number, row: CorridorSection): CorridorSection {
+/** A side alignment starts on the main axis. Only its pavement starts on the main edge.
+ * Use unflared side-road sections at the two exit tangencies to tie custom profiles.
+ * Preserve the original surface blend wherever no return profile has been specified. */
+export function flareSections(d: CorridorDesign, rows: CorridorSection[], returns: Returns) {
   const { tie, junction } = d;
-  if (!tie || !junction || s < tie.setbackMm - .00001) return row;
-  const run = Math.max(0, s - tie.setbackMm);
-  const axis = row.points.find(p => p.offsetMm === 0);
-  if (!axis || run > Math.max(junction.leftRadiusMm, junction.rightRadiusMm)) return row;
+  if (!tie || !junction || !returns) return;
+  const start = d.startStationMm + tie.setbackMm;
   const sign = junction.side === "left" ? -1 : 1;
-  return { ...row, points: row.points.map(p => {
-    if (p === axis) return p;
-    const left = p.offsetMm > 0;
-    const r = left ? junction.leftRadiusMm : junction.rightRadiusMm;
-    const edge = left ? row.points.at(-1) : row.points[0];
-    if (!edge || !edge.offsetMm || run >= r) return p;
-    const t = run / r;
-    const factor = 1 + (r - Math.sqrt(Math.max(0, run * (2 * r - run)))) / Math.abs(edge.offsetMm);
-    const offsetMm = p.offsetMm * factor;
-    const q = sign * offsetMm;
-    const slope = q < 0 ? tie.backGrade ?? tie.grade : tie.aheadGrade ?? tie.grade;
-    // Fade from the parent edge gradient to the ordinary crowned side section.
-    const z = axis.z + (1 - t) * (1 - t) * slope * q + t * (2 - t) * (p.z - axis.z);
-    return { x: axis.x + factor * (p.x - axis.x), y: axis.y + factor * (p.y - axis.y), z, offsetMm };
-  }) };
+  const { left, right } = returns.plans;
+  const endLevel = (plan: typeof left, index: number) => {
+    if (plan.design?.liftMm === undefined) return undefined;
+    const row = rows.find(r => Math.abs(r.stationMm - start - plan.exitMm) <= .0001);
+    const p = row?.points.at(index);
+    if (!p) throw new Error("Missing kerb return tie level.");
+    return p.z;
+  };
+  const endLeft = endLevel(left, -1), endRight = endLevel(right, 0);
+  for (const [i, row] of rows.entries()) {
+    if (row.stationMm < start - .00001) continue;
+    const run = Math.max(0, row.stationMm - start);
+    if (run >= Math.max(left.exitMm, right.exitMm)) break;
+    const axis = row.points.find(p => p.offsetMm === 0);
+    if (!axis) continue;
+    const side = (plan: typeof left, index: number, end: number | undefined) => {
+      const edge = row.points.at(index);
+      if (!edge?.offsetMm || run >= plan.exitMm) return undefined;
+      const at = plan.atRun(run);
+      const t = run / plan.exitMm;
+      const widening = plan.arcs.length === 1
+        ? plan.entryMm - Math.sqrt(Math.max(0, run * (2 * plan.entryMm - run))) : plan.entryMm - at.x;
+      const factor = 1 + widening / Math.abs(edge.offsetMm);
+      const q = sign * Math.sign(edge.offsetMm);
+      const slope = q < 0 ? tie.backGrade ?? tie.grade : tie.aheadGrade ?? tie.grade;
+      const a = tie.levelMm + slope * q * (Math.abs(edge.offsetMm) + plan.entryMm);
+      const f = at.stationMm / plan.lengthMm;
+      const target = end === undefined ? undefined : a + (end - a) * f + kerbLiftAt(plan.design, f);
+      return (p: typeof edge) => {
+        const offsetMm = p.offsetMm * factor;
+        const w = p.offsetMm / edge.offsetMm;
+        const z = target === undefined
+          ? axis.z + (1 - t) * (1 - t) * slope * sign * offsetMm + t * (2 - t) * (p.z - axis.z)
+          : axis.z + w * (target - axis.z) + t * (2 - t) * (p.z - axis.z - w * (edge.z - axis.z));
+        return { x: axis.x + factor * (p.x - axis.x), y: axis.y + factor * (p.y - axis.y), z, offsetMm };
+      };
+    };
+    const expandLeft = side(left, -1, endLeft), expandRight = side(right, 0, endRight);
+    rows[i] = { ...row, points: row.points.map(p => p.offsetMm > 0 ? expandLeft?.(p) ?? p :
+      p.offsetMm < 0 ? expandRight?.(p) ?? p : p) };
+  }
 }
 
 /** Include the three tie levels even for an individual station query. */

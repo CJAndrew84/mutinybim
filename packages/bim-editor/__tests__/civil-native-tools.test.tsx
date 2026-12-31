@@ -37,13 +37,13 @@ function fixture(patch: Partial<CivilDesignTools> = {}) {
   return { tab, design, ribbon, commands: searchEntries([tab]).map(entry => entry.command) }
 }
 
-test('all fifteen modes are direct searchable commands even before opening a civil document', () => {
+test('all sixteen modes are direct searchable commands even before opening a civil document', () => {
   const { tab, commands, design } = fixture({ active: false, open: false, mode: null, dirty: false })
   expect(tab.groups[0]).toBe(select)
   expect([...new Set(tab.groups.map(g => g.section ?? g.id))]).toEqual(TRADE_TAB_ORDER)
   expect(new Set(commands.map(c => c.id)).size).toBe(commands.length)
   const modes = {
-    horizontal: 'Horizontal', vertical: 'Vertical', template: 'Corridor', library: 'Library', junction: 'Junction',
+    horizontal: 'Horizontal', vertical: 'Vertical', template: 'Corridor', library: 'Library', junction: 'Junction', kerb: 'Kerb',
     offsets: 'Offsets', networks: 'Networks', checks: 'Checks', tracking: 'Tracking', quantities: 'Quantities',
     terrain: 'Terrain', assets: 'Assets', site: 'Site', sections: 'Sections', exchange: 'Exchange',
   }
@@ -59,7 +59,8 @@ test('all fifteen modes are direct searchable commands even before opening a civ
 
 test.each([
   ['bus stop', 'Civil assemblies', 'Library'],
-  ['kerb return', 'Road junction', 'Junction'],
+  ['kerb return', 'Kerb Return Alignment Designer', 'Kerb'],
+  ['road junction', 'Road junction', 'Junction'],
   ['PVI', 'Vertical alignment', 'Vertical'],
   ['ORD', 'Civil data exchange', 'Exchange'],
 ])('Find a tool resolves %s and switches to the Civil tab', async (term, label, mode) => {

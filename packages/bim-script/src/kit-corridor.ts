@@ -87,7 +87,13 @@ export interface CivilCorridorDesign {
   /** Nominal kerb strip on each unobstructed road edge. */
   readonly kerb?: { readonly widthMm: number; readonly upstandMm: number };
   /** The side road starts at the mainline axis. Radii are relative to travel along the side road. */
-  readonly junction?: { readonly mainId: string; readonly stationMm: number; readonly side: "left" | "right"; readonly leftRadiusMm: number; readonly rightRadiusMm: number };
+  readonly junction?: {
+    readonly mainId: string; readonly stationMm: number; readonly side: "left" | "right";
+    readonly leftRadiusMm: number; readonly rightRadiusMm: number;
+    /** Optional second radius, share of turn on first arc, signed rise above chord and total kerb depth. */
+    readonly leftReturn?: { readonly exitRadiusMm?: number; readonly splitPct?: number; readonly liftMm?: number; readonly depthMm?: number };
+    readonly rightReturn?: { readonly exitRadiusMm?: number; readonly splitPct?: number; readonly liftMm?: number; readonly depthMm?: number };
+  };
   /** Solved by the corridor command. These cached values keep a detached solid reproducible. */
   readonly tie?: { readonly setbackMm: number; readonly grade: number; readonly backGrade?: number; readonly aheadGrade?: number; readonly levelMm: number };
   readonly openings?: readonly { readonly side: "left" | "right"; readonly fromMm: number; readonly toMm: number; readonly stationMm?: number }[];

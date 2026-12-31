@@ -72,9 +72,35 @@ Blank or zero length removes the chosen curve or transition. The plan editor sup
 
 ### Create or adjust kerb returns
 
-- **Native roads** — Open **Civil → Road network → Edit junction · Dale Road / Mill Lane**. Change **Left radius (m)** to 7.2, leave the right at 6.2 and check **Tangency stations**. Choose **Apply junction**. The radius in the centreline PI table controls the road bend. The two junction radii control the kerb returns. Look towards Dale Road along the approach to identify left and right.
-- **New native junction** — The [road-junction example](../packages/bim-script/examples/road-junction.ts) creates both returns using `civil.junction` with through and side road IDs, an approach end and either one radius or a left/right pair. Native junctions currently need straight, perpendicular approaches. The native panel edits an existing junction.
-- **Corridor workspace** — Open an unconnected side road, choose **Road junction**, set the main alignment, mainline chainage, side and **Return radius (m)**, then choose **Connect side road**. Use **Apply** and inspect the generated return strings under **Offset alignments**. Here left and right follow increasing side-road chainage away from the junction.
+Open [Native roads](https://mutinybim-highways.netlify.app/?stage=native) or [Proposed](https://mutinybim-highways.netlify.app/?stage=proposed). In **Browser → Civil** choose **Kerb returns**. The Civil ribbon also opens **Kerb Return Alignment Designer**. Use **Edit** to see the same controls if the Properties rail is hidden. Choose **Edit** again to return to the drawing.
+
+**Adjust a connected junction**
+
+1. Choose a junction in Properties. Select a return in the drawing or use **Left return** and **Right return**. On native roads look towards the through road. On a connected corridor look away from it along increasing side-road chainage. On Mill Lane the native left return is east and the corridor left return is west.
+2. Drag an end circle along its approach to set a radius, or type **Return radius (m)** and press Enter. The control in the centreline PI table changes the road bend. The designer changes the kerb. The side-road cut and the through-road opening follow the two tangency points.
+3. For two tangent arcs choose **Compound · two radii**. Enter the radius at each end in metres and set **Entry share of turn (%)**. This is the share of the total angle swept by the first arc. Both radii can vary independently. Use **Copy settings** only when the other corner should take all the same settings.
+4. In **Vertical alignment**, keep the existing profile or choose **Parabola between ties**. **Midpoint lift (mm)** measures the signed vertical distance from the straight chord at half the return length. A positive value raises the surface. The two endpoint levels remain tied to the parent roads. Check drainage and end gradients separately. Position the pointer over the long section to locate a sample in plan.
+5. Inspect **Return assembly**. Widths and upstands follow the parent sections. **Custom kerb depth** changes the total depth of this corner’s kerb, measured down from its top. The adjoining footway and the other corner retain their own depths.
+6. Choose **Apply returns**. Wait for **Saved locally**. Open **3D** to check the applied solid. Undo and Redo operate on the draft until Apply, then on the model. Use **Save JSON** to keep a copy outside this browser.
+
+**Create a junction**
+
+Choose **Pick edges**. Click the through-road edge facing the junction and then the side-road edge, or use the two lists. Edge names in the picker follow increasing road chainage. Pan by dragging the background. Use the zoom buttons to separate nearby edges. An existing pair offers **Edit connected return**. For new work, pick two different roads of the same type on the same level, enter the initial radius and choose **Preview returns**. Review both corners before applying.
+
+- For native roads the side road must already reach the through road. Set the approach end if needed. The solver accepts straight approaches at crossing angles of at least 15 degrees. It requires matching outer strips at the connection.
+- For connected corridors, set the mainline chainage. Connecting the side road moves and rotates it to a perpendicular tie. Keep the initial tangent long enough and widths constant across the opening.
+- The parent strings are the carriageway edges, offset from their road alignments. Arbitrary construction strings, curved approaches, multileg junctions and independent width changes within a corner are outside this design. The corner paths belong to the junction and regenerate with it. The [road-junction example](../packages/bim-script/examples/road-junction.ts) shows the equivalent native script.
+
+**Check Mill Lane R08**
+
+On an unchanged example, edit only the left return. Use a 6 m entry, 9 m exit, one third of the 90° turn on the entry arc (33.333333%), a +60 mm lift and 355 mm depth. The first arc is 30° and the second is 60°. Their combined length is 4π m. The table gives the expected tangent locations.
+
+| Model | Dale Road chainage (m) | Mill Lane chainage (m) | Opposite radius (m) |
+| --- | ---: | ---: | ---: |
+| Native roads | 1210.900 | 13.598 | 6.200 |
+| Proposed corridor | 1189.100 | 13.598 | 6.200 |
+
+The displayed return uses its own chainage from zero at the through-road tangency. The tie table uses each parent’s chainage. Measurements here describe the synthetic example only.
 
 ### Script a native alignment edit
 

@@ -18,6 +18,10 @@ describe("Showcase C-135 road junction", () => {
     expect(report.throughStationMm).toBeCloseTo(120 * 304.8, 0);
     // The mouth, and a curb, verge and sidewalk round each corner.
     expect(report.parts).toHaveLength(7);
+    const left = report.corners.find(c => c.corner === "left");
+    expect(left).toMatchObject({ exitRadiusMm: 24 * 304.8, splitPct: 40, liftMm: 0.1 * 304.8 });
+    expect(left?.lengthMm).toBeCloseTo((20 * .4 + 24 * .6) * 304.8 * (180 - (report.angleDeg ?? 0)) * Math.PI / 180, 5);
+    expect(report.parts.find(p => p.corner === "left" && p.use === "curb")?.depthMm).toBeCloseTo(1.75 * 304.8, 6);
     for (const roadId of [ROAD_JUNCTION_SHOWCASE.through, ROAD_JUNCTION_SHOWCASE.side]) expect(roadReport(model, { roadId })).toMatchObject({ problems: [] });
     expect(roadNetwork(model).unjoined).toEqual([]);
   });

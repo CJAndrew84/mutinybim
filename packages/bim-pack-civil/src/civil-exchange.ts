@@ -10,6 +10,7 @@ import { surfacePointsMm } from "./contours";
 import { networkClearances } from "./network-clearances";
 import { listCivilNetworks } from "./network-design";
 import { buildCorridor, roadAssetSchedule } from "./corridor-geometry";
+import type { KerbReturnDesign } from "./kerb-return";
 import { resolveJunctions } from "./junction";
 import type { CorridorGeometry } from "./corridor-types";
 
@@ -69,6 +70,11 @@ function assets(road: CorridorSummary, geometry: CorridorGeometry, modelId: stri
 export function civilExchange(model: ModelState) {
   const site = siteOf(model), f = gridFrame(site);
   const m = f.scale / 1000;
+  const controls = (r?: KerbReturnDesign) => r && ({
+    exitRadiusM: r.exitRadiusMm === undefined ? undefined : r.exitRadiusMm * m, splitPct: r.splitPct,
+    liftM: r.liftMm === undefined ? undefined : r.liftMm / 1000,
+    depthM: r.depthMm === undefined ? undefined : r.depthMm / 1000,
+  });
   const terrain = readGradingSurfaces(model.elements);
   if (terrain.problems.length) throw new Error("Check terrain before export. " + terrain.problems[0]);
   const roads = listCorridors(model);
@@ -87,7 +93,8 @@ export function civilExchange(model: ModelState) {
       superelevation: d.superelevation?.map(c => ({ stationM: c.stationMm * m, leftPct: c.leftPct, rightPct: c.rightPct })),
       kerb: d.kerb && { widthM: d.kerb.widthMm / 1000, upstandM: d.kerb.upstandMm / 1000 },
       junction: d.junction && { mainId: d.junction.mainId, side: d.junction.side, stationM: d.junction.stationMm * m,
-        leftRadiusM: d.junction.leftRadiusMm * m, rightRadiusM: d.junction.rightRadiusMm * m },
+        leftRadiusM: d.junction.leftRadiusMm * m, rightRadiusM: d.junction.rightRadiusMm * m,
+        leftReturn: controls(d.junction.leftReturn), rightReturn: controls(d.junction.rightReturn) },
       offsets: offsetAlignments(d, g).map(path => ({ name: path.name, kind: path.kind,
         points: path.points.map(p => ({ ...f.toGrid(p), stationM: p.stationMm * m, bulge: p.bulge })) })),
       sections: g.sections.map(r => ({ stationM: r.stationMm * m, gradePct: r.gradePct,

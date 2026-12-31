@@ -5,6 +5,7 @@ import { offsetPoint, pathHeadingAt, profileStations, roadPath, roadStationAt, r
 import { alignmentPath, pathOfStrip, roadPathWords, roadStrips, ROAD_STRIP_USES, type RoadStrip, type RoadStripUse } from "./road-strips";
 import { civilStationText } from "./stationing";
 import { junctionPlan, openingsOverlap } from "./junction-plan";
+import { kerbReturnDesignSchema, type KerbReturnDesign } from "./kerb-return";
 
 /**
  * Where a side road ends on a through road. The junction names the two roads and a radius for each corner; everything else is
@@ -30,6 +31,7 @@ const storedJunction = z.looseObject({
   sideEnd: z.enum(["start", "end"]),
   /** Radius of the through road's lane edge as it turns into the side road, on each side looking from the side road to the through road. */
   leftRadiusMm: mm.positive().max(1_000_000), rightRadiusMm: mm.positive().max(1_000_000),
+  leftReturn: kerbReturnDesignSchema.optional(), rightReturn: kerbReturnDesignSchema.optional(),
   depthMm: mm.min(1).max(10_000).optional(), values,
 });
 export type RoadJunction = z.output<typeof storedJunction>;
@@ -52,10 +54,12 @@ export function readRoadCorner(record: object | undefined): RoadCornerStrip | nu
 }
 
 /** The two roads and the corner radii: what a junction is worked out from. */
-export type JunctionInput = Pick<RoadJunction, "throughRoadId" | "sideRoadId" | "sideEnd" | "leftRadiusMm" | "rightRadiusMm">;
+export type JunctionInput = Pick<RoadJunction, "throughRoadId" | "sideRoadId" | "sideEnd" | "leftRadiusMm" | "rightRadiusMm" | "leftReturn" | "rightReturn">;
 
 interface Point3 extends Vec2 { readonly z: number }
 export interface SolvedCorner {
+  readonly design?: KerbReturnDesign;
+  readonly turn: number;
   readonly radiusMm: number;
   /** The lane edge round the corner, from the through road to the side road. */
   readonly path: RoadPath;
@@ -104,7 +108,7 @@ function readRoad(elements: Elements, roadId: string, units: UnitSystem): ReadRo
 }
 
 /** One side of a road split at the edge of its lanes. */
-function split(road: ReadRoad, side: "left" | "right"): { readonly lanes: readonly RoadStrip[]; readonly outer: readonly OuterStrip[]; readonly edgeMm: number; readonly edgeRiseMm: number } {
+export function splitRoadEdge(road: Pick<ReadRoad, "strips">, side: "left" | "right"): { readonly lanes: readonly RoadStrip[]; readonly outer: readonly OuterStrip[]; readonly edgeMm: number; readonly edgeRiseMm: number } {
   const all = road.strips.filter((s) => s.side === side).sort((a, b) => a.innerMm - b.innerMm);
   const at = all.findIndex((s) => !CARRIAGEWAY.has(s.use));
   const lanes = at < 0 ? all : all.slice(0, at), last = lanes.at(-1);
@@ -159,7 +163,7 @@ export function solveJunction(elements: Elements, input: JunctionInput, units: U
   if (angleDeg < JUNCTION_MIN_ANGLE_DEG) return { refused: `the roads meet at ${angleDeg.toFixed(1)} degrees. Under ${JUNCTION_MIN_ANGLE_DEG} degrees isn't supported` };
   const throughSide = dot(u, tLeft) < 0 ? "left" as const : "right" as const;
   const out: Vec2 = throughSide === "left" ? tLeft : { x: -tLeft.x, y: -tLeft.y };
-  const edge = split(through, throughSide);
+  const edge = splitRoadEdge(through, throughSide);
   if (edge.edgeMm <= 0) return { refused: `${through.name} has no lane on that side for ${side.name} to open onto` };
   const short = -past * sin;
   if (short < -END_TOLERANCE_MM) return { refused: `${side.name} runs ${lengthText(-short, units)} past the centreline of ${through.name}. For a crossroads, end one road there and join a second side road from the other side` };
@@ -167,12 +171,12 @@ export function solveJunction(elements: Elements, input: JunctionInput, units: U
 
   const throughLine = add(at, out, edge.edgeMm);
   const solved: Partial<Record<JunctionCorner, SolvedCorner>> = {};
-  const edges: Record<JunctionCorner, ReturnType<typeof split>> = { left: split(side, atEnd ? "left" : "right"), right: split(side, atEnd ? "right" : "left") };
+  const edges: Record<JunctionCorner, ReturnType<typeof splitRoadEdge>> = { left: splitRoadEdge(side, atEnd ? "left" : "right"), right: splitRoadEdge(side, atEnd ? "right" : "left") };
   const zOf = (path: RoadPath, stationMm: number): number => roadStationAt(path, stationMm)?.z ?? 0;
   const plan = junctionPlan({
     stationMm: found.stationMm, throughSide, throughWidthMm: edge.edgeMm, sin, cos: dot(t, u),
-    left: { widthMm: edges.left.edgeMm, radiusMm: input.leftRadiusMm },
-    right: { widthMm: edges.right.edgeMm, radiusMm: input.rightRadiusMm },
+    left: { widthMm: edges.left.edgeMm, radiusMm: input.leftRadiusMm, design: input.leftReturn },
+    right: { widthMm: edges.right.edgeMm, radiusMm: input.rightRadiusMm, design: input.rightReturn },
   });
   // The end can stop short of the axis intersection. Both distances start there.
   const sideStation = (distanceMm: number): number => endMm + (past + distanceMm) * (atEnd ? -1 : 1);
@@ -183,20 +187,42 @@ export function solveJunction(elements: Elements, input: JunctionInput, units: U
     if (differ) return { refused: `the strips outside the lanes don't match at the ${corner} corner (${through.name} has ${differ} on ${side.name}). Corners between different edges aren't supported` };
     const radiusMm = corner === "left" ? input.leftRadiusMm : input.rightRadiusMm;
     const widest = edge.outer.at(-1), needs = widest ? widest.innerMm + widest.strip.widthMm : 0;
-    if (radiusMm <= needs) return { refused: `the ${corner} corner's radius of ${lengthText(radiusMm, units)} has no room for the ${lengthText(needs, units)} of curb and sidewalk inside it` };
-    const { throughStationMm, throughOffsetMm, sideDistanceMm, turn } = plan[corner];
+    const design = corner === "left" ? input.leftReturn : input.rightReturn;
+    const tightest = Math.min(radiusMm, design?.exitRadiusMm ?? radiusMm);
+    if (tightest <= needs) return { refused: `the ${corner} corner's radius of ${lengthText(tightest, units)} has no room for the ${lengthText(needs, units)} of curb and sidewalk inside it` };
+    const depth = design?.depthMm;
+    if (depth !== undefined) {
+      const kerbs = edge.outer.filter(o => o.strip.use === "curb");
+      if (!kerbs.length) return { refused: `the ${corner} return has no kerb to deepen` };
+      if (kerbs.some(o => depth < Math.max(0, o.innerRiseMm + o.strip.riseMm)))
+        return { refused: `the ${corner} kerb depth must cover its upstand` };
+    }
+    const { throughStationMm, throughOffsetMm, sideDistanceMm, turn, curve } = plan[corner];
     const p0 = add(throughLine, t, throughOffsetMm), p1 = add(add(at, uLeft, sign * s.edgeMm), u, -sideDistanceMm);
     const sideStationMm = sideStation(sideDistanceMm);
     if (throughStationMm < found.fromMm - 0.5 || throughStationMm > found.toMm + 0.5) return { refused: `the ${corner} corner reaches ${civilStationText(throughStationMm, units)}, off the straight stretch of ${through.name}. Use a smaller radius` };
     if (sideStationMm < sidePiece.startMm + 0.5 || sideStationMm > sidePiece.startMm + sidePiece.lengthMm - 0.5) return { refused: `the ${corner} corner reaches ${civilStationText(sideStationMm, units)}, off the straight end of ${side.name}. Use a smaller radius` };
     const way = corner === "left" ? -1 : 1;
     const z0 = zOf(through.path, throughStationMm) + edge.edgeRiseMm, z1 = zOf(side.path, sideStationMm) + s.edgeRiseMm;
+    // From the through tangent towards the side road. Pin the last vertex to
+    // its parent edge and keep the common tangent as an exact arc joint.
+    const forward = throughSide === "left" ? -sign : sign;
+    const segments = curve.arcs.map((arc, i) => ({
+      kind: "arc" as const, bulge: way * Math.tan(arc.turn / 4),
+      to: i === curve.arcs.length - 1 ? p1 : add(add(p0, t, forward * arc.x), out, arc.y),
+    }));
+    // For a full parabolic curve the PVI departs twice as far from the
+    // chord as the finished level at mid-chainage. Both ends remain tied.
+    const lift = design?.liftMm ?? 0, length = curve.lengthMm;
     const path = roadPath({
-      kind: "path", levelId: asElementId("corner"), start: p0, segments: [{ kind: "arc", to: p1, bulge: way * Math.tan(turn / 4) }], offsetMm: 0, lateral: "center",
-      profile: [{ stationMm: 0, elevationMm: z0 }, { stationMm: radiusMm * turn, elevationMm: z1 }],
+      kind: "path", levelId: asElementId("corner"), start: p0, segments, offsetMm: 0, lateral: "center",
+      profile: [{ stationMm: 0, elevationMm: z0 },
+        ...(lift ? [{ stationMm: length / 2, elevationMm: (z0 + z1) / 2 + 2 * lift, curveLengthMm: length }] : []),
+        { stationMm: length, elevationMm: z1 }],
     }, 0);
-    if ("problem" in path) return { refused: `the ${corner} corner has no length` };
-    solved[corner] = { radiusMm, path, out: way, throughStationMm, sideStationMm };
+    if ("problem" in path || path.pieces.length !== segments.length || Math.abs(path.toMm - length) > 0.001)
+      return { refused: `the ${corner} return cannot fit its tangents` };
+    solved[corner] = { radiusMm, design, turn, path, out: way, throughStationMm, sideStationMm };
   }
   const { left, right } = solved;
   if (!left || !right) return { refused: "a corner is missing" };
@@ -240,7 +266,14 @@ export function solveJunction(elements: Elements, input: JunctionInput, units: U
   // The corners are drawn by chords, inside the arcs' own curve. Take off the slivers between, so the area is the arcs' own.
   const slivers = [left, right].reduce((sum, c) => {
     const stations = roadStations(c.path) ?? [];
-    return sum + stations.slice(1).reduce((all, s, i) => { const a = (s.stationMm - (stations[i]?.stationMm ?? 0)) / c.radiusMm; return all + (c.radiusMm ** 2 * (a - Math.sin(a))) / 2; }, 0);
+    return sum + stations.slice(1).reduce((all, s, i) => {
+      const previous = stations[i]?.stationMm ?? 0;
+      // roadStations includes every arc joint, so each interval has one radius.
+      const piece = c.path.pieces.find(p => p.startMm + p.lengthMm > (s.stationMm + previous) / 2);
+      const radius = piece?.piece.kind === "arc" ? piece.piece.radiusMm : c.radiusMm;
+      const a = (s.stationMm - previous) / radius;
+      return all + (radius ** 2 * (a - Math.sin(a))) / 2;
+    }, 0);
   }, 0);
   const onEdge = zOf(through.path, found.stationMm) + edge.edgeRiseMm, runMm = Math.abs(plan.mouthDistanceMm) - edge.edgeMm / sin;
   return {
@@ -264,20 +297,21 @@ export function roadCorners(elements: Elements, junctionId?: string): RoadCorner
 }
 
 /** What a corner strip stores: the through road's strip, measured from the lane edge. */
-export function cornerStripSection({ strip, innerMm, innerRiseMm }: OuterStrip) {
+export function cornerStripSection({ strip, innerMm, innerRiseMm }: OuterStrip, design?: KerbReturnDesign) {
+  const depthMm = strip.use === "curb" ? design?.depthMm ?? strip.depthMm : strip.depthMm;
   const round = (n: number): number => Math.round(n * 1000) / 1000 + 0;
   return {
     use: strip.use, innerMm: round(innerMm), widthMm: strip.widthMm, innerRiseMm: round(innerRiseMm), riseMm: strip.riseMm,
-    ...(strip.depthMm !== undefined ? { depthMm: strip.depthMm } : {}),
+    ...(depthMm !== undefined ? { depthMm } : {}),
   };
 }
 
 /** Layout, lint and editing compare the same stored quantities. */
 export function cornersMatch(elements: Elements, junctionId: string, solved: SolvedJunction): boolean {
-  const stored = roadCorners(elements, junctionId);
-  if (stored.length !== solved.outer.length * 2) return false;
+  const stored = roadCorners(elements, junctionId), source = liveJunction(elements, junctionId);
+  if (!source || stored.length !== solved.outer.length * 2) return false;
   return (["left", "right"] as const).every((corner) => solved.outer.every((o) => {
-    const want = cornerStripSection(o);
+    const want = cornerStripSection(o, corner === "left" ? source.leftReturn : source.rightReturn);
     return stored.some((c) => c.corner === corner && c.use === want.use && (["innerMm", "widthMm", "innerRiseMm", "riseMm"] as const).every((k) => Math.abs(c[k] - want[k]) <= 1) && c.depthMm === want.depthMm);
   }));
 }

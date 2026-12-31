@@ -11,6 +11,7 @@ import { junctionReads, junctionsSolved, liveJunction, readRoadCorner, readRoadJ
 import { cornersMatch, junctionPartAreaOf } from "./road-junctions";
 import { readRoadStrip, roadStrips, ROAD_STRIP_KIND, type RoadStripUse } from "./road-strips";
 import { civilStationText } from "./stationing";
+import { roadStationAt } from "./road-geometry";
 
 /** What a junction is made of, and how a model's roads join into a network. */
 
@@ -37,7 +38,11 @@ export interface RoadJunctionReport {
   readonly mouthStationMm: number | null;
   readonly angleDeg: number | null;
   readonly mouthGradePct: number | null;
-  readonly corners: readonly { readonly corner: JunctionCorner; readonly radiusMm: number; readonly throughStationMm: number; readonly sideStationMm: number }[];
+  readonly corners: readonly {
+    readonly corner: JunctionCorner; readonly radiusMm: number; readonly throughStationMm: number; readonly sideStationMm: number;
+    readonly exitRadiusMm?: number; readonly splitPct?: number; readonly liftMm?: number; readonly depthMm?: number;
+    readonly lengthMm: number; readonly turnDeg: number; readonly startElevationMm: number; readonly endElevationMm: number;
+  }[];
   readonly parts: readonly RoadJunctionPart[];
   readonly problems: readonly string[];
   readonly notChecked: readonly string[];
@@ -72,7 +77,14 @@ export function roadJunctionReport(model: ModelState, junctionId: string): RoadJ
   return {
     junctionId: j.id, name: j.name, throughRoadId: j.throughRoadId, sideRoadId: j.sideRoadId, sideEnd: j.sideEnd,
     at: ok?.at ?? null, throughStationMm: ok?.throughStationMm ?? null, mouthStationMm: ok?.mouthStationMm ?? null, angleDeg: ok?.angleDeg ?? null, mouthGradePct: ok?.mouthGradePct ?? null,
-    corners: ok ? (["left", "right"] as const).map((corner) => { const { radiusMm, throughStationMm, sideStationMm } = ok.corners[corner]; return { corner, radiusMm, throughStationMm, sideStationMm }; }) : [],
+    corners: ok ? (["left", "right"] as const).map((corner) => {
+      const { radiusMm, throughStationMm, sideStationMm, design, path, turn } = ok.corners[corner];
+      const start = roadStationAt(path, 0), end = roadStationAt(path, path.toMm);
+      if (!start || !end) throw new Error("Cannot read the kerb return's end levels.");
+      return { corner, radiusMm, throughStationMm, sideStationMm, ...design,
+        ...(design?.exitRadiusMm === undefined ? {} : { splitPct: design.splitPct ?? 50 }),
+        lengthMm: path.toMm, turnDeg: turn * 180 / Math.PI, startElevationMm: start.z, endElevationMm: end.z };
+    }) : [],
     parts, problems, notChecked: JUNCTION_NOT_CHECKED,
   };
 }
@@ -106,7 +118,9 @@ export function roadJunctionSheetSpec(model: ModelState, request: CalcSheetBuild
           ["Through road", nameOf(report.throughRoadId)], ["Station on it", station(report.throughStationMm)], ["Side road", nameOf(report.sideRoadId)], ["Its lanes stop at", station(report.mouthStationMm)],
           ["Angle", report.angleDeg === null ? "not known" : `${report.angleDeg.toFixed(1)}°`],
           ["Grade across the mouth", report.mouthGradePct === null ? "not known" : `${(Math.round(report.mouthGradePct * 10) / 10 + 0).toFixed(1)}% ${report.mouthGradePct < -0.05 ? "down" : report.mouthGradePct > 0.05 ? "up" : ""} into the side road`.replace("-", "").replace("  ", " ")],
-          ...report.corners.map((c) => [`Radius, ${c.corner} corner`, lengthText(c.radiusMm, units)]),
+          ...report.corners.map((c) => c.exitRadiusMm === undefined
+            ? [`Radius, ${c.corner} corner`, lengthText(c.radiusMm, units)]
+            : [`Radii, ${c.corner} corner`, [c.radiusMm, c.exitRadiusMm].map(r => lengthText(r, units)).join(" / ")]),
         ],
       },
       { title: "Roads joined", headers: ["Road", "From", "To", "Length"], rows: edges.map((e) => [e.name, station(e.fromStationMm), station(e.toStationMm), lengthText(e.lengthM * 1000, units)]) },

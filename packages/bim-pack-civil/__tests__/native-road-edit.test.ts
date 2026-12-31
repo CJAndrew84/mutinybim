@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { DEFAULT_SETTINGS, type ModelState } from "@permitzip/bim-kernel";
 import { bindModelPacks } from "@permitzip/bim-pack";
-import { previewNativeJunctionEdit, readNativeJunctionEdit } from "../src/native-junction-edit";
+import { nativeReturnEdges, newNativeJunctionEdit, previewNativeJunctionEdit, readNativeJunctionEdit } from "../src/native-junction-edit";
 import { previewNativeRoadEdit, readNativeRoadEdit } from "../src/native-road-edit";
 import { roadStrips } from "../src/road-strips";
 import { CIVIL_SET, commit } from "./fixtures/synthetic-site";
@@ -21,11 +21,15 @@ function fixture(id: string) {
   return commit(axis, through);
 }
 
-function tee(model: ModelState, id = "mill", x = 0, paved = true) {
+function unjoined(model: ModelState, id = "mill", x = 0, paved = true) {
   const axis = commit(model, { ...path, id: id + "-axis", name: "Approach", points: [{ x, y: -40000 }, { x, y: 0 }],
     profile: [{ stationMm: 0, elevationMm: 1000 }, { stationMm: 40000, elevationMm: 1000 }] });
   const side = [{ ...(paved ? lane : { use: "lane", fallPct: 2 }), widthMm: 3000 }, curb];
-  const branch = commit(axis, { type: "civil.layout_road", roadId: id, name: id, alignmentId: id + "-axis", left: side, right: side });
+  return commit(axis, { type: "civil.layout_road", roadId: id, name: id, alignmentId: id + "-axis", left: side, right: side });
+}
+
+function tee(model: ModelState, id = "mill", x = 0, paved = true) {
+  const branch = unjoined(model, id, x, paved);
   return commit(branch, { type: "civil.layout_junction", name: id + " junction", junctionId: id + "-join",
     throughRoadId: "dale", sideRoadId: id, leftRadiusMm: 6000, rightRadiusMm: 6000 });
 }
@@ -121,4 +125,51 @@ it("preserves unset junction paving and corner records after the approach gains 
   expect(saved.elements["mill-join"]).not.toHaveProperty("depthMm");
   for (const id of ["mill-join-l1", "mill-join-r1"]) expect(saved.elements[id]).toEqual(paved.elements[id]);
   expect(() => commit(paved, { ...command, depthMm: 200 })).toThrow(/existing junction arms and paving/);
+});
+
+it("creates a compound return on two lane edges, preserving both levels and measuring the two sectors", () => {
+  const model = unjoined(fixture("native-compound"));
+  const edges = nativeReturnEdges(model);
+  expect(edges).toHaveLength(4);
+  expect(edges.find(e => e.roadId === "dale" && e.side === "right")?.points[0]).toMatchObject({ x: -50000, y: -3500, z: 9930, stationMm: 1150000 });
+  const draft = newNativeJunctionEdit(model, "dale", "mill");
+  expect(draft.create?.sideEnd).toBe("end");
+  expect(() => previewNativeJunctionEdit(model, draft, [])).toThrow(/older version/);
+  const leftReturn = { exitRadiusMm: 8000, splitPct: 50, liftMm: 50, depthMm: 500 };
+  const { command, report, returns } = previewNativeJunctionEdit(model, { ...draft, leftReturn });
+  expect(report.problems).toEqual([]);
+  // Two 45° arcs of radii 6 and 8 m. Resolve the chord of each onto the two parents.
+  const entry = 8000 - 2000 * Math.SQRT1_2, exit = 6000 + 2000 * Math.SQRT1_2;
+  const { left, right } = returns;
+  expect(left.throughStationMm).toBeCloseTo(1200000 - 3000 - entry, 6);
+  expect(left.sideStationMm).toBeCloseTo(40000 - 3500 - exit, 6);
+  expect(left.lengthMm).toBeCloseTo(14000 * Math.PI / 4, 6);
+  expect(left.points[0]?.z).toBeCloseTo(11000 - (3000 + entry) * .02 - 70, 6);
+  expect(left.points.at(-1)?.z).toBeCloseTo(10940, 6);
+  expect(left.points.find(p => Math.abs(p.stationMm - left.lengthMm / 2) < .001)?.z)
+    .toBeCloseTo((11000 - (3000 + entry) * .02 - 70 + 10940) / 2 + 50, 6);
+  expect(right.lengthMm).toBeCloseTo(6000 * Math.PI / 2, 6);
+  expect(left.strips[0]?.depthMm).toBe(500);
+  expect(right.strips[0]?.depthMm).toBe(450);
+  const part = report.parts.find(p => p.corner === "left");
+  expect(part?.areaM2).toBeCloseTo(.15 * (6 + 8 - .15) * Math.PI / 4, 6);
+  expect(part?.volumeM3).toBeCloseTo(.5 * (part?.areaM2 ?? 0), 6);
+  const saved = commit(model, command);
+  expect(() => commit(saved, command)).toThrow(/changed/);
+  expect(() => previewNativeJunctionEdit(saved, newNativeJunctionEdit(saved, "dale", "mill"))).toThrow(/already takes/);
+  const reopened = readNativeJunctionEdit(saved, draft.junctionId);
+  expect(reopened.leftReturn).toEqual(leftReturn);
+  const restored = commit(saved, previewNativeJunctionEdit(saved, { ...reopened, leftReturn: undefined }).command);
+  expect(restored.elements[draft.junctionId + "-l1"]).toMatchObject({ depthMm: 450 });
+  expect(restored.elements[draft.junctionId + "-r1"]).toEqual(saved.elements[draft.junctionId + "-r1"]);
+  expect(readNativeJunctionEdit(restored, draft.junctionId).leftReturn).toBeUndefined();
+});
+
+it("refuses an unsupported return without changing the saved road", () => {
+  const m = tee(fixture("bad-compound"));
+  const input = readNativeJunctionEdit(m, "mill-join");
+  for (const leftReturn of [{ depthMm: 50 }, { exitRadiusMm: 100 }, { splitPct: 55 }, { exitRadiusMm: 90000 }, { liftMm: Infinity }]) {
+    expect(() => previewNativeJunctionEdit(m, { ...input, leftReturn })).toThrow();
+  }
+  expect(readNativeJunctionEdit(m, "mill-join")).toEqual(input);
 });

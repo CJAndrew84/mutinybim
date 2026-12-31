@@ -10,6 +10,7 @@ import type { WorkflowHostProps, WorkflowServices, WorkflowDocument } from '../c
 import type { ComponentLibraryPage } from '../parts-list/PartLibrary'
 import { NativeAlignmentEditor, NativeAlignmentProperties } from './NativeAlignmentEditor'
 import { NativeEditor, NativeQuantities } from './NativeEditor'
+import { KerbReturnDesigner, KerbReturnProperties } from './KerbReturnDesigner'
 import { NetworkOverlay } from './NetworkDesigner'
 import { RoadAssetsOverlay } from './RoadAssets'
 import { AssemblyOverlay } from './AssemblyDrawing'
@@ -77,21 +78,22 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
   const [showTable, setTable] = useState(!!start.table)
   const [full, maximise] = useState<Panel | null>(null)
   const [hidden, hide] = useState<readonly string[]>(['Utilities', 'Drainage'])
-  const [inspectorRequest, inspect] = useState(0)
+  const [inspectorRequest, inspect] = useState(start.mode === 'Kerb' ? 1 : 0)
   const [libraryPick, resetCatalogue] = useState(0)
   const layers = dock?.layers ?? []
+  const kerb = mode === 'Kerb' ? s.kerb : null
   const native = s.native.target ? s.native : null
   const dirty = native ? native.dirty || native.saving : s.dirty || !!s.saving || !!s.networkDraft
-  const applyBlocked = native ? native.blocked : s.blocked || s.issue || (!report ? 'Check the alignment.' : s.saving ? 'Applying changes.' :
+  const applyBlocked = kerb ? kerb.blocked : native ? native.blocked : s.blocked || s.issue || (!report ? 'Check the alignment.' : s.saving ? 'Applying changes.' :
     !s.dirty && s.road ? 'No alignment changes to apply.' : null)
-  const selection = native ? native.base?.name ?? native.target?.id : civilSelection(s)
+  const selection = kerb?.mode === 'create' ? 'Kerb returns' : native ? native.base?.name ?? native.target?.id : civilSelection(s)
   const table = showTable && (mode === 'Horizontal' || mode === 'Vertical') && !!report && !full
   const section = mode === 'Library' || mode === 'Sections' || mode === 'Corridor' || mode === 'Quantities'
   const alert = s.problem || s.issue || s.blocked
   const requestInspector = () => inspect(n => n + 1)
   const activate = () => {
     setActive(true)
-    if (!active && !dirty && !native) {
+    if (!active && !dirty && !native && !kerb) {
       const selected = s.roads.find(r => services.selectedIds.includes(r.id))
       if (selected && selected.id !== s.road?.id) s.choose(selected)
     }
@@ -102,6 +104,19 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
     return true
   }
   function show(next: Mode) {
+    if (next === 'Kerb') {
+      setActive(true)
+      setTable(false)
+      maximise(null)
+      s.kerb.enter()
+      requestInspector()
+      return
+    }
+    if (kerb && native && next === 'Junction') {
+      setActive(true)
+      kerb.leave()
+      return
+    }
     if (native && (next === 'Horizontal' || next === 'Vertical')) {
       if (s.axis.target) {
         setActive(true)
@@ -146,7 +161,7 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
     maximise(null)
     setTable(!table)
   }
-  const selectionKey = [mode, s.road?.id, s.highlight, s.ground, s.network?.id, s.h, s.v].join('/')
+  const selectionKey = [mode, kerb?.mode, kerb?.side, kerb && s.strips.target?.id, s.road?.id, s.highlight, s.ground, s.network?.id, s.h, s.v].join('/')
   const previousSelection = useRef(selectionKey)
   useEffect(() => {
     if (active && previousSelection.current !== selectionKey) inspect(n => n + 1)
@@ -157,19 +172,20 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
     choose: () => show(panel === 'plan' ? 'Horizontal' : panel === 'profile' ? 'Vertical' : 'Sections'),
   })
   const controls = { design, change: s.change, seek, stationMm, report, expanded: !!full }
-  const apply = native ? native.apply : s.apply
+  const apply = kerb ? kerb.apply : native ? native.apply : s.apply
   const tools: CivilDesignTools = {
-    mode: s.axis.target ? s.axis.mode : native ? null : mode, show, open: true, active, dirty, selection: selection ?? design.name, tableOpen: table,
+    mode: kerb ? 'Kerb' : s.axis.target ? s.axis.mode : native ? null : mode, show, open: true, active, dirty, selection: selection ?? design.name, tableOpen: table,
     apply: { blocked: applyBlocked, run: apply },
-    discard: native ? { blocked: native.saving ? 'Applying changes.' : dirty || native.issue ? null : 'No edits to discard.', run: native.discard } : { blocked: s.saving ? 'Applying changes.' : dirty || s.blocked ? null : 'No edits to discard.',
+    discard: kerb ? { blocked: kerb.saving ? 'Applying changes.' : dirty || kerb.issue ? null : 'No edits to discard.', run: kerb.discard } :
+      native ? { blocked: native.saving ? 'Applying changes.' : dirty || native.issue ? null : 'No edits to discard.', run: native.discard } : { blocked: s.saving ? 'Applying changes.' : dirty || s.blocked ? null : 'No edits to discard.',
       run: () => s.choose(s.current ?? s.roads[0]) },
-    table: { blocked: native ? 'Select a Civil alignment to open its table.' : report ? null : 'Check the alignment.', run: toggleTable },
-    model: { blocked: native && dirty ? 'Apply or discard native changes before opening 3D.' : null, run: modelView },
+    table: { blocked: kerb ? 'Open a centreline to view its geometry table.' : native ? 'Select a Civil alignment to open its table.' : report ? null : 'Check the alignment.', run: toggleTable },
+    model: { blocked: (native || kerb) && dirty ? 'Apply or discard changes before opening 3D.' : null, run: modelView },
     select: { blocked: null, run: select },
     newRoad: { blocked: services.editBlocked, run: () => { setActive(true); s.choose(); requestInspector() } },
   }
   const document: WorkflowDocument = {
-    id: 'civil-design', title: 'Civil · ' + (native?.base?.name ?? design.name), label: 'Civil', tab: 'civil', active, dirty,
+    id: 'civil-design', title: 'Civil · ' + (kerb?.mode === 'create' ? 'Kerb returns' : native?.base?.name ?? design.name), label: 'Civil', tab: 'civil', active, dirty,
     activate, suspend, close: () => s.withDiscard(onClose), select,
     fit: () => { if (full && full !== 'plan') maximise(null); plan.current?.fit() },
     apply: () => { if (active && !applyBlocked) apply() }, inspectorRequest,
@@ -232,10 +248,12 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
       }) },
     },
     panels: {
-      canvas: s.axis.target ? <NativeAlignmentEditor key={s.axis.target.id} n={s.axis} view={modelView} /> :
-        s.strips.target ? <NativeEditor key={s.strips.target.kind + '/' + s.strips.target.id} n={s.strips} view={modelView} /> : canvas,
+      canvas: kerb ? <KerbReturnDesigner s={s} view={modelView} /> :
+        s.axis.target ? <NativeAlignmentEditor key={s.axis.target.id} n={s.axis} view={modelView} /> :
+        s.strips.target ? <NativeEditor key={s.strips.target.kind + '/' + s.strips.target.id} n={s.strips} view={modelView} kerbs={() => show('Kerb')} /> : canvas,
       browser: <CivilExplorer s={s} show={show} layers={layers} hidden={hidden} hide={hide} />,
-      inspector: s.axis.target ? <NativeAlignmentProperties n={s.axis} /> :
+      inspector: kerb ? <KerbReturnProperties s={s} /> :
+        s.axis.target ? <NativeAlignmentProperties n={s.axis} /> :
         s.strips.target ? <NativeQuantities n={s.strips} /> : <CivilProperties key={mode + '/' + (s.road?.id ?? '') + '/' + libraryPick} s={s} model={model} services={services} actions={actions} review={review} exit={suspend} />,
     },
   })

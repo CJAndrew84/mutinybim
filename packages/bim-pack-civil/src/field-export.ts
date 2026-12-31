@@ -83,7 +83,7 @@ export function civilDxf(view: CivilExchange) {
       samples.unshift({ x: first.X, y: first.Y, z: profile.Y });
     path("CENTRE", samples);
     for (const line of r.offsets) {
-      const [a, b] = line.points;
+      const a = line.points[0], b = line.points.at(-1);
       if (line.kind === "return" && a?.bulge && b) {
         // The blend follows the actual section edge. A line between the tangent levels misses the crown.
         const seam: Point[] = [];

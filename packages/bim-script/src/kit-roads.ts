@@ -151,6 +151,11 @@ export interface JunctionSpec {
   readonly end?: "start" | "end";
   /** Radius of the lane edge at each corner, or one for each, looking from the side road toward the through road. */
   readonly radius: Measure | { readonly left: Measure; readonly right: Measure };
+  /** From the through tangent to the side tangent. Optional exit radius creates two tangent arcs.
+   * Split is the entry share of the turn (1 to 99%, default 50). Lift is measured vertically from
+   * the chord at half length. Depth overrides only the kerb strip, measured down from its top. */
+  readonly leftReturn?: { readonly exitRadius?: Measure; readonly splitPct?: number; readonly lift?: Measure; readonly depth?: Measure };
+  readonly rightReturn?: JunctionSpec["leftReturn"];
   /** The mouth's paving. Default: the side road's lane beside its centreline. */
   readonly depth?: Measure;
   readonly material?: string;
@@ -175,7 +180,11 @@ export interface RoadJunctionReport {
   readonly angleDeg: number | null;
   /** From the through road's lane edge into the side road, + up. */
   readonly mouthGradePct: number | null;
-  readonly corners: readonly { readonly corner: "left" | "right"; readonly radiusMm: number; readonly throughStationMm: number; readonly sideStationMm: number }[];
+  readonly corners: readonly {
+    readonly corner: "left" | "right"; readonly radiusMm: number; readonly throughStationMm: number; readonly sideStationMm: number;
+    readonly exitRadiusMm?: number; readonly splitPct?: number; readonly liftMm?: number; readonly depthMm?: number;
+    readonly lengthMm: number; readonly turnDeg: number; readonly startElevationMm: number; readonly endElevationMm: number;
+  }[];
   readonly parts: readonly RoadJunctionPart[];
   readonly problems: readonly string[];
   readonly notChecked: readonly string[];
@@ -191,7 +200,8 @@ export interface RoadNetwork {
   readonly notRead: readonly { readonly id: string; readonly message: string }[];
 }
 
-const JUNCTION_KEYS = knownOptionKeys<JunctionSpec>({ name: true, id: true, through: true, side: true, end: true, radius: true, depth: true, material: true, replace: true });
+const JUNCTION_KEYS = knownOptionKeys<JunctionSpec>({ name: true, id: true, through: true, side: true, end: true, radius: true, leftReturn: true, rightReturn: true, depth: true, material: true, replace: true });
+const RETURN_KEYS = knownOptionKeys<NonNullable<JunctionSpec["leftReturn"]>>({ exitRadius: true, splitPct: true, lift: true, depth: true });
 const RADIUS_KEYS = knownOptionKeys<{ readonly left: Measure; readonly right: Measure }>({ left: true, right: true });
 const ALIGNMENT_KEYS = knownOptionKeys<AlignmentSpec>({ replace: true, name: true, id: true, level: true, points: true, startStation: true, profile: true });
 const POINT_KEYS = knownOptionKeys<AlignmentSpec["points"][number]>({ x: true, y: true, radius: true, transitionLength: true });
@@ -311,10 +321,23 @@ export function joinRoads(ctx: ScriptContext, spec: JunctionSpec): string {
   const paired = r && typeof r === "object" && !("kind" in r);
   if (paired) assertKnownOptions(r, RADIUS_KEYS, `${helper} radius`);
   const [left, right] = paired ? [r.left, r.right] : [r, r];
+  const design = (d: NonNullable<JunctionSpec["leftReturn"]>, side: string) => {
+    const label = `${helper} ${side} return`;
+    if (!d || typeof d !== "object" || Array.isArray(d)) throw new ScriptRunError(label + " must be an object.");
+    assertKnownOptions(d, RETURN_KEYS, label);
+    return {
+      ...(d.exitRadius !== undefined ? { exitRadiusMm: mm(d.exitRadius, label + " exit radius") } : {}),
+      ...(d.splitPct !== undefined ? { splitPct: d.splitPct } : {}),
+      ...(d.lift !== undefined ? { liftMm: mm(d.lift, label + " lift") } : {}),
+      ...(d.depth !== undefined ? { depthMm: mm(d.depth, label + " depth") } : {}),
+    };
+  };
   const junctionId = spec.id ?? ctx.id("junction");
   ctx.edit({
     type: "civil.layout_junction", junctionId, name: spec.name, throughRoadId: spec.through, sideRoadId: spec.side,
     leftRadiusMm: mm(left, `${helper}: radius`), rightRadiusMm: mm(right, `${helper}: radius`),
+    ...(spec.leftReturn !== undefined ? { leftReturn: design(spec.leftReturn, "left") } : {}),
+    ...(spec.rightReturn !== undefined ? { rightReturn: design(spec.rightReturn, "right") } : {}),
     ...(spec.end !== undefined ? { sideEnd: spec.end } : {}), ...(spec.depth !== undefined ? { depthMm: mm(spec.depth, `${helper}: depth`) } : {}),
     ...(spec.material !== undefined ? { materialId: spec.material } : {}), ...(spec.replace !== undefined ? { replace: spec.replace } : {}),
   } as PackCommand);

@@ -38,8 +38,8 @@ export function solveCorridorConnection(through: CorridorDesign, d: CorridorDesi
   // Corridors start on the main axis and run OUT, reversing the incoming corner names.
   const { opening: { fromMm, toMm }, mouthDistanceMm: finish } = junctionPlan({
     stationMm, throughSide: j.side, throughWidthMm: setbackMm, sin: 1, cos: 0,
-    left: { widthMm: widths.rightMm, radiusMm: rightRadiusMm },
-    right: { widthMm: widths.leftMm, radiusMm: leftRadiusMm },
+    left: { widthMm: widths.rightMm, radiusMm: rightRadiusMm, design: j.rightReturn },
+    right: { widthMm: widths.leftMm, radiusMm: leftRadiusMm, design: j.leftReturn },
   });
   if (Math.hypot(second.xMm - first.xMm, second.yMm - first.yMm) <= finish)
     throw new Error("Lengthen the initial tangent or reduce the kerb radii.");

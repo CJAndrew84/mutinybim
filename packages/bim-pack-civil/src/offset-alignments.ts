@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { corridorReturnPlan } from "./corridor-return";
 import type { CorridorDesign, CorridorGeometry, CorridorSection } from "./corridor-types";
 
 export interface OffsetPoint {
@@ -49,22 +50,60 @@ function offsetAt(path: Offset, row: CorridorSection): OffsetPoint {
     z: right.z + f * (left.z - right.z), stationMm };
 }
 
+/** Solved pavement edge levels in return chainage. The side road's own
+ * stations are the normal projections of points on the two arcs. */
+export function corridorReturnProfile(d: CorridorDesign, g: CorridorGeometry, side: Side) {
+  if (!d.junction || !d.tie) throw new Error("Connect a side road first.");
+  const plan = corridorReturnPlan(d.junction, side);
+  const start = d.startStationMm + d.tie.setbackMm;
+  const profile: { stationMm: number; elevationMm: number }[] = [];
+  for (const row of g.sections) {
+    const edge = end(row, side);
+    if (!edge) throw new Error("Missing pavement edge.");
+    const run = row.stationMm - start;
+    if (run >= plan.exitMm - .00001) {
+      profile.push({ stationMm: plan.lengthMm, elevationMm: edge.z });
+      return profile;
+    }
+    profile.push({ stationMm: plan.atRun(run).stationMm, elevationMm: edge.z });
+  }
+  throw new Error("Missing kerb return endpoint.");
+}
+
+/** A symmetric curve's PVI rises twice as far above the chord as its midpoint.
+ * Preserve the actual sampled seam on returns following the pavement blend. */
+export function corridorReturnPvis(d: CorridorDesign, g: CorridorGeometry, side: Side): CorridorDesign["profile"] {
+  const samples = corridorReturnProfile(d, g, side);
+  const start = samples[0], finish = samples.at(-1);
+  const lift = (side === "left" ? d.junction?.leftReturn : d.junction?.rightReturn)?.liftMm;
+  if (lift === undefined || !start || !finish) return samples;
+  if (lift === 0) return [start, finish];
+  return [start, { stationMm: finish.stationMm / 2, elevationMm: (start.elevationMm + finish.elevationMm) / 2 + 2 * lift,
+    curveLengthMm: finish.stationMm }, finish];
+}
+
 /** Edges retain parent chainage, returns use their own arc length and exact outgoing bulge. */
 export function offsetAlignments(d: CorridorDesign, g: CorridorGeometry): OffsetAlignment[] {
   const out: OffsetAlignment[] = [];
   for (const side of ["left", "right"] as const) {
-    const radius = side === "left" ? d.junction?.leftRadiusMm : d.junction?.rightRadiusMm;
+    const plan = d.junction && corridorReturnPlan(d.junction, side);
     const runs = kerbRuns(d, g, side);
     for (const [i, path] of runs.entries()) {
       let points = path;
       const start = path[0];
-      if (start && radius && d.tie && i === 0) {
-        const at = path.findIndex(p => p.stationMm >= start.stationMm + radius - .0001);
+      if (start && plan && d.tie && i === 0) {
+        const pointIndex = (run: number) => path.findIndex(p => p.stationMm >= start.stationMm + run - .00001);
+        const at = pointIndex(plan.exitMm);
         const finish = path[at];
         if (!finish) throw new Error("Incomplete kerb return.");
+        const sign = side === "left" ? 1 : -1;
+        const controls = plan.arcs.map(arc => {
+          const p = path[pointIndex(arc.start.y)];
+          if (!p) throw new Error("Missing kerb return arc.");
+          return { ...p, stationMm: arc.fromMm, bulge: sign * Math.tan(arc.turn / 4) };
+        });
         out.push({ name: title[side] + " kerb return", kind: "return", points: [
-          { ...start, stationMm: 0, bulge: (side === "left" ? 1 : -1) * Math.tan(Math.PI / 8) },
-          { ...finish, stationMm: Math.PI * radius / 2 },
+          ...controls, { ...finish, stationMm: plan.lengthMm },
         ] });
         points = path.slice(at);
       }

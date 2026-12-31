@@ -30,9 +30,15 @@ export default defineScript({
     const side = civil.road(ctx, { alignment: well, name: "Well Lane", both: [lane(3), ...edge] });
     ctx.report("Before", { unjoined: civil.roadNetwork(ctx).unjoined.map((u) => u.message) });
 
-    const junction = civil.junction(ctx, { name: "High Street at Well Lane", through, side, radius: { left: m(6), right: m(8) } });
+    // Looking into High Street, the left kerb uses two tangent arcs. The
+    // vertical curve rises 40 mm above the chord and ties to both road edges.
+    const junction = civil.junction(ctx, {
+      name: "High Street at Well Lane", through, side, radius: { left: m(6), right: m(8) },
+      leftReturn: { exitRadius: m(7), splitPct: 50, lift: mm(40), depth: mm(500) },
+    });
     const read = civil.junctionReport(ctx, junction), network = civil.roadNetwork(ctx);
     ctx.report("After", {
+      returns: read.corners,
       stationM: (read.throughStationMm ?? NaN) / 1000, lanesStopAtM: (read.mouthStationMm ?? NaN) / 1000, gradePct: read.mouthGradePct?.toFixed(2),
       parts: read.parts.map((p) => `${p.name}: ${p.areaM2?.toFixed(2)} m²`),
       stretches: network.edges.map((e) => `${e.name}, ${e.lengthM.toFixed(1)} m`), unjoined: network.unjoined.length, problems: read.problems,

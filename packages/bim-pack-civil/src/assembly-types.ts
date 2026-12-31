@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { corridorReturnPlan } from "./corridor-return";
 import { z } from "zod";
 import type { CorridorDesign } from "./corridor-types";
 
@@ -59,6 +60,10 @@ type Range = { id: string; from: number; to: number };
  * share actual corridor sections. Keep placements away from junction seams and returns. */
 export function addAssemblyEvents(d: CorridorDesign, events: number[], length: number) {
   if (!d.assemblies?.length) return;
+  const reaches = d.junction ? {
+    left: corridorReturnPlan(d.junction, "left").exitMm,
+    right: corridorReturnPlan(d.junction, "right").exitMm,
+  } : { left: 0, right: 0 };
   const kerbs: Record<"left" | "right", Range[]> = { left: [], right: [] };
   const seen = new Set<string>();
   const start = d.startStationMm, eps = 1e-5;
@@ -74,11 +79,10 @@ export function addAssemblyEvents(d: CorridorDesign, events: number[], length: n
       const from = p.stationMm + c.fromMm, to = p.stationMm + c.toMm;
       const side = componentSide(p, c);
       const across = c.anchor === "span" && c.kind !== "kerb";
-      const radius = !d.junction ? 0 : across ? Math.max(d.junction.leftRadiusMm, d.junction.rightRadiusMm) :
-        side === "left" ? d.junction.leftRadiusMm : d.junction.rightRadiusMm;
+      const reach = across ? Math.max(reaches.left, reaches.right) : reaches[side];
       if (from < start - eps || to > start + length + eps || to <= from)
         throw new Error(label + " extends beyond the road. Move the insertion point or shorten the component.");
-      if (d.tie && from < start + d.tie.setbackMm + radius - eps)
+      if (d.tie && from < start + d.tie.setbackMm + reach - eps)
         throw new Error(label + " crosses the side-road return. Move it past the kerb tangency.");
       if (d.openings?.some(o => (o.side === side || across) && from < o.toMm - eps && to > o.fromMm + eps))
         throw new Error(label + " intersects a junction opening. Move it clear of the kerb returns.");

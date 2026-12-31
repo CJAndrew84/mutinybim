@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { elementsOfKind, type ModelState } from '@permitzip/bim-kernel'
 import {
-  corridorCommand, corridorDesignSchema, corridorGrounds, corridorLengthMm, corridorSectionAt, horizontalElements, listCivilNetworks, listCorridors, previewCorridor,
+  corridorCommand, corridorDesignSchema, corridorGrounds, corridorLengthMm, corridorSectionAt, horizontalElements, listCivilNetworks, listCorridors, previewCorridor, roadJunctions, type NativeJunctionEdit,
   updateAlignment, resolveJunctions, offsetAlignments, buildCorridor, kerbStrips, type CorridorDesign, type CorridorSummary,
 } from '@permitzip/bim-pack-civil/ui'
 import type { NetworkDraft } from './NetworkDesigner'
@@ -10,10 +10,11 @@ import type { WorkflowServices } from '../contributions/types'
 import { newId } from '../views-sheets/types'
 import { useNativeAxisSession } from './native-axis-session'
 import { useNativeSession } from './native-session'
+import { connectedSide, useKerbSession } from './kerb-session'
 import { toDesign, toDraft } from './corridor-draft'
 
-export type CivilServices = Pick<WorkflowServices, 'selectedIds' | 'editBlocked' | 'modelToolsOff' | 'submit' | 'select' | 'levelId'>
-export type Mode = 'Horizontal' | 'Vertical' | 'Corridor' | 'Sections' | 'Quantities' | 'Terrain' | 'Site' | 'Junction' | 'Offsets' | 'Checks' | 'Networks' | 'Assets' | 'Exchange' | 'Tracking' | 'Library'
+export type CivilServices = Pick<WorkflowServices, 'selectedIds' | 'editBlocked' | 'modelToolsOff' | 'submit' | 'select' | 'levelId' | 'serverFeatures'>
+export type Mode = 'Horizontal' | 'Vertical' | 'Corridor' | 'Sections' | 'Quantities' | 'Terrain' | 'Site' | 'Junction' | 'Kerb' | 'Offsets' | 'Checks' | 'Networks' | 'Assets' | 'Exchange' | 'Tracking' | 'Library'
 export type Change = (patch: Partial<CorridorDesign>) => void
 export const metres = (n: number) => (n / 1000).toFixed(3)
 export const reason = (e: unknown) => e instanceof Error ? e.message : 'Check the design parameters.'
@@ -39,18 +40,24 @@ export function initialRoad(roads: readonly CorridorSummary[], selectedIds: read
     roads.find(r => r.design.openings?.length) ?? roads.find(r => r.design.widths?.length) ?? roads.find(r => r.design.alignment.some(p => !!p.bulge)) ?? roads[0]
 }
 
-export function useCivilSession(model: ModelState, services: CivilServices, publish?: (dirty: boolean) => void, initialAssemblyId?: string, initialPlacementId?: string, initialMode?: Mode, blankRoad = false) {
+function useCivilDesign(model: ModelState, services: CivilServices, publish?: (dirty: boolean) => void, initialAssemblyId?: string, initialPlacementId?: string, initialMode?: Mode, blankRoad = false) {
   const { roads, grounds, error } = useMemo(() => inputs(model), [model])
   const { networks, networkIssue } = useMemo(() => {
     try { return { networks: listCivilNetworks(model), networkIssue: '' } }
     catch (e) { return { networks: [], networkIssue: reason(e) } }
   }, [model])
   const axis = useNativeAxisSession(model, services)
-  const strips = useNativeSession(model, services, !blankRoad && !roads.length && !initialMode)
+  const junctions = useMemo(() => roadJunctions(model.elements), [model])
+  const [state, set] = useState(() => {
+    const initial = initialRoad(roads, services.selectedIds)
+    const side = initialMode === 'Kerb' ? connectedSide(roads, initial?.id) : undefined
+    return start(blankRoad ? undefined : side ?? initial)
+  })
+  const strips = useNativeSession(model, services, !blankRoad && !roads.length && !initialMode,
+    initialMode === 'Kerb' && !state.design.junction ? junctions[0]?.id : undefined)
   const native = axis.target ? axis : strips
   const [networkId, selectNetwork] = useState('')
   const network = networks.find(n => n.id === networkId) ?? networks[0]
-  const [state, set] = useState(() => start(blankRoad ? undefined : initialRoad(roads, services.selectedIds)))
   const { road, past, future } = state
   const draftId = road?.id ?? '__civil_draft__'
   const [networkLimits, setNetworkLimits] = useState({ vertical: 300, horizontal: 500, selection: '' })
@@ -150,9 +157,14 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     native.discard()
     pending.run()
   }
-  function openNative(kind: 'road' | 'junction' | 'alignment', id: string, tab: 'Horizontal' | 'Vertical' = 'Horizontal') {
-    if (native.target?.kind === kind && native.target.id === id) return
+  function openNative(kind: 'road' | 'junction' | 'alignment', id: string, tab: 'Horizontal' | 'Vertical' = 'Horizontal', kerb?: true | NativeJunctionEdit) {
+    const focus = () => {
+      if (kerb) modeTo('Kerb')
+      else if (mode === 'Kerb') modeTo('Horizontal')
+    }
+    if (native.target?.kind === kind && native.target.id === id && typeof kerb !== 'object') return focus()
     withDiscard(() => {
+      focus()
       set(start(current))
       selectOffset('')
       reset()
@@ -161,7 +173,7 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
         axis.open(id, tab)
       } else {
         axis.open(null)
-        strips.open({ kind, id })
+        strips.open({ kind, id }, typeof kerb === 'object' ? kerb : undefined)
       }
     })
   }
@@ -174,8 +186,8 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
       selectOffset('')
       seek(next.design.startStationMm)
       hPoint(0); vPoint(0); reset()
-      if (!target) modeTo('Horizontal')
-      else if (target.id !== road?.id) services.select([target.id])
+      if (!target || mode === 'Kerb') modeTo('Horizontal')
+      if (target && target.id !== road?.id) services.select([target.id])
       onChosen?.()
     })
   }
@@ -220,12 +232,20 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     } catch (e) { fail(reason(e)) }
   }
   return {
-    model, native, axis, strips, openNative, signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
+    model, native, axis, strips, openNative, junctions, editBlocked: services.editBlocked, serverFeatures: services.serverFeatures, signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
     networkLimits, setNetworkLimits, networkDraft, setNetworkDraft, strings, highlight, selectOffset, labelled, roads, grounds, ground, setGround, road, current, design, report, section, stationMm, seek, end,
     dirty, saving, blocked, notice, problem, fail, notify, issue, reset, levelId,
     mode, modeTo, others, otherDesigns, change, record, choose, withDiscard, pending, confirmDiscard, cancelDiscard: () => request(null), apply, undo, redo, past, future,
     h: Math.min(h, design.alignment.length - 1), hPoint, v: Math.min(v, design.profile.length - 1), vPoint,
   }
+}
+
+export type CivilDesign = ReturnType<typeof useCivilDesign>
+
+export function useCivilSession(...args: Parameters<typeof useCivilDesign>) {
+  const session = useCivilDesign(...args)
+  const kerb = useKerbSession(session)
+  return { ...session, kerb }
 }
 
 export type CivilSession = ReturnType<typeof useCivilSession>

@@ -4,7 +4,7 @@ import { CORRIDOR_KIND, decodeCorridor } from "./corridor-model";
 import type { CorridorDesign } from "./corridor-types";
 import { horizontalElements } from "./horizontal-design";
 import { verticalElements } from "./vertical-design";
-import { kerbRuns, offsetAlignments, type OffsetPoint } from "./offset-alignments";
+import { corridorReturnPvis, offsetAlignments } from "./offset-alignments";
 
 const direction = (bearing: number) => (90 - bearing) * Math.PI / 180;
 const radius = (perMetre: number) => perMetre === 0 ? 0 : 1000 / perMetre;
@@ -43,31 +43,18 @@ function axis(name: string, startStationMm: number, points: CorridorDesign["alig
   return { name, startStationMm, horizontal, vertical };
 }
 
-/** Plan returns are circular. Their vertical profile follows the flared pavement
- * samples at distances along the arc, not distances measured on the side road. */
-function returnedProfile(a: IfcAxisLayout, edge: readonly OffsetPoint[]) {
-  const plan = a.horizontal[0], start = edge[0];
-  if (!plan || !start) throw new Error("Missing return coordinates.");
-  const r = Math.abs(plan.startRadius);
+/** The ordinary blended surface can have more vertices than the editable
+ * PVI limit. Export those levels as consecutive grades in return chainage. */
+function sampledLevels(profile: CorridorDesign["profile"]) {
   const result: IfcAxisLayout["vertical"][number][] = [];
-  let distance = 0, z = start.z;
-  for (const sample of edge) {
-    const run = sample.stationMm - start.stationMm;
-    if (run <= 0) continue;
-    const final = run >= r - 1e-4;
-    const angle = Math.acos(Math.max(0, 1 - run / r));
-    const target = final ? plan.length : r * angle;
-    if (target <= distance) continue;
-    const grade = (sample.z - z) / (target - distance);
-    result.push({ distance, z, run: target - distance, startGrade: grade, endGrade: grade });
-    distance = target;
-    z = sample.z;
-    if (final) {
-      result.push({ distance, z, run: 0, startGrade: grade, endGrade: grade });
-      return result;
-    }
+  let grade = 0;
+  for (const [i, p] of profile.entries()) {
+    const next = profile[i + 1];
+    const run = next ? next.stationMm - p.stationMm : 0;
+    if (next) grade = (next.elevationMm - p.elevationMm) / run;
+    result.push({ distance: p.stationMm, z: p.elevationMm, run, startGrade: grade, endGrade: grade });
   }
-  throw new Error("Incomplete return profile.");
+  return result;
 }
 
 export const CORRIDOR_IFC: IfcRelationRow = {
@@ -81,11 +68,12 @@ export const CORRIDOR_IFC: IfcRelationRow = {
     for (const path of offsetAlignments(record.item.design, record.geometry)) {
       const first = path.points[0];
       if (!first || path.points.length < 2) continue;
-      if (path.kind === "return" && path.points.length === 2 && first.bulge) {
+      if (path.kind === "return" && first.bulge) {
+        const profile = corridorReturnPvis(record.item.design, record.geometry, first.bulge > 0 ? "left" : "right");
+        const sampled = !profile.some(p => p.curveLengthMm);
         const layout = axis(path.name, first.stationMm, path.points.map(p => ({ xMm: p.x, yMm: p.y, bulge: p.bulge })),
-          path.points.map(p => ({ stationMm: p.stationMm, elevationMm: p.z })));
-        const edge = kerbRuns(record.item.design, record.geometry, first.bulge > 0 ? "left" : "right")[0];
-        axes.push({ ...layout, vertical: returnedProfile(layout, edge ?? []) });
+          sampled ? path.points.map(p => ({ stationMm: p.stationMm, elevationMm: p.z })) : profile);
+        axes.push(sampled ? { ...layout, vertical: sampledLevels(profile) } : layout);
       } else strings.push(path);
     }
     return { objects: [], relations: [], facility: { entity: "IfcRoad", name, axes, strings } };

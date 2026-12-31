@@ -7,7 +7,7 @@ import type { CorridorDesign, CorridorGeometry } from "./corridor-types";
 import { roadwayRef } from "./landxml";
 import { gridFrame } from "./landxml-frame";
 import { escapeXml } from "./landxml-networks";
-import { kerbRuns, offsetAlignments, type OffsetAlignment } from "./offset-alignments";
+import { corridorReturnPvis, offsetAlignments } from "./offset-alignments";
 import type { GradingSurface, TinFace } from "./surfaces";
 
 type Frame = ReturnType<typeof gridFrame>;
@@ -122,7 +122,7 @@ export function axisXml(frame: Frame, design: Axis, lengthMm: number, parent?: s
   const metres = (mm: number) => fmt(mm * frame.scale / 1000);
   const name = escapeXml(design.name);
   const xml = ["<Alignment" + nameAttributes(design.name, !!road) + ' staStart="' + metres(design.startStationMm) + '" length="' + metres(lengthMm) + '"><CoordGeom>'];
-  // Offset strings can have 2,000 sampled points. Only a two-point return uses an analytic arc.
+  // Offset strings can have 2,000 sampled points. Return axes keep their analytic arcs.
   const positions = design.alignment;
   if (parent && !positions[0]?.bulge) {
     for (const [i, p] of positions.entries()) {
@@ -177,30 +177,18 @@ export function axisXml(frame: Frame, design: Axis, lengthMm: number, parent?: s
 }
 
 /** Re-station offsets along their own plan length. Exact horizontal returns take heights from the solved seam. */
-function returnProfile(d: CorridorDesign, g: CorridorGeometry, path: OffsetAlignment, alignment: Axis["alignment"]) {
-  const arc = corridorPieces(alignment)[0];
-  const start = path.points[0];
-  const run = kerbRuns(d, g, start?.bulge && start.bulge > 0 ? "left" : "right")[0];
-  if (!start || !run || arc?.kind !== "arc") throw new Error("Missing return geometry.");
-  const finish = path.points[1];
-  const end = run.findIndex(p => p.stationMm >= (run[0]?.stationMm ?? 0) + arc.radiusMm - .0001);
-  if (!finish || end < 1) throw new Error("Missing return endpoint.");
-  return run.slice(0, end + 1).map((p, i) => ({
-    stationMm: i === end ? arc.lengthMm : 2 * arc.radiusMm * Math.asin(Math.min(1, Math.hypot(p.x - start.x, p.y - start.y) / (2 * arc.radiusMm))),
-    elevationMm: p.z,
-  }));
-}
-
 export function offsetAxesXml(frame: Frame, design: CorridorDesign, g: CorridorGeometry) {
   return offsetAlignments(design, g).map(path => {
     const name = design.name + " - " + path.name;
     const alignment = path.points.map(p => ({ xMm: p.x, yMm: p.y, bulge: p.bulge }));
     let distance = 0;
-    const profile = path.kind === "return" ? returnProfile(design, g, path, alignment) : path.points.map((p, i) => {
-      const prior = path.points[i - 1];
-      if (prior) distance += Math.hypot(p.x - prior.x, p.y - prior.y);
-      return { stationMm: distance, elevationMm: p.z };
-    });
+    const profile = path.kind === "return"
+      ? corridorReturnPvis(design, g, (path.points[0]?.bulge ?? 0) > 0 ? "left" : "right")
+      : path.points.map((p, i) => {
+        const prior = path.points[i - 1];
+        if (prior) distance += Math.hypot(p.x - prior.x, p.y - prior.y);
+        return { stationMm: distance, elevationMm: p.z };
+      });
     return { name, xml: axisXml(frame, { name, startStationMm: 0, alignment, profile }, profile.at(-1)?.stationMm ?? 0, design.name) };
   });
 }

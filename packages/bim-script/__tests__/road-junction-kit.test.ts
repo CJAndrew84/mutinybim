@@ -15,7 +15,7 @@ async function run(script: ScriptDefinition): Promise<ScriptOutput> {
 }
 
 describe("civil.junction, civil.junctionReport and civil.roadNetwork", () => {
-  it.each([["join a side road to a road", "civil.junction"], ["road junction paving area", "civil.junctionReport"], ["street network of roads and junctions", "civil.roadNetwork"]])("finds %s", (query, name) => {
+  it.each([["join a side road to a road", "civil.junction"], ["road junction paving area", "civil.junctionReport"], ["street network of roads and junctions", "civil.roadNetwork"], ["compound kerb radius", "civil.junction"]])("finds %s", (query, name) => {
     expect(searchReference(query, 5).map((h) => h.name)).toContain(name);
   });
 
@@ -24,8 +24,12 @@ describe("civil.junction, civil.junctionReport and civil.roadNetwork", () => {
     expect(before?.unjoined).toEqual(["High Street and Well Lane touch or cross in plan with no junction."]);
     // The larger corner is 8 m, from a lane edge 3.5 m off the centreline: 45 - 3.5 - 8.
     expect(after?.lanesStopAtM).toBeCloseTo(33.5, 6);
-    // 6 m wide to 8 m back, plus a square less a quarter circle at each corner.
-    expect(after?.parts[0]).toContain(`${(48 + (1 - Math.PI / 4) * (36 + 64)).toFixed(2)} m²`);
+    // Left flare area by integrating the width left to the side tangent over
+    // each 45° sector. Right flare is a square less a quarter circle.
+    const q = Math.SQRT1_2;
+    const left = 6 * (7 - q) * (1 - q) - 36 * (Math.PI / 8 - 0.25) + 49 * (q - Math.PI / 8 - 0.25);
+    expect(after?.parts[0]).toContain(`${(48 + left + (1 - Math.PI / 4) * 64).toFixed(2)} m²`);
+    expect(after).toMatchObject({ returns: [{ radiusMm: 6000, exitRadiusMm: 7000, liftMm: 40, depthMm: 500 }, { radiusMm: 8000 }] });
     expect([...(after?.stretches ?? [])].sort()).toEqual(["High Street, 45.0 m", "High Street, 45.0 m", "Well Lane, 45.0 m"]);
     expect(after).toMatchObject({ unjoined: 0, problems: [] });
   });
@@ -44,6 +48,8 @@ describe("civil.junction, civil.junctionReport and civil.roadNetwork", () => {
     await expect(run(asking({}))).rejects.toThrow(/radius must be a length/);
     await expect(run(asking({ radius: { left: units.m(5) } }))).rejects.toThrow(/radius must be a length/);
     await expect(run(asking({ radius: units.m(5), speed: 30 }))).rejects.toThrow(/speed/);
+    await expect(run(asking({ radius: units.m(5), leftReturn: { split: 30 } }))).rejects.toThrow(/split/);
+    await expect(run(asking({ radius: units.m(5), rightReturn: { lift: 20 } }))).rejects.toThrow(/lift must be a length/);
     await expect(run(asking({ radius: units.m(40) }))).rejects.toThrow(/Use a smaller radius/);
     await expect(run(asking({ radius: units.m(5) }))).resolves.toBeDefined();
   });

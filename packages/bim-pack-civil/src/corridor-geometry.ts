@@ -7,7 +7,7 @@ import type { CorridorDesign, CorridorGeometry, CorridorSection } from "./corrid
 import { addAssemblyEvents } from "./assembly-types";
 import { assemblyGeometry } from "./assembly-geometry";
 import { sampleSuperelevation } from "./superelevation";
-import { addJunctionEvents, closeOpeningSeams, flareSection, openingSamples } from "./junction-section";
+import { addJunctionEvents, addReturnSamples, closeOpeningSeams, flareSections, openingSamples } from "./junction-section";
 import { projectRoadAssets, type RoadAssetInstance } from "./road-assets-projection";
 import { validateOffsetRuns } from "./offset-alignments";
 import { sampleVertical } from "./vertical-design";
@@ -116,7 +116,7 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
   const right = -item(template, 0).offsetMm, left = item(template, template.length - 1).offsetMm;
   const joins = new Map<number, Join>();
   const events = [0, length];
-  addJunctionEvents(design, events, length);
+  const returns = addJunctionEvents(design, events, length);
   addAssemblyEvents(design, events, length);
   const elevation = sampleVertical(design, length, events, MAX_SECTIONS, limit);
   const widths = widthProfile(design, length, events, left, right);
@@ -162,6 +162,7 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
     if (s - p.start > (joins.get(p.start)?.setback ?? 0) + EPS_MM &&
         p.end - s > (joins.get(p.end)?.setback ?? 0) + EPS_MM) events.push(s);
   }
+  addReturnSamples(events, returns);
   events.sort((a, b) => a - b);
   const stations: number[] = [];
   for (const event of events) {
@@ -172,8 +173,8 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
   }
   if (stations.length > MAX_SECTIONS || (stations.length - 1) * (template.length - 1) * 2 > MAX_TIN_FACES) limit();
   i = 0;
-  const samples = !query ? stations : [...new Set(query.flatMap(q => openingSamples(design, q)))].sort((a, b) => a - b);
-  const rows = samples.map((s) => {
+  const samples = !query ? stations : [...new Set([...query.flatMap(q => openingSamples(design, q)), ...returns?.endpoints ?? []])].sort((a, b) => a - b);
+  const rows: CorridorSection[] = samples.map((s) => {
     while (i < pieces.length - 1 && s > item(pieces, i).end) i++;
     const { point, directionDeg } = position(item(pieces, i), s);
     const join = joins.get(s);
@@ -195,8 +196,9 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
         offsetMm: offset * frame.stretch,
       };
     });
-    return flareSection(design, s, { stationMm: frame.stationMm, directionDeg: Math.atan2(Math.sin(angle), Math.cos(angle)) / DEG, gradePct, points });
+    return { stationMm: frame.stationMm, directionDeg: Math.atan2(Math.sin(angle), Math.cos(angle)) / DEG, gradePct, points };
   });
+  flareSections(design, rows, returns);
   closeOpeningSeams(design, rows);
   if (!query) return rows;
   const indices = new Map(samples.map((s, idx) => [s, idx]));

@@ -44,6 +44,7 @@ export const PlanReferences = memo(function PlanReferences({ layers, hidden }: L
 
 const Spline = civilModes.Horizontal.icon
 const OffsetIcon = civilModes.Offsets.icon
+const KerbIcon = civilModes.Kerb.icon
 const AssemblyIcon = civilModes.Library.icon
 const AssetIcon = civilModes.Assets.icon
 const NetworkIcon = civilModes.Networks.icon
@@ -85,11 +86,15 @@ export function CivilExplorer({ s, layers, hidden, hide, show = s.modeTo }: Laye
   const networkCount = networks.length + (showDraft ? 1 : 0)
   const grounds = s.grounds.filter(g => matches(g.name))
   const references = layers.filter(layer => matches(layer.name))
-  const draft = !s.native.target && !s.road && matches(s.design.name)
-  const empty = !draft && !axes.length && !roads.length && !applied && !strings.length && !assemblies.length && !assets.length && !networkCount && !grounds.length && !references.length
+  const kerbs = matches('kerb return alignment designer curb fillet radius junction')
+  const draft = s.mode !== 'Kerb' && !s.native.target && !s.road && matches(s.design.name)
+  const empty = !draft && !kerbs && !axes.length && !roads.length && !applied && !strings.length && !assemblies.length && !assets.length && !networkCount && !grounds.length && !references.length
   return <section aria-label="Civil project explorer" className="@container/browser flex min-w-0 flex-col gap-2 text-xs">
     <Input type="search" placeholder="Search civil objects" aria-label="Search civil objects" className="h-8 text-xs"
       value={query} onChange={e => search(e.target.value)} />
+    {kerbs && <Button size="sm" variant="outline" className={row} aria-label="Kerb returns"
+      aria-pressed={s.mode === 'Kerb'} title={civilModes.Kerb.label} disabled={!!s.saving || s.native.saving}
+      onClick={() => show('Kerb')}><KerbIcon />Kerb returns</Button>}
     {empty && <span role="status" className="py-1 text-(--mutiny-muted)">No matching civil objects.</span>}
     <LayoutSection surface="rail" id="civil-alignments" title="Alignments" meta={roads.length + axes.length + Number(draft)}
       action={<Button size="icon-sm" variant="ghost" aria-label="New alignment" title="New alignment"
