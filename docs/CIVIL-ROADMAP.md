@@ -13,9 +13,30 @@ The development target is native MutinyBIM. The static build is a browser-local 
 - [x] Rebuild affected corridors and junctions on source edits. Block dependency cycles, missing sources, ambiguous intersections, lost terrain coverage and crossing points.
 - [x] Extend the script kit, JSON view and LandXML section extension. Run the Civil example and a separate read-only script preview.
 - [x] Verify the combined model in Chromium WebGL2 with the linked R08 site visible. Reopen the revised design in a fresh tab. Exercise CSV import, replacement, a terrain revision, independent adjustments and refused coverage in a 414 × 810 touch viewport.
-- [ ] Repeat the Mill Lane checks on the deployed test bed and compare the served files with the staged build.
+- [x] Verify the [implementation on both Civil branches](https://github.com/CJAndrew84/mutinybim/commit/e4cb65f61ec84e3acd268487c0c3e1d5f774f0c4) on the [Netlify test bed](https://6b36c58bd2c0183a8c8d4ea6--mutinybim-highways.netlify.app/?stage=proposed). All 21 sampled files matched the tested build at each URL, including the seed models and Civil workflow.
 
 **Staged checks.** The 23 focused suites passed all 201 tests. The Civil example ran successfully. Eight searches through a separate local MCP client returned `civil.saveCorridor` first. The seven-step preview reported five creations and left the model summary unchanged. The synthetic [XYZ string](civil-samples/Mill-Lane-survey-string.csv) and [trial terrain](civil-samples/Mill-Lane-trial-terrain.csv) match the data checked in the browser.
+
+### Mill Lane R08 checks on the deployed build
+
+In the synthetic Proposed model the profile stayed at grid level 100.259 m at Ch 25.000. Local adjustments are in metres, positive left and up. The three shared vertices with Dale Road remained coincident. The browser saved the following crown positions.
+
+| Test at Ch 25.000 | Offset left (m) | Grid level (m) |
+| --- | ---: | ---: |
+| Survey string +0.050 and trial TIN +0.035 | 0.250 | 100.3825 |
+| Move the survey string another 0.200 m left and resample the TIN | 0.450 | 100.3805 |
+| Raise the TIN by 0.125 m without releasing the link | 0.450 | 100.5055 |
+| Switch elevation to the survey string +0.025 | 0.450 | 100.3750 |
+| Use a separate native alignment +0.250 horizontally and +0.075 vertically | 0.250 | 100.3340 |
+| Raise the native profile's last PVI by 0.200 m | 0.250 | 100.3837 |
+
+The first trial used the two sample files. The second used a disposable copy with the native practice alignment added. The source edit advanced the dependent corridor by one version. A fresh browser tab reopened the same model and exchange data. Truncating the string prevented Apply. A separate command test raised a model terrain 140 mm and verified that its surface-relative feature line and the corridor following it rose together after save and reopen.
+
+For the combined 3D check, the right edge used the native alignment with a −0.065 m adjustment. The crown still used the survey string and trial terrain. At Ch 25 the right edge was at 100.194 m. All 868 triangles had positive plan orientation. Summing their areas independently gave 467.1425 m² in 3D and 466.5122 m² in plan. The staged view included the linked site. The deployed view isolated the native design. Saved models agreed across runs after normalising generated import IDs.
+
+**Verification limits.** Chromium used a touch viewport and software WebGL2. Two initial browser processes crashed while running concurrently with other checks. Both workflows passed when rerun with fewer concurrent jobs. This is a test-bed result. Hardware testing and engineering approval remain open.
+
+ESLint and targeted TypeScript checks passed for all 38 changed TypeScript files. The build emitted no warnings. All 42 source guard suites passed (177 tests passed, two skipped). All 50 generated documents were current. The benchmark launcher could not open its local socket. Running the same 12 cases through the Node loader passed. The licence scan flagged 12 generated WebAssembly files in the build directory. Each matched its installed dependency and the staged bundle byte for byte. The source-tree scan passed after separating the generated output. The checked-in third-party notice still differs from this platform's installed packages. No dependency versions changed. The combined check timed out during repository-wide type checking. Full type checking, type-aware lint, wider CI and contributor sign-off remain open for upstream review.
 
 **Scope.** Survey files use model-local metres. Replace the file on the owning corridor to bring in a revision. Future work includes station-limited links, picking branches of intersecting strings, transforming third-party survey grids on import and synchronisation with remote reference files.
 
