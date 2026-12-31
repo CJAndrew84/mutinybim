@@ -25,8 +25,8 @@ export function showcaseRoad(): readonly Command[] {
   return [
     commandSchema.parse({
       type: "civil.create_alignment", id: ROAD_SHOWCASE.alignment, name: "Showcase Way", levelId: "L1",
-      points: [at(60, -2230), { ...at(380, -2230), radiusMm: ft(120) }, at(380, -2030)],
-      profile: [{ stationMm: 0, elevationMm: 0 }, { stationMm: ft(200), elevationMm: ft(4) }, { stationMm: ft(480), elevationMm: ft(1) }],
+      points: [at(60, -2230), { ...at(380, -2230), radiusMm: ft(120), transitionLengthMm: ft(24) }, at(380, -2030)],
+      profile: [{ stationMm: 0, elevationMm: 0 }, { stationMm: ft(200), elevationMm: ft(4), curveLengthMm: ft(100) }, { stationMm: ft(468), elevationMm: ft(1) }],
     }),
     commandSchema.parse({ type: "civil.layout_road", roadId: ROAD_SHOWCASE.road, name: "Showcase Way", alignmentId: ROAD_SHOWCASE.alignment, left: [LANE, ...EDGE, VERGE, WALK], right: [LANE, PARKING, ...EDGE, WALK] }),
     {
@@ -48,7 +48,7 @@ export function showcaseRoad(): readonly Command[] {
       paragraphs: [
         { runs: [{ text: "ONE CENTRELINE, TEN STRIPS", bold: true }] },
         { runs: [{ text: "Each lane, gutter, curb, verge and sidewalk is its own element, swept along the centreline. Its length and area are measured along its own line, so the inside of the curve is shorter than the outside." }] },
-        { runs: [{ text: "Move the centreline or change a strip and the drawing and table follow." }] },
+        { runs: [{ text: "The bend has a clothoid at each end. A parabolic crest rounds the change of grade." }] },
         { runs: [{ text: "Widths and falls are made up. No road standard is checked. Run the example road-corridor, or call civil.road(ctx, spec)." }] },
       ],
     },

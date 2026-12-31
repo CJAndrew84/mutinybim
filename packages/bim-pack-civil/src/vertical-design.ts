@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
+import { parabolicProfileAt } from "@permitzip/bim-kernel";
 import type { CorridorDesign } from "./corridor-types";
 
 type Profile = CorridorDesign["profile"];
@@ -53,9 +54,8 @@ type Segment = ReturnType<typeof coefficients>[number];
 
 function evaluate(p: Segment, s: number) {
   if (s < p.end && p.curve > 0) {
-    const x = s - p.begin;
-    const change = (p.outgoing - p.grade) * x / p.curve;
-    return { z: p.z + p.grade * (s - p.distance) + change * x / 2, gradePct: (p.grade + change) * 100 };
+    const { elevationMm, gradePct } = parabolicProfileAt(p.z, p.grade, p.outgoing, p.curve, s - p.distance);
+    return { z: elevationMm, gradePct };
   }
   return { z: p.z + p.outgoing * (s - p.distance), gradePct: p.outgoing * 100 };
 }

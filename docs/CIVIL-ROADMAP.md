@@ -7,10 +7,30 @@ The development target is native MutinyBIM. The static build is a browser-local 
 ## Parabolic vertical curves and horizontal transitions · in progress
 
 - [x] [Coordinate with upstream on #311](https://github.com/permitzip/mutinybim/issues/311#issuecomment-8257494462) and bring in the two subsequent commits through `114990788`. The narrower issue and contribution scope are still open for discussion.
-- [ ] Use the same clothoids and symmetric parabolas for native path queries, Civil commands and road sections.
-- [ ] Make the curves editable from the Civil workspace and script kit, with validation and reversible edits.
-- [ ] Verify Mill Lane against independent station and level calculations, reopen the model and pick a strip in 3D.
+- [x] Use the same clothoids and symmetric parabolas for native path queries, Civil commands and road sections.
+- [x] Make the curves editable from the Civil workspace and script kit, with validation and reversible edits.
+- [x] Verify Mill Lane against independent station and level calculations, reopen the model and pick a strip in 3D.
 - [ ] Redeploy the verified bundle to the existing test bed and repeat the browser checks.
+
+### Curve design and verification
+
+[Mill Lane exercise and kerb-return guide](HIGHWAY-CORRIDORS.md#edit-a-native-alignment) · [Kernel change](https://github.com/CJAndrew84/mutinybim/commit/c8c363c1e6e7bfef7a5eb43d9d9ecf812304aef1) · [Script example](../packages/bim-script/examples/road-corridor.ts)
+
+The kernel measures line, circular arc and clothoid segments. The native editor and corridor designer share the transition solver and parabola calculation. A transition length applies to each spiral. A vertical length covers the whole parabola. The design parameters persist in the path. Strip meshes sample the resulting geometry at joints, high and low points, profile boundaries and intermediate stations. The centreline sampling target is 5 mm. This is a display and meshing tolerance.
+
+The native generator now reads the three original PVIs on each R08 road. Both vertical profiles matched the source corridor at 25 stations per curve. Dale Road retains its 90 m curve at Ch 1200 and Mill Lane starts with its original 6 m sag. Existing local copies with sampled heights retain their grade points. Use a fresh browser profile to compare the new example.
+
+| Synthetic Mill Lane check | Result |
+| --- | --- |
+| Original | Radius 170 m, plan length 76.429398 m, Mill Lane PVI at Ch 8 m and −0.200 m. |
+| 8 m transitions with the same radius | Tangent to spiral Ch 29.519323, spiral to circle Ch 37.519323, circle to spiral Ch 66.332875, spiral to tangent Ch 74.332875. Independent Fresnel series length 76.426135738 m. |
+| 10 m sag, end levels held | BVC Ch 3, EVC Ch 13, K 1.923 m/%, low point at Ch 7.807573 and −0.135095 m. |
+| Draft protection | Refused a 40 m transition, a 19 m vertical curve and a 0.5 m mismatch at the tie. |
+| Exchange | Reopened editable LandXML geometry in metres and feet. IFC tests checked both signed curvature ramps, a parabolic segment and STEP references. Independent application round-trip and non-zero IFC station origins remain to be verified. |
+
+Local Chromium checks applied the two changes in one revision. Only `r08-mill-axis` changed among 21 elements. Draft and model Undo/Redo, reload, JSON reopening and a quantity read-back all passed. Changing the left return to 7.2 m then updated only `r08-junction`. The left and right tangencies were Ch 1210.600 and 1190.400 on Dale Road, and Ch 12.200 and 11.200 on Mill Lane. Software WebGL2 picked `r08-mill-l1` on the curved approach. The test used synthetic data.
+
+The native PI editor requires equal transition lengths around a remaining circular arc. New native junctions use `civil.junction`. Existing junctions have independent left and right radii. Next steps include independent comparisons of cross-sections, quantity outputs and junction geometry, physical GPU testing and agreement on the upstream issue scope.
 
 ## Native horizontal and vertical editing · earlier test bed milestone
 
@@ -85,7 +105,7 @@ The earlier static deployment remains available for comparison at [6b365d9b](htt
 
 - Verify selection and rendering on a physical GPU and on narrow screens. Exercise mixed native and corridor networks with more junctions.
 - Validate the native IFC products and quantities against independent software. Check sloping and variable designs before broadening the editor to strip topology changes.
-- Retain the optional generator for self-hosters. The practice model uses constant lane widths and sampled vertical curves, plus illustrative footways. Keep Proposed as the corridor and context comparison.
+- Retain the optional generator for self-hosters. The current practice model uses constant lane widths and the original parabolic vertical curves, plus illustrative footways. Keep Proposed as the corridor and context comparison.
 
 ## Earlier road consolidation · verified on the test bed
 
@@ -136,9 +156,9 @@ The [Netlify test bed](https://mutinybim-highways.netlify.app/) published [build
 
 | Phase | Status | Implemented and checked | Next acceptance check |
 | --- | --- | --- | --- |
-| 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `4233ad098`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. The integrated static build opened Mill Lane with no build warnings. | Complete the whole-repository checks and interactive MCP/Showcase verification. Review the shared road boundary with maintainers. |
+| 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `114990788`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. The integrated static build opened Mill Lane with no build warnings. | Complete the whole-repository checks and interactive MCP/Showcase verification. Review the shared road boundary with maintainers. |
 | 1 · Workspace | In progress | Local status tracks IndexedDB and drafts. A failed write leaves a JSON recovery route. Thirteen storage tests passed against a real model host and simulated transactions. Chromium confirmed saving after Apply, reloading, trapping a stale tab and reopening its recovery JSON separately without overwriting the first tab. | Repeat quota handling on a device, test offline startup and check mobile drawers. Check narrow layouts, physical GPU rendering and mobile picking. |
-| 2 · Alignment | In progress | Native PI, radius, chainage and grade edits now use the existing axis. Local-distance chainage accumulation keeps end snaps and sections consistent. CAD validation checks declared stations, lengths and gradients. 43 tests passed across six suites. | Compare transition curves and exact vertical curves with an independent design package. The native editor currently uses grade breaks. |
+| 2 · Alignment | In progress | Native PI, radius, clothoid, PVI, parabola and chainage edits use the existing axis. Local-distance chainage accumulation keeps end snaps and sections consistent. CAD validation checks declared stations, lengths and gradients. 43 tests passed across six suites. | Compare transition curves and exact vertical curves with an independent design package. Check unequal entry and exit requirements before broadening the PI editor. |
 | 3 · Corridors | In progress | Shared cross-section frames and offsets verified on Mill Lane. Native road editing uses existing strips and live section previews. | Independently check assemblies, superelevation, material area and quantities. |
 | 4 · Junctions | In progress | Shared tangent calculations, asymmetric returns, tie propagation, stale edits and browser Undo/Redo tested. Native junctions expose both radii and tangency stations. | Test larger connected families and compare against an independent design package. Review whether to extend Civil beyond perpendicular connections. |
 | 5 · Infrastructure | Pending review | Existing study tools are included. | Inspect networks, clearances, lighting, signals and component placement. |
@@ -164,7 +184,7 @@ The commit was fetched from the fork and matched the local source tree. Tests us
 
 ## January 2027
 
-- **1–8 January** · Keep the verified seeds, coordinate the alignment scope on #311 and review upstream changes since `4233ad098`. Two more commits through `114990788` arrived during verification. Complete the full type check in a clean checkout and repeat the Mill Lane edit, recovery and 3D checks on a physical GPU.
+- **1–8 January** · Keep the verified seeds, review replies on #311 and check for upstream changes since `114990788`. Complete the full type check in a clean checkout and repeat the Mill Lane edit, recovery and 3D checks on a physical GPU.
 - **9–15 January** · Repeat storage recovery on devices and verify interactive Showcase and MCP. Review larger road networks and cross-package editing limits.
 - **16–22 January** · Separate patches by dependency, record exact evidence and confirm contribution rights and DCO.
 - **23–31 January** · Review a first contribution with the author. Submit only with approval and track maintainer feedback.

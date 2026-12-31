@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
 import {
-  asElementId, draftElements, finish, guard, instanceMaterialId, MATERIAL_ID_KEY, materialIn, packElementRecord, pathPieces, refuse, TrackedReader, unitSystemOf,
+  asElementId, draftElements, finish, guard, instanceMaterialId, MATERIAL_ID_KEY, materialIn, packElementRecord, pathLength, pathPieces, profileCurveProblem, refuse, spiralChords, TrackedReader, unitSystemOf,
   type BimElement, type Component, type ElementId, type ElementKindItem, type ExecuteResult, type ModelState, type PackCommand, type PathPlacement, type PlanGraphic, type Vec2,
 } from "@permitzip/bim-kernel";
 import type { ClassPlanGraphicsRow, PackClass, PackCommandDef } from "@permitzip/bim-pack/runtime";
@@ -10,6 +10,7 @@ import { CIVIL_MATERIAL } from "./materials";
 import { foldStation, mergeBodies, offsetPoint, roadPath, roadStationAt, roadStations, selfCrossing, stripAreaMm2, stripBody, stripOutline, type RoadPath } from "./road-geometry";
 import { cornersMatch, junctionReads, junctionsSolved, roadCorners, roadJunctions, type RoadJunction, type SolvedJunction, ROAD_CORNER_KIND, ROAD_JUNCTION_KIND, stripCuts, stripPieces } from "./road-junction-solve";
 import { alignmentPath, guestRoadId, pathOfStrip, readRoadStrip, roadPathWords, roadStrips, ROAD_STRIP_KIND, storedStrip, stripShape, stripProblem, stripSection, type RoadStrip, type RoadStripUse } from "./road-strips";
+import { transitionFillet } from "./transition-fillet";
 import { civilStationText } from "./stationing";
 
 /**
@@ -135,6 +136,7 @@ export const ALIGNMENT_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
     const out: PlanGraphic[] = [];
     for (const p of pieces) {
       if (p.kind === "line") out.push({ form: "line", a: p.from, b: p.to, pen: "thin", dash: "center" });
+      else if (p.kind === "spiral") out.push({ form: "polyline", points: [p.from, ...spiralChords(p, 1)], closed: false, pen: "thin", dash: "center" });
       else out.push({ form: "arc", center: p.center, radiusMm: p.radiusMm, startDeg: (p.startAngle * 180) / Math.PI, sweepDeg: (p.sweep * 180) / Math.PI, pen: "thin", dash: "center" });
     }
     const road = roadPath(found.path, found.levelMm);
@@ -163,7 +165,12 @@ export const ALIGNMENT_PLAN_GRAPHICS: ClassPlanGraphicsRow = {
   },
 };
 
-const point = z.strictObject({ x: mm, y: mm, radiusMm: mm.positive().optional() });
+const curveLength = mm.nonnegative().max(1e8).optional();
+const point = z.strictObject({
+  x: mm, y: mm, radiusMm: mm.positive().optional(),
+  /** Length of each clothoid flanking this PI's tangent arc. Zero restores the circular fillet. */
+  transitionLengthMm: curveLength,
+});
 export const createAlignmentSchema = z.strictObject({
   type: z.literal(CREATE_ALIGNMENT),
   id,
@@ -171,16 +178,34 @@ export const createAlignmentSchema = z.strictObject({
   levelId: id,
   points: z.array(point).min(2).max(2000),
   startStationMm: mm.optional(),
-  /** Heights above the level, by station. */
-  profile: z.array(z.strictObject({ stationMm: mm, elevationMm: mm })).min(1).max(5000).optional(),
+  /** PVI heights above the level. An interior PVI may carry a symmetric parabola. */
+  profile: z.array(z.strictObject({ stationMm: mm, elevationMm: mm, curveLengthMm: curveLength })).min(1).max(5000).optional(),
 });
 
-/** Corner points and their radii as a path of lines and tangent arcs, or the reason they don't make one. */
-export function filletedPath(points: readonly { readonly x: number; readonly y: number; readonly radiusMm?: number | undefined }[]): { readonly start: Vec2; readonly segments: PathPlacement["segments"] } | { readonly refused: string } {
+/** Validate the actual stations after endpoint anchoring. Omit zero lengths on persisted plain grade breaks. */
+export function checkedNativeProfile(input: NonNullable<z.output<typeof createAlignmentSchema>["profile"]>, start: number, length: number) {
+  const profile = input.map(({ stationMm, elevationMm, curveLengthMm }) =>
+    ({ stationMm, elevationMm, ...(curveLengthMm ? { curveLengthMm } : {}) }));
+  if (profile.some((p, i) => i > 0 && p.stationMm - (profile[i - 1]?.stationMm ?? 0) < 1))
+    refuse("invalid_value", "Enter profile points in increasing chainage, at least 1 mm apart.");
+  const problem = profileCurveProblem(profile);
+  if (problem) refuse("invalid_value", problem);
+  for (const p of profile) {
+    if (!p.curveLengthMm) continue;
+    const half = p.curveLengthMm / 2;
+    if (p.stationMm - half < start - 1e-6 || p.stationMm + half > start + length + 1e-6)
+      refuse("invalid_value", "A vertical curve extends outside the centreline. Shorten it or move its PVI.");
+  }
+  return profile;
+}
+
+/** Corner points as lines, circular arcs and optional symmetric clothoid pairs. */
+export function filletedPath(points: readonly z.output<typeof point>[]): { readonly start: Vec2; readonly segments: PathPlacement["segments"] } | { readonly refused: string } {
   const segments: PathPlacement["segments"][number][] = [];
   const first = points[0], last = points.at(-1);
   if (!first || !last || points.length < 2) return { refused: "A centreline needs two points." };
   if (first.radiusMm !== undefined || last.radiusMm !== undefined) return { refused: "The first and last points can't have a radius. Only a corner between two others can." };
+  if (first.transitionLengthMm || last.transitionLengthMm) return { refused: "Only an interior PI with a radius can have transitions." };
   let at: Vec2 = { x: first.x, y: first.y };
   // What the previous corner's curve already took of the leg into this one.
   let taken = 0;
@@ -189,6 +214,7 @@ export function filletedPath(points: readonly { readonly x: number; readonly y: 
     if (!p || !prev) continue;
     const leg = Math.hypot(p.x - prev.x, p.y - prev.y);
     if (leg < 1) return { refused: `Points ${i} and ${i + 1} are the same place.` };
+    if (p.transitionLengthMm && p.radiusMm === undefined) return { refused: `Set a radius at point ${i + 1} before adding transitions.` };
     if (!next || p.radiusMm === undefined) {
       if (leg - taken < -0.5) return { refused: `The curve at point ${i} doesn't fit before point ${i + 1}. Use a smaller radius.` };
       if (leg - taken > 0.5) segments.push({ kind: "line", to: { x: p.x, y: p.y } });
@@ -203,7 +229,24 @@ export function filletedPath(points: readonly { readonly x: number; readonly y: 
     const turn = Math.atan2(u.x * v.y - u.y * v.x, u.x * v.x + u.y * v.y);
     if (Math.abs(turn) < 1e-6) return { refused: `Point ${i + 1} doesn't turn, so it can't have a radius.` };
     if (Math.abs(turn) > Math.PI - 0.02) return { refused: `Point ${i + 1} turns straight back on itself.` };
+    if (p.transitionLengthMm) {
+      if (p.transitionLengthMm < 1) return { refused: "Each transition must be at least 1 mm long." };
+      // Keep a distinct tangent on both sides. Suppressing a short stub would change the spiral chord.
+      try {
+        const { ts, sc, cs, st, entry, exit, sweep, setback } = transitionFillet(
+          p, Math.atan2(u.y, u.x), turn, p.radiusMm, p.transitionLengthMm, Math.min(leg - taken, out) - 0.5);
+        if (Math.abs(sweep) * p.radiusMm < 1) return { refused: "Leave at least 1 mm of circular arc between transitions." };
+        segments.push({ kind: "line", to: ts }, { kind: "spiral", to: sc, transition: entry },
+          { kind: "arc", to: cs, bulge: Math.tan(sweep / 4) }, { kind: "spiral", to: st, transition: exit });
+        taken = setback;
+        at = st;
+        continue;
+      } catch (error) {
+        return { refused: `Point ${i + 1}. ${error instanceof Error ? error.message : "Check the transitions."}` };
+      }
+    }
     const tangent = p.radiusMm * Math.tan(Math.abs(turn) / 2);
+    if (prev.transitionLengthMm && tangent >= leg - taken - 0.5) return { refused: "Leave a straight between adjacent curves. Shorten the transition or reduce the radius." };
     if (tangent > leg - taken + 0.5 || tangent > out + 0.5) return { refused: `The curve at point ${i + 1} doesn't fit between its neighbours. Use a smaller radius.` };
     const from = { x: p.x - u.x * tangent, y: p.y - u.y * tangent };
     if (Math.hypot(from.x - at.x, from.y - at.y) > 0.5) segments.push({ kind: "line", to: from });
@@ -228,8 +271,7 @@ function createAlignment(model: ModelState, command: PackCommand): ExecuteResult
   if (level.kind !== "level") refuse("invalid_value", `${data.levelId} isn't a level.`, [level.id]);
   const drawn = filletedPath(data.points);
   if ("refused" in drawn) refuse("invalid_value", drawn.refused);
-  const profile = data.profile;
-  if (profile?.some((p, i) => i > 0 && p.stationMm - (profile[i - 1]?.stationMm ?? 0) < 1)) refuse("invalid_value", "Give the profile's points in order, each at a later station than the one before.");
+  const profile = data.profile && checkedNativeProfile(data.profile, data.startStationMm ?? 0, pathLength(drawn));
   const record: Component = {
     id: elementId, kind: "component", version: 0, authoredRev: {}, partition: partitionOf(level.name),
     category: "alignment", typeName: data.name, position: drawn.start, size: { x: 1000, y: 1000 }, rotationDeg: 0, classId: CIVIL_CLASS.alignment,

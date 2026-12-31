@@ -70,3 +70,32 @@ it("edits an existing civil.alignment, retaining the datum, grade and dependent 
   await expect(run(change())).resolves.toBeDefined();
   await expect(run(change(true))).rejects.toThrow(/give the id/);
 });
+
+it("lays out a native spiral pair and measures a parabolic crest before and after refitting it", async () => {
+  const example = defineScript({
+    kind: "layout", reads: { all: true }, parameters: {},
+    run(ctx) {
+      const m = units.m;
+      const level = building.level(ctx, { name: "Site", elevation: m(0) });
+      const design = (transition: number) => ({
+        level, name: "Curve",
+        points: [{ x: m(0), y: m(0) }, { x: m(60), y: m(0), radius: m(30), transitionLength: m(transition) }, { x: m(60), y: m(50) }],
+      });
+      const id = civil.alignment(ctx, { ...design(8), profile: [
+        { station: m(0), elevation: m(0) }, { station: m(40), elevation: m(.8), curveLength: m(20) }, { station: m(90), elevation: m(.3) },
+      ] });
+      const road = civil.road(ctx, { name: "Street", alignment: id, both: [{ use: "lane", width: m(3) }] });
+      const section = () => civil.roadReport(ctx, { road, stations: [m(40)] });
+      const initial = section();
+      civil.alignment(ctx, { ...design(12), replace: true, id });
+      const revised = section();
+      if (!initial.lengthM || !revised.lengthM || initial.lengthM <= revised.lengthM) throw new Error("The road length did not follow the spiral.");
+      for (const report of [initial, revised]) {
+        const centre = report.sections[0]?.points.find(p => p.offsetMm === 0);
+        // PVI + (g2 - g1) L / 8 = 800 - 75 mm.
+        if (!centre || Math.abs(centre.elevationMm - 725) > .001) throw new Error("Incorrect finished crest level.");
+      }
+    },
+  });
+  await expect(run(example)).resolves.toBeDefined();
+});

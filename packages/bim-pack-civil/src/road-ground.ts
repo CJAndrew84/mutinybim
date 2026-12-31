@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { asElementId, isLiveElement, type ElementId, type ModelState, type Vec2, unitSystemOf } from "@permitzip/bim-kernel";
 import { z } from "zod";
-import { offsetPoint, roadStationAt, roadStations, type RoadPath, type RoadStation } from "./road-geometry";
+import { offsetPoint, pathCurvatureAt, roadStationAt, roadStations, type RoadPath, type RoadStation } from "./road-geometry";
 import { pathOfStrip, roadStrips, stripProblem, stripSection } from "./road-strips";
 import { gradingJunctionReads, stripCuts } from "./road-junction-solve";
 import { civilStationText } from "./stationing";
@@ -244,7 +244,8 @@ export function cutFillAlong(graded: GradedRoad): CutFillVolume {
     const a = sections[i - 1];
     if (!a?.areas || !b.areas) continue;
     const length = b.station.stationMm - a.station.stationMm, middle = (a.station.stationMm + b.station.stationMm) / 2;
-    const k = road.pieces.find((p) => middle >= p.startMm && middle <= p.startMm + p.lengthMm)?.curvature ?? 0;
+    const cutPiece = road.pieces.find((p) => middle >= p.startMm && middle <= p.startMm + p.lengthMm);
+    const k = cutPiece ? pathCurvatureAt(cutPiece.piece, middle - cutPiece.startMm + cutPiece.fromMm) : 0;
     cut += (length * (a.areas.cut - k * a.areas.cutMoment + b.areas.cut - k * b.areas.cutMoment)) / 2;
     fill += (length * (a.areas.fill - k * a.areas.fillMoment + b.areas.fill - k * b.areas.fillMoment)) / 2;
   }

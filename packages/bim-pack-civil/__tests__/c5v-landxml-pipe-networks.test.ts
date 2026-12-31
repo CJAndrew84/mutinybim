@@ -346,10 +346,15 @@ describe("LandXML 1.2 PipeNetworks & Alignments parser", () => {
     expect(to(st.offset, "ft")).toBeCloseTo(20, 4);
     const midArc = pointAt(path, qty("length", 1000 + 500 + 75 * Math.PI, "ft"));
     expect(midArc?.directionDeg).toBeCloseTo(45, 4);
+    expect(path.profile).toHaveLength(3);
+    expect(path.profile?.[1]).toEqual({ stationMm: 1250 * FT_MM, elevationMm: 105 * FT_MM, curveLengthMm: 200 * FT_MM });
     // Parabolic crest at PVI 12+50 (g1 = +2%, g2 = -2%, L = 200 ft -> e = (g2-g1)*L/8 = -1.0 ft -> elev = 104.0 ft)
     expect(to(profileElevation(path, qty("length", 1250, "ft")), "ft")).toBeCloseTo(104.0, 4);
 
-    // Spiral element support
+    // Check a position between the old sampled chords. The parabola is 103 + .02x − .0001x² ft from 11+50.
+    expect(to(profileElevation(path, qty("length", 1160, "ft")), "ft")).toBeCloseTo(103.19, 7);
+
+    // Schematic spiral with inconsistent endpoints retains its legacy reference preview.
     const spiralXml = `<?xml version="1.0"?>
       <LandXML version="1.2">
         <Units><Imperial linearUnit="foot"/></Units>
@@ -747,7 +752,9 @@ describe("IMPORT_LANDXML_PIPE_NETWORKS_COMMAND & round-trip export", () => {
     expect(reAlign.alignments).toHaveLength(1);
     expect(reAlign.alignments[0]!.name).toBe("Centerline Road A");
     expect(reAlign.alignments[0]!.coordGeom).toHaveLength(2);
-    expect(reAlign.alignments[0]!.profiles[0]!.elements.length).toBeGreaterThanOrEqual(3);
+    const grades = reAlign.alignments[0]!.profiles[0]!.elements;
+    expect(grades.map(p => p.kind)).toEqual(["pvi", "para_curve", "pvi"]);
+    expect(grades[1]).toMatchObject({ lengthMm: expect.closeTo(200 * FT_MM, 5), elevationMm: expect.closeTo(105 * FT_MM, 5) });
 
     // Metric export also re-parses cleanly
     const metricExport = exportLandXmlPipeNetworks(head.elements, { linearUnit: "meter" });

@@ -8,7 +8,7 @@ import { pathLength, type PackCommandDef } from "@permitzip/bim-pack/runtime";
 import { pathHeadingAt, roadPath, roadStationAt, roadStations, selfCrossing, ROAD_TOLERANCE_MM } from "./road-geometry";
 import { junctionsSolved, roadJunctions, type RoadJunction, type SolvedJunction } from "./road-junction-solve";
 import { alignmentPath, pathOfStrip, roadPathWords, roadStrips, stripProblem, type RoadStrip } from "./road-strips";
-import { checkRoadConnections, createAlignmentSchema, filletedPath } from "./roads";
+import { checkedNativeProfile, checkRoadConnections, createAlignmentSchema, filletedPath } from "./roads";
 import { civilStationText } from "./stationing";
 
 export const EDIT_ALIGNMENT = "civil.edit_alignment";
@@ -18,9 +18,9 @@ export const editAlignmentSchema = z.strictObject({
   expectedRevision: z.number().int().nonnegative(),
   name: createAlignmentSchema.shape.name,
   startStationMm: z.number().finite(),
-  /** Start, tangent intersections with optional radii, end. Local model mm. */
+  /** Start, tangent intersections with optional radii and transition pairs, end. Local model mm. */
   points: createAlignmentSchema.shape.points,
-  /** Heights above the existing level. An empty array uses the path's offset. */
+  /** PVI heights above the existing level, with optional parabola lengths. An empty array uses the path's offset. */
   profile: z.array(createAlignmentSchema.shape.profile.unwrap().element).max(5000),
 });
 
@@ -43,13 +43,31 @@ export interface NativeAlignmentReport {
 
 type Elements = ModelState["elements"];
 const near = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.y - b.y) <= ROAD_TOLERANCE_MM;
-const unsupported = "This path cannot be reproduced by tangent intersections and circular radii. Its geometry was left unchanged.";
+const unsupported = "This path cannot be reproduced by tangent intersections, circular radii and symmetric transition pairs. Its geometry was left unchanged.";
 
 /** Reverse the native fillet, then prove that the same writer would reproduce every segment. */
 function intersections(path: PathPlacement): NativeAlignmentEdit["points"] {
   const pieces = pathPieces(path);
   const points: NativeAlignmentEdit["points"] = [{ x: path.start.x, y: path.start.y }];
-  for (const [i, p] of pieces.entries()) {
+  for (let i = 0; i < pieces.length; i++) {
+    const p = pieces[i];
+    if (!p) refuse("invalid_value", unsupported);
+    if (p.kind === "spiral") {
+      const arc = pieces[i + 1], exit = pieces[i + 2];
+      if (arc?.kind !== "arc" || exit?.kind !== "spiral" || !p.transition.endCurvaturePerM) refuse("invalid_value", unsupported);
+      const turn = p.sweep + arc.sweep + exit.sweep;
+      if (Math.abs(turn) >= Math.PI - 0.02) refuse("invalid_value", unsupported);
+      // Symmetry places the PI on the perpendicular bisector of TS–ST.
+      // The full reconstruction below rejects non-tangent or unequal transitions.
+      const dx = exit.to.x - p.from.x, dy = exit.to.y - p.from.y;
+      const t = Math.tan(turn / 2);
+      points.push({
+        x: p.from.x + (dx + t * dy) / 2, y: p.from.y + (dy - t * dx) / 2,
+        radiusMm: 1000 / Math.abs(p.transition.endCurvaturePerM), transitionLengthMm: p.lengthMm,
+      });
+      i += 2;
+      continue;
+    }
     if (p.kind === "arc") {
       if (Math.abs(p.sweep) >= Math.PI - 0.02) refuse("invalid_value", unsupported);
       const run = p.radiusMm * Math.tan(Math.abs(p.sweep) / 2);
@@ -64,7 +82,11 @@ function intersections(path: PathPlacement): NativeAlignmentEdit["points"] {
     || path.segments.some((seg, i) => {
       const copy = rebuilt.segments[i];
       return !copy || copy.kind !== seg.kind || !near(seg.to, copy.to)
-        || (seg.kind === "arc" && copy.kind === "arc" && Math.abs(seg.bulge - copy.bulge) > 1e-12);
+        || (seg.kind === "arc" && copy.kind === "arc" && Math.abs(seg.bulge - copy.bulge) > 1e-12)
+        || (seg.kind === "spiral" && copy.kind === "spiral" && (
+          seg.transition.lengthMm !== copy.transition.lengthMm
+          || Math.abs(seg.transition.startCurvaturePerM - copy.transition.startCurvaturePerM) > 1e-12
+          || Math.abs(seg.transition.endCurvaturePerM - copy.transition.endCurvaturePerM) > 1e-12));
     })) refuse("invalid_value", unsupported);
   return points;
 }
@@ -74,20 +96,23 @@ export function readNativeAlignmentEdit(model: ModelState, alignmentId: string):
   if (!axis) refuse("invalid_value", "Choose a live native centreline on an existing level.");
   return {
     alignmentId, expectedRevision: model.revision, name: axis.element.typeName, startStationMm: axis.path.startStationMm ?? 0,
-    points: intersections(axis.path), profile: (axis.path.profile ?? []).map(({ stationMm, elevationMm }) => ({ stationMm, elevationMm })),
+    points: intersections(axis.path), profile: (axis.path.profile ?? []).map(({ stationMm, elevationMm, curveLengthMm }) =>
+      ({ stationMm, elevationMm, ...(curveLengthMm ? { curveLengthMm } : {}) })),
   };
 }
 
 function samePlan(a: NativeAlignmentEdit, b: NativeAlignmentEdit): boolean {
   return a.points.length === b.points.length && a.points.every((p, i) => {
     const q = b.points[i];
-    return q && q.x === p.x && q.y === p.y && q.radiusMm === p.radiusMm;
+    return q && q.x === p.x && q.y === p.y && q.radiusMm === p.radiusMm
+      && (q.transitionLengthMm ?? 0) === (p.transitionLengthMm ?? 0);
   });
 }
 
 function sameProfile(a: NativeAlignmentEdit, b: NativeAlignmentEdit): boolean {
   return a.profile.length === b.profile.length && a.profile.every((p, i) =>
-    p.stationMm === b.profile[i]?.stationMm && p.elevationMm === b.profile[i]?.elevationMm);
+    p.stationMm === b.profile[i]?.stationMm && p.elevationMm === b.profile[i]?.elevationMm
+    && (p.curveLengthMm ?? 0) === (b.profile[i]?.curveLengthMm ?? 0));
 }
 
 function sameAxis(a: NativeAlignmentEdit, b: NativeAlignmentEdit): boolean {
@@ -106,7 +131,7 @@ function revisePath(path: PathPlacement, before: NativeAlignmentEdit, data: Nati
   if (!(length > 1) || !Number.isFinite(end)) refuse("invalid_value", "Check the length and chainage of the centreline.");
   const oldLength = pathLength(path), oldEnd = before.startStationMm + oldLength;
   const untouched = before.profile.length === data.profile.length && before.profile.every((p, i) => p.stationMm === data.profile[i]?.stationMm);
-  const profile = data.profile.map((p, i) => {
+  const profile = checkedNativeProfile(data.profile.map((p, i) => {
     const s = untouched ? p.stationMm + shift : p.stationMm;
     // The native exchange rounds profile stations to one millionth of a millimetre.
     const anchor = !original && oldLength !== length && i === data.profile.length - 1
@@ -115,10 +140,8 @@ function revisePath(path: PathPlacement, before: NativeAlignmentEdit, data: Nati
     const stationMm = anchor ? end : s;
     if (stationMm < startStationMm - ROAD_TOLERANCE_MM || stationMm > end + ROAD_TOLERANCE_MM)
       refuse("invalid_value", `Profile point ${i + 1} is outside the edited centreline. Check its chainage.`);
-    return { stationMm, elevationMm: p.elevationMm };
-  });
-  if (profile.some((p, i) => i > 0 && p.stationMm - (profile[i - 1]?.stationMm ?? 0) < 1))
-    refuse("invalid_value", "Enter profile points in increasing chainage, at least 1 mm apart.");
+    return { ...p, stationMm };
+  }), startStationMm, length);
   const { profile: _profile, ...kept } = path;
   const revised: PathPlacement = { ...kept, start: drawn.start, segments: drawn.segments,
     ...(shift !== 0 ? { startStationMm } : {}), ...(profile.length ? { profile } : {}) };

@@ -72,7 +72,7 @@ it("exchanges actual spirals including a non-zero entry radius, and refuses malf
   const parsed = parseLandXmlAlignments(xml).alignments[0];
   if (!parsed) throw new Error("No alignment.");
   const preview = alignmentToPathPlacement(parsed, asElementId("site"));
-  expect(preview?.segments.length).toBeGreaterThan(45);
+  expect(preview?.segments.map(s => s.kind)).toEqual(["line", "spiral", "spiral", "arc", "spiral", "line"]);
   const imported = corridorFromLandXml(xml, road);
   expect(buildCorridor(imported).volumeM3).toBeCloseTo(buildCorridor(road).volumeM3, 5);
   expect(imported.alignment[2]?.transition?.startCurvaturePerM).toBeCloseTo(.0065, 10);

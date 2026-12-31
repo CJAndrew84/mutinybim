@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
+import { transitionFillet } from "./transition-fillet";
 import { corridorPieces } from "./corridor-pieces";
 import { pathHeadingAt } from "./road-geometry";
 import { spiralVector, type Transition } from "./clothoid";
@@ -163,21 +164,10 @@ function addFillet(points: Vertex[], elements: HorizontalElement[], i: number, r
   const maximum = Math.min(before.lengthMm, after.lengthMm) - epsilon;
   const pi = get(points, i);
   if (length) {
-    const theta = length / (2 * radius);
-    if (2 * theta >= Math.abs(delta) - 1e-8) throw new Error("The two spirals consume the whole bend. Reduce the spiral length or radius.");
-    const k = -Math.sign(delta) * 1000 / radius;
-    const entry = { lengthMm: length, startCurvaturePerM: 0, endCurvaturePerM: k };
-    const exit = { lengthMm: length, startCurvaturePerM: k, endCurvaturePerM: 0 };
-    const local = spiralVector(entry, length);
-    const shift = Math.abs(local.y) - radius * (1 - Math.cos(theta));
-    const setback = local.x - radius * Math.sin(theta) + (radius + shift) * tangent;
-    if (setback >= maximum) throw new Error("Spirals do not fit. Extend the straights or shorten the transition.");
-    const ts = shifted(pi, before.endBearingDeg, -setback);
-    const sc = endOf(ts, before.endBearingDeg, entry);
-    const st = shifted(pi, after.startBearingDeg, setback);
-    const cs = endOf(st, after.startBearingDeg + 180, { ...entry, endCurvaturePerM: -k });
-    points.splice(i, 1, { ...ts, transition: entry }, outgoing(sc, delta - Math.sign(delta) * 2 * theta),
-      { ...cs, transition: exit }, st);
+    const { ts, sc, cs, st, entry, exit, sweep } = transitionFillet(
+      { x: pi.xMm, y: pi.yMm }, (90 - before.endBearingDeg) * rad, -delta, radius, length, maximum);
+    points.splice(i, 1, { xMm: ts.x, yMm: ts.y, transition: entry }, outgoing({ xMm: sc.x, yMm: sc.y }, -sweep),
+      { xMm: cs.x, yMm: cs.y, transition: exit }, { xMm: st.x, yMm: st.y });
     return;
   }
   const setback = radius * tangent;

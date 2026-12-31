@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
 import { asElementId, isLiveElement, lengthText, recordSlots, recordsOfKinds, triangulateProfileLoops, type BimElement, type ElementId, type UnitSystem, type Vec2 } from "@permitzip/bim-kernel";
-import { offsetPoint, pathHeadingAt, roadPath, roadStationAt, roadStations, type RoadPath, type StripSection } from "./road-geometry";
+import { offsetPoint, pathHeadingAt, profileStations, roadPath, roadStationAt, roadStations, type RoadPath, type StripSection } from "./road-geometry";
 import { alignmentPath, pathOfStrip, roadPathWords, roadStrips, ROAD_STRIP_USES, type RoadStrip, type RoadStripUse } from "./road-strips";
 import { civilStationText } from "./stationing";
 import { junctionPlan, openingsOverlap } from "./junction-plan";
@@ -215,9 +215,9 @@ export function solveJunction(elements: Elements, input: JunctionInput, units: U
     if (!last || Math.hypot(last.x - p.x, last.y - p.y) > 0.01) outline.push({ x: p.x, y: p.y, z });
   };
   const arc = (c: SolvedCorner): Point3[] => (roadStations(c.path) ?? []).map((s) => ({ ...offsetPoint(s, 0), z: s.z }));
-  /** Heights along an edge change grade only at its road's profile points. */
+  /** Include curve samples and extrema so the mouth shares its edges with the connected strips. */
   const edgePoints = (path: RoadPath, offsetMm: number, riseMm: number, from: number, to: number): Point3[] => {
-    const breaks = (path.path.profile ?? []).map((p) => p.stationMm).filter((s) => s > Math.min(from, to) + 1 && s < Math.max(from, to) - 1).sort((a, b) => (from < to ? a - b : b - a));
+    const breaks = (profileStations(path.path) ?? []).filter((s) => s > Math.min(from, to) + 1 && s < Math.max(from, to) - 1).sort((a, b) => (from < to ? a - b : b - a));
     return [from, ...breaks, to].flatMap((s) => { const f = roadStationAt(path, s); return f ? [{ ...offsetPoint(f, offsetMm), z: f.z + riseMm }] : []; });
   };
   const sideSign = (corner: JunctionCorner): number => ((corner === "left") === atEnd ? 1 : -1);

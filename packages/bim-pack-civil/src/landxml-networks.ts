@@ -9,6 +9,7 @@ import {
   lengthText,
   MAX_PITCH_IN_PER_FT,
   partTypeDefinitionSchema,
+  profileCurveProblem,
   refuse,
   TrackedReader,
   unitSystemOf,
@@ -43,7 +44,7 @@ import {
 import { CIVIL_CLASS, CIVIL_PARAM, CIVIL_RCP, CIVIL_STORM_SERVICE } from "./ids";
 import { MAX_XML_DEPTH, US_SURVEY_FOOT_METRES, roadwayLabel, xmlPlacement, type LandXmlPlacement } from "./landxml";
 import { readGradingSurfaces } from "./surfaces";
-import { landXmlSpiral, spiralChords } from "./clothoid";
+import { landXmlSpiral, spiralPiece, spiralPI } from "./clothoid";
 
 /**
  * LandXML 1.2 `<PipeNetworks>` & `<Alignments>` Import / Export and Pack Command
@@ -1519,55 +1520,16 @@ export function parseLandXmlAlignments(xml: string): LandXmlAlignmentImportResul
   return { alignments, linearUnit: units.linearToken, problems, notes, ...(placement ? { placement } : {}) };
 }
 
-/** Convert a parsed `LandXmlProfile` into ascending `ProfilePoint[]`, sampling parabolic vertical curves smoothly. */
+/** Preserve PVI tangent heights and exact curve lengths for subsequent edits. */
 function profilePointsOf(profile: LandXmlProfile): ProfilePoint[] {
-  const els = profile.elements;
-  if (els.length === 0) return [];
-  const out: ProfilePoint[] = [];
-
-  for (const [i, cur] of els.entries()) {
-    if (cur.kind === "pvi") {
-      out.push({ stationMm: cur.stationMm, elevationMm: cur.elevationMm });
-      continue;
-    }
-    const prev = els[i - 1];
-    const next = els[i + 1];
-    if (!prev || !next || cur.lengthMm <= 0) {
-      out.push({ stationMm: cur.stationMm, elevationMm: cur.elevationMm });
-      continue;
-    }
-    const d1 = cur.stationMm - prev.stationMm;
-    const d2 = next.stationMm - cur.stationMm;
-    if (!(d1 > 0) || !(d2 > 0)) {
-      out.push({ stationMm: cur.stationMm, elevationMm: cur.elevationMm });
-      continue;
-    }
-    const g1 = (cur.elevationMm - prev.elevationMm) / d1;
-    const g2 = (next.elevationMm - cur.elevationMm) / d2;
-    const halfL = cur.lengthMm / 2;
-    const bvcSta = cur.stationMm - halfL;
-    const bvcElev = cur.elevationMm - g1 * halfL;
-    const steps = 8;
-    for (let s = 0; s <= steps; s++) {
-      const x = (cur.lengthMm * s) / steps;
-      const elev = bvcElev + g1 * x + ((g2 - g1) / (2 * cur.lengthMm)) * x * x;
-      out.push({ stationMm: bvcSta + x, elevationMm: elev });
-    }
-  }
-
-  out.sort((a, b) => a.stationMm - b.stationMm);
-  const deduped: ProfilePoint[] = [];
-  for (const p of out) {
-    const last = deduped[deduped.length - 1];
-    if (!last || Math.abs(p.stationMm - last.stationMm) > 1e-3) {
-      deduped.push(p);
-    }
-  }
-  return deduped;
+  return profile.elements.map(p => ({
+    stationMm: p.stationMm, elevationMm: p.elevationMm,
+    ...(p.kind === "para_curve" ? { curveLengthMm: p.lengthMm } : {}),
+  }));
 }
 
 /** Convert a parsed `LandXmlAlignment` into a MutinyBIM kernel `PathPlacement` (compatible with `stationing.ts`). */
-export function alignmentToPathPlacement(alignment: LandXmlAlignment, levelId: ElementId): PathPlacement | null {
+export function alignmentToPathPlacement(alignment: LandXmlAlignment, levelId: ElementId, allowSchematic = true): PathPlacement | null {
   const first = alignment.coordGeom[0];
   if (!first) return null;
 
@@ -1580,12 +1542,16 @@ export function alignmentToPathPlacement(alignment: LandXmlAlignment, levelId: E
     } else {
       if (elem.spiType?.toLowerCase() === "clothoid") {
         try {
-          for (const to of spiralChords(landXmlSpiral(elem))) segments.push({ kind: "line", to });
+          const spiral = landXmlSpiral(elem);
+          const from = segments.at(-1)?.to ?? first.start;
+          spiralPiece(from, elem.end, spiral.transition);
+          segments.push({ kind: "spiral", to: elem.end, transition: spiral.transition });
           continue;
         } catch {
           // Older network references may be schematic. The corridor importer rejects inconsistent design geometry.
         }
       }
+      if (!allowSchematic) return null;
       // A schematic reference with no usable curvature definition keeps its three-point preview.
       const steps = 8;
       for (let s = 1; s <= steps; s++) {
@@ -1604,6 +1570,8 @@ export function alignmentToPathPlacement(alignment: LandXmlAlignment, levelId: E
 
   const firstProfile = alignment.profiles[0];
   const profile = firstProfile ? profilePointsOf(firstProfile) : undefined;
+  if (profile && (profileCurveProblem(profile) ||
+    profile.some((pt, i) => i > 0 && pt.stationMm <= (profile[i - 1]?.stationMm ?? -Infinity)))) return null;
   return {
     kind: "path",
     levelId,
@@ -1883,6 +1851,8 @@ export function exportLandXmlPipeNetworks(
     }
   }
 
+  // Adjacent lines, arcs and spirals must keep identical junctions when an exported axis is reopened.
+  const alignmentNumber = (n: number) => fmtNum(n, 12);
   let alignmentCount = 0;
   if (includeAlignments) {
     const alignments = Object.values(elements).filter(
@@ -1903,19 +1873,30 @@ export function exportLandXmlPipeNetworks(
             const lenMm = Math.hypot(seg.to.x - cur.x, seg.to.y - cur.y);
             totalLenMm += lenMm;
             segXml.push(
-              `        <Line length="${fmtNum(lenMm / linearFactorMm)}"><Start>${fmtNum(cur.y / linearFactorMm)} ${fmtNum(cur.x / linearFactorMm)}</Start><End>${fmtNum(seg.to.y / linearFactorMm)} ${fmtNum(seg.to.x / linearFactorMm)}</End></Line>`,
+              `        <Line length="${alignmentNumber(lenMm / linearFactorMm)}"><Start>${alignmentNumber(cur.y / linearFactorMm)} ${alignmentNumber(cur.x / linearFactorMm)}</Start><End>${alignmentNumber(seg.to.y / linearFactorMm)} ${alignmentNumber(seg.to.x / linearFactorMm)}</End></Line>`,
+            );
+          } else if (seg.kind === "spiral") {
+            const piece = spiralPiece(cur, seg.to, seg.transition);
+            const coord = (p: Vec2) => alignmentNumber(p.y / linearFactorMm) + " " + alignmentNumber(p.x / linearFactorMm);
+            const radius = (k: number) => k === 0 ? "INF" : alignmentNumber(1000 / Math.abs(k) / linearFactorMm);
+            const { startCurvaturePerM, endCurvaturePerM } = piece.transition;
+            totalLenMm += piece.lengthMm;
+            segXml.push(
+              `        <Spiral spiType="clothoid" rot="${piece.sweep > 0 ? "ccw" : "cw"}" length="${alignmentNumber(piece.lengthMm / linearFactorMm)}"` +
+              ` radiusStart="${radius(startCurvaturePerM)}" radiusEnd="${radius(endCurvaturePerM)}">` +
+              `<Start>${coord(cur)}</Start><PI>${coord(spiralPI(piece))}</PI><End>${coord(seg.to)}</End></Spiral>`,
             );
           } else {
             const arc = arcFromBulge(cur, seg.to, seg.bulge);
             totalLenMm += arc.lengthMm;
             segXml.push(
-              `        <Curve rot="${arc.rot}" radius="${fmtNum(arc.radiusMm / linearFactorMm)}" length="${fmtNum(arc.lengthMm / linearFactorMm)}"><Start>${fmtNum(cur.y / linearFactorMm)} ${fmtNum(cur.x / linearFactorMm)}</Start><Center>${fmtNum(arc.center.y / linearFactorMm)} ${fmtNum(arc.center.x / linearFactorMm)}</Center><End>${fmtNum(seg.to.y / linearFactorMm)} ${fmtNum(seg.to.x / linearFactorMm)}</End></Curve>`,
+              `        <Curve rot="${arc.rot}" radius="${alignmentNumber(arc.radiusMm / linearFactorMm)}" length="${alignmentNumber(arc.lengthMm / linearFactorMm)}"><Start>${alignmentNumber(cur.y / linearFactorMm)} ${alignmentNumber(cur.x / linearFactorMm)}</Start><Center>${alignmentNumber(arc.center.y / linearFactorMm)} ${alignmentNumber(arc.center.x / linearFactorMm)}</Center><End>${alignmentNumber(seg.to.y / linearFactorMm)} ${alignmentNumber(seg.to.x / linearFactorMm)}</End></Curve>`,
             );
           }
           cur = seg.to;
         }
         lines.push(
-          `    <Alignment name="${escapeXml(al.typeName || al.id)}" staStart="${fmtNum(staStart)}" length="${fmtNum(totalLenMm / linearFactorMm)}">`,
+          `    <Alignment name="${escapeXml(al.typeName || al.id)}" staStart="${alignmentNumber(staStart)}" length="${alignmentNumber(totalLenMm / linearFactorMm)}">`,
         );
         lines.push(`      <CoordGeom>`);
         lines.push(...segXml);
@@ -1924,7 +1905,10 @@ export function exportLandXmlPipeNetworks(
           lines.push(`      <Profile name="${escapeXml(`${al.typeName || al.id} Profile`)}">`);
           lines.push(`        <ProfAlign name="${escapeXml(`${al.typeName || al.id} FG`)}">`);
           for (const pt of path.profile) {
-            lines.push(`          <PVI>${fmtNum(pt.stationMm / linearFactorMm)} ${fmtNum(pt.elevationMm / linearFactorMm)}</PVI>`);
+            const values = alignmentNumber(pt.stationMm / linearFactorMm) + " " + alignmentNumber(pt.elevationMm / linearFactorMm);
+            lines.push(pt.curveLengthMm
+              ? `          <ParaCurve length="${alignmentNumber(pt.curveLengthMm / linearFactorMm)}">${values}</ParaCurve>`
+              : `          <PVI>${values}</PVI>`);
           }
           lines.push(`        </ProfAlign>`);
           lines.push(`      </Profile>`);
@@ -2709,8 +2693,8 @@ export function writePipeNetworks(
       refuse("invalid_value", alResult.problems.join(" "));
     }
     for (const al of alResult.alignments) {
-      const placement = alignmentToPathPlacement(al, levelId);
-      if (!placement) continue;
+      const placement = alignmentToPathPlacement(al, levelId, false);
+      if (!placement) refuse("invalid_value", `Check the profile and transition geometry of ${al.name}. An unsupported or inconsistent spiral cannot be imported as a native curve.`);
       const alId = uniqueId(working, `${prefix}align-${slug(al.name)}`);
       const comp: Component = {
         id: alId,

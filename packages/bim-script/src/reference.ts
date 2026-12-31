@@ -21196,12 +21196,12 @@ export interface AlignmentSpec {
   readonly name: string;
   readonly id?: string;
   readonly level: string;
-  /** The corners in order. A corner with a radius is rounded by a tangent curve. */
-  readonly points: readonly (PlanPoint & { readonly radius?: Measure })[];
+  /** At a rounded corner, transitionLength is the length of each entry and exit clothoid. */
+  readonly points: readonly (PlanPoint & { readonly radius?: Measure; readonly transitionLength?: Measure })[];
   /** Station of the first point. Default 0. */
   readonly startStation?: Measure;
-  /** Heights above the level, by station. The grade is straight between them. */
-  readonly profile?: readonly { readonly station: Measure; readonly elevation: Measure }[];
+  /** Tangent intersections above the level. Optional symmetric parabolic curve length at interior points. */
+  readonly profile?: readonly { readonly station: Measure; readonly elevation: Measure; readonly curveLength?: Measure }[];
 }
 
 /** One strip of a road, for civil.road. */

@@ -1,8 +1,11 @@
 /** @jest-environment node */
 // SPDX-License-Identifier: Apache-2.0
-import { DEFAULT_SETTINGS, pathPieces, type ModelState } from "@permitzip/bim-kernel";
+import { asElementId, DEFAULT_SETTINGS, pathLength, pathPieces, pointAtStation, profileElevationAt, type ModelState } from "@permitzip/bim-kernel";
 import { bindModelPacks } from "@permitzip/bim-pack";
 import { EDIT_ALIGNMENT, previewNativeAlignmentEdit, readNativeAlignmentEdit } from "../src/native-alignment-edit";
+import { alignmentToPathPlacement, exportLandXmlPipeNetworks, parseLandXmlAlignments } from "../src/landxml-networks";
+import { editHorizontal, horizontalElements } from "../src/horizontal-design";
+import { verticalAt } from "../src/vertical-design";
 import { alignmentPath } from "../src/road-strips";
 import { CIVIL_SET, commit } from "./fixtures/synthetic-site";
 
@@ -128,4 +131,115 @@ it("does not commit a nearly full fillet if the lost tangent would prevent reope
   const points = [{ x: 0, y: 0 }, { x: 10000, y: 0, radiusMm: 9999.8 }, { x: 10000, y: 30000 }];
   expect(() => commit(axis, { ...draft, points, type: EDIT_ALIGNMENT })).toThrow(/cannot be reproduced/);
   expect(readNativeAlignmentEdit(axis, "short")).toEqual(draft);
+});
+
+const sag = [{ stationMm: 0, elevationMm: 0 }, { stationMm: 8000, elevationMm: -200, curveLengthMm: 6000 },
+  { stationMm: 76429.398242, elevationMm: 1647.5937525 }];
+const withTransitions = (transitionLengthMm: number) =>
+  mill.map((p, i) => i === 1 ? { ...p, transitionLengthMm } : p);
+
+it("applies the Mill Lane transition pair and sag to the same native path and reopens both controls", () => {
+  const m = junction("mill-transition-sag");
+  const trial = { ...readNativeAlignmentEdit(m, "mill"), points: withTransitions(8000), profile: sag };
+  const { report, command } = previewNativeAlignmentEdit(m, trial);
+  const after = commit(m, command);
+  const path = alignmentPath(after.elements, "mill")?.path;
+  if (!path) throw new Error("Missing Mill Lane");
+  expect(path.segments.map(s => s.kind)).toEqual(["line", "spiral", "arc", "spiral", "line"]);
+  // Independent power series integration of cos(s²/2RL), sin(s²/2RL) on an 8 m ramp to R170 m.
+  const ts = 29519.323239399197;
+  expect(path.segments[0]?.to.y).toBeCloseTo(ts, 6);
+  const middle = pointAtStation(path, ts + 4000);
+  expect(middle?.point.x).toBeCloseTo(7.843117870006706, 7);
+  expect(middle?.point.y).toBeCloseTo(33519.30939859092, 7);
+  expect(path.segments[1]?.to.x).toBeCloseTo(62.74261681359998, 6);
+  expect(path.segments[1]?.to.y).toBeCloseTo(37518.88034417687, 6);
+  expect(report.lengthMm).toBeCloseTo(76426.13573818037, 6);
+  expect(report.profile.at(-1)?.stationMm).toBeCloseTo(report.lengthMm, 7);
+  expect(report.points.find(p => p.stationMm === 8000)?.elevationMm).toBeCloseTo(-160.99903449645177, 7);
+  expect(profileElevationAt(path, 5000)).toBeCloseTo(-125, 7);
+  for (const s of [5000, 7250, 8000, 8250, 11000]) {
+    expect(profileElevationAt(path, s)).toBeCloseTo(verticalAt([...sag.slice(0, 2), { stationMm: report.lengthMm, elevationMm: 1647.5937525 }], s).elevationMm, 7);
+  }
+  expect(report.points.some(p => p.stationMm > 7800 && p.stationMm < 8000 && p.elevationMm < -161)).toBe(true);
+  const loaded = readNativeAlignmentEdit(after, "mill");
+  expect(loaded.points[1]).toMatchObject({ transitionLengthMm: 8000 });
+  expect(loaded.points[1]?.radiusMm).toBeCloseTo(170000, 6);
+  expect(loaded.points[1]?.y).toBeCloseTo(52000, 6);
+  expect(loaded.profile[1]).toEqual(sag[1]);
+  expect(previewNativeAlignmentEdit(after, loaded).changed).toBe(false);
+  expect(after.elements.tee).toEqual(m.elements.tee);
+  expect(after.elements["approach-l1"]).toEqual(m.elements["approach-l1"]);
+  const clearGrade = loaded.profile.map(p => ({ ...p, curveLengthMm: 0 }));
+  const noCurve = commit(after, { ...loaded, type: EDIT_ALIGNMENT, profile: clearGrade });
+  expect(alignmentPath(noCurve.elements, "mill")?.path.segments).toEqual(path.segments);
+  expect(readNativeAlignmentEdit(noCurve, "mill").profile[1]).not.toHaveProperty("curveLengthMm");
+  const plain = commit(noCurve, { ...readNativeAlignmentEdit(noCurve, "mill"), type: EDIT_ALIGNMENT, points: withTransitions(0) });
+  expect(alignmentPath(plain.elements, "mill")?.path.segments.map(s => s.kind)).toEqual(["line", "arc", "line"]);
+});
+
+it.each([-1, 1])("creates and refits a native alignment with the same pieces as a corridor, turn %i", sign => {
+  const points = [{ x: 0, y: 0 }, { x: 100000, y: 0, radiusMm: 50000, transitionLengthMm: 20000 }, { x: 100000, y: sign * 100000 }];
+  const m = commit(fixture("native-bend-" + sign), { ...draw, id: "curve", name: "Curve", points, profile: sag });
+  const path = alignmentPath(m.elements, "curve")?.path;
+  if (!path) throw new Error("Missing curve");
+  const edit = readNativeAlignmentEdit(m, "curve");
+  const plan = editHorizontal(points.map(p => ({ xMm: p.x, yMm: p.y })), { kind: "spiral", index: 1, radiusMm: 50000, lengthMm: 20000 });
+  const table = horizontalElements(plan);
+  for (const [i, piece] of pathPieces(path).entries()) {
+    expect(piece.lengthMm).toBeCloseTo(table[i]?.lengthMm ?? NaN, 6);
+    expect(piece.to.x).toBeCloseTo(plan[i + 1]?.xMm ?? NaN, 6);
+    expect(piece.to.y).toBeCloseTo(plan[i + 1]?.yMm ?? NaN, 6);
+  }
+  expect(edit.profile).toEqual(sag);
+  const changed = edit.points.map((p, i) => i === 1 ? { ...p, transitionLengthMm: 14000 } : p);
+  const model = commit(m, { ...edit, type: EDIT_ALIGNMENT, points: changed });
+  expect(readNativeAlignmentEdit(model, "curve").points[1]?.transitionLengthMm).toBe(14000);
+  expect(readNativeAlignmentEdit(model, "curve").profile).toEqual(sag);
+});
+
+it("blocks transition pairs and vertical curves that cannot fit before modifying an alignment", () => {
+  const m = junction("mill-reject-curves");
+  const edit = readNativeAlignmentEdit(m, "mill");
+  const invalid = (patch: Partial<typeof edit>) => () => commit(m, { ...edit, type: EDIT_ALIGNMENT, ...patch });
+  expect(invalid({ points: withTransitions(40000) })).toThrow(/consume/);
+  expect(invalid({ points: withTransitions(15000) })).toThrow(/do not fit/);
+  expect(invalid({ points: withTransitions(-5000) })).toThrow(/transitionLengthMm/);
+  expect(invalid({ points: mill.map(p => ({ ...p, transitionLengthMm: 3000 })) })).toThrow(/interior PI/);
+  const noRadius = mill.map((p, i) => i === 1 ? { x: p.x, y: p.y, transitionLengthMm: 2000 } : p);
+  expect(invalid({ points: noRadius })).toThrow(/radius/);
+  const crossing = [...sag.slice(0, 2), { stationMm: 12000, elevationMm: 0, curveLengthMm: 4000 }, ...sag.slice(-1)];
+  expect(invalid({ profile: crossing })).toThrow(/overlap/);
+  expect(() => commit(m, { ...draw, id: "new", name: "New", points: mill, profile: crossing })).toThrow(/overlap/);
+  expect(invalid({ profile: sag.map(p => ({ ...p, curveLengthMm: 200 })) })).toThrow(/interior/);
+  expect(readNativeAlignmentEdit(m, "mill")).toEqual(edit);
+});
+
+it.each(["meter", "foot"] as const)("round-trips Mill Lane as editable LandXML transitions and a parabola in %s", linearUnit => {
+  const startStationMm = 1000000;
+  const controls = [...sag.slice(0, 2), { stationMm: 70000, elevationMm: 1474 }];
+  const m = commit(fixture("mill-landxml-" + linearUnit), { ...draw, id: "mill", name: "Mill Lane", startStationMm,
+    points: withTransitions(8000), profile: controls.map(p => ({ ...p, stationMm: p.stationMm + startStationMm })) });
+  const axis = alignmentPath(m.elements, "mill");
+  if (!axis) throw new Error("Missing Mill Lane");
+  const { xml } = exportLandXmlPipeNetworks(m.elements, { linearUnit });
+  expect(xml.match(/<Spiral /g)).toHaveLength(2);
+  expect(xml.match(/<ParaCurve /g)).toHaveLength(1);
+  expect(xml.match(/<PVI>/g)).toHaveLength(2);
+  const parsed = parseLandXmlAlignments(xml);
+  expect(parsed.problems).toEqual([]);
+  const alignment = parsed.alignments[0];
+  if (!alignment) throw new Error("No exported alignment");
+  const path = alignmentToPathPlacement(alignment, asElementId("datum"));
+  if (!path) throw new Error("Missing imported path");
+  expect(path.segments.map(s => s.kind)).toEqual(["line", "spiral", "arc", "spiral", "line"]);
+  expect(pathLength(path)).toBeCloseTo(76426.13573818037, 5);
+  expect(profileElevationAt(path, startStationMm + 8000)).toBeCloseTo(-161, 5);
+  const reopened = readNativeAlignmentEdit({ ...m, elements: { ...m.elements, mill: { ...axis.element, placement: path } } }, "mill");
+  expect(reopened.startStationMm).toBeCloseTo(startStationMm, 5);
+  expect(reopened.points).toHaveLength(3);
+  expect(reopened.points[1]?.radiusMm).toBeCloseTo(170000, 5);
+  expect(reopened.points[1]?.transitionLengthMm).toBeCloseTo(8000, 5);
+  expect(reopened.profile[1]?.curveLengthMm).toBeCloseTo(6000, 5);
+  expect(reopened.profile[1]?.elevationMm).toBeCloseTo(-200, 5);
 });

@@ -67,7 +67,7 @@ export interface RoadReport {
 export const ROAD_NOT_CHECKED: readonly string[] = [
   "Widths, falls, curve radii, sight distance and grades against a road standard.",
   "The ground beside the road. civil.road_network finds roads that meet with no junction.",
-  "Vertical curves: grades change at the profile's points.",
+  "Vertical curve K values and transition lengths against a road standard.",
 ];
 
 function joints(strips: readonly RoadStrip[], problems: RoadProblem[], units: "imperial" | "metric"): void {

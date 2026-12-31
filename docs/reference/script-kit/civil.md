@@ -3061,7 +3061,7 @@ export default defineScript({
 
 ## civil.alignment
 
-Draw a stationed road centreline on a level: corner points in order, a radius where a corner is rounded by a tangent curve, and heights by station. Grades are straight between profile points, so there are no vertical curves. Plans draw it dashed with a tick and station at each 100 ft (20 m in metric). A road needs a radius at any corner over 5 degrees. A LandXML import with includeAlignments makes the same kind of centreline. With reads.all, id and replace set to true, update the existing alignment on its original level. Omitted startStation and profile keep the current values. An empty profile removes the grade breaks. Returns its id.
+Draw a stationed road centreline on a level: corner points in order, a radius where a corner is rounded by a tangent curve, and heights by station. Set transitionLength alongside radius for equal entry and exit clothoids. Set curveLength at an interior profile point for a symmetric parabolic vertical curve. Both take lengths with units. Plans draw it dashed with a tick and station at each 100 ft (20 m in metric). A road needs a radius at any corner over 5 degrees. A LandXML import with includeAlignments makes the same kind of centreline. With reads.all, id and replace set to true, update the existing alignment on its original level. Omitted startStation and profile keep the current values. An empty profile removes the grade breaks. Returns its id.
 
 ```ts
 alignment(ctx: ScriptContext, spec: AlignmentSpec): string
@@ -3069,7 +3069,7 @@ alignment(ctx: ScriptContext, spec: AlignmentSpec): string
 
 Topics: road, centreline, alignment, stationing, corridor, cross-section, lane, curb, sidewalk, cycle lane, parking lane, C-123, profile, centerline
 
-Search phrases: draw a road centerline, road alignment, vertical profile, edit a native alignment
+Search phrases: draw a road centerline, road alignment, vertical profile, edit a native alignment, clothoid transition, parabolic vertical curve
 
 <details><summary>Example script</summary>
 
@@ -3093,8 +3093,8 @@ export default defineScript({
     const level = building.level(ctx, { name: "Road study", elevation: m(140) });
     const alignment = civil.alignment(ctx, {
       name: "Mill Lane", level,
-      points: [{ x: m(0), y: m(0) }, { x: m(60), y: m(0), radius: m(30) }, { x: m(60), y: m(50) }],
-      profile: [{ station: m(0), elevation: m(0) }, { station: m(40), elevation: m(0.8) }, { station: m(100), elevation: m(0.2) }],
+      points: [{ x: m(0), y: m(0) }, { x: m(60), y: m(0), radius: m(30), transitionLength: m(8) }, { x: m(60), y: m(50) }],
+      profile: [{ station: m(0), elevation: m(0) }, { station: m(40), elevation: m(0.8), curveLength: m(20) }, { station: m(95), elevation: m(0.2) }],
     });
 
     const asphalt = "civil.asphalt_paving", concrete = "civil.concrete_sidewalk";
@@ -3163,8 +3163,8 @@ export default defineScript({
     const level = building.level(ctx, { name: "Road study", elevation: m(140) });
     const alignment = civil.alignment(ctx, {
       name: "Mill Lane", level,
-      points: [{ x: m(0), y: m(0) }, { x: m(60), y: m(0), radius: m(30) }, { x: m(60), y: m(50) }],
-      profile: [{ station: m(0), elevation: m(0) }, { station: m(40), elevation: m(0.8) }, { station: m(100), elevation: m(0.2) }],
+      points: [{ x: m(0), y: m(0) }, { x: m(60), y: m(0), radius: m(30), transitionLength: m(8) }, { x: m(60), y: m(50) }],
+      profile: [{ station: m(0), elevation: m(0) }, { station: m(40), elevation: m(0.8), curveLength: m(20) }, { station: m(95), elevation: m(0.2) }],
     });
 
     const asphalt = "civil.asphalt_paving", concrete = "civil.concrete_sidewalk";
@@ -3233,8 +3233,8 @@ export default defineScript({
     const level = building.level(ctx, { name: "Road study", elevation: m(140) });
     const alignment = civil.alignment(ctx, {
       name: "Mill Lane", level,
-      points: [{ x: m(0), y: m(0) }, { x: m(60), y: m(0), radius: m(30) }, { x: m(60), y: m(50) }],
-      profile: [{ station: m(0), elevation: m(0) }, { station: m(40), elevation: m(0.8) }, { station: m(100), elevation: m(0.2) }],
+      points: [{ x: m(0), y: m(0) }, { x: m(60), y: m(0), radius: m(30), transitionLength: m(8) }, { x: m(60), y: m(50) }],
+      profile: [{ station: m(0), elevation: m(0) }, { station: m(40), elevation: m(0.8), curveLength: m(20) }, { station: m(95), elevation: m(0.2) }],
     });
 
     const asphalt = "civil.asphalt_paving", concrete = "civil.concrete_sidewalk";

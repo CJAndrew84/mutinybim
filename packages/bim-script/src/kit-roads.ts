@@ -52,12 +52,12 @@ export interface AlignmentSpec {
   readonly name: string;
   readonly id?: string;
   readonly level: string;
-  /** The corners in order. A corner with a radius is rounded by a tangent curve. */
-  readonly points: readonly (PlanPoint & { readonly radius?: Measure })[];
+  /** At a rounded corner, transitionLength is the length of each entry and exit clothoid. */
+  readonly points: readonly (PlanPoint & { readonly radius?: Measure; readonly transitionLength?: Measure })[];
   /** Station of the first point. Default 0. */
   readonly startStation?: Measure;
-  /** Heights above the level, by station. The grade is straight between them. */
-  readonly profile?: readonly { readonly station: Measure; readonly elevation: Measure }[];
+  /** Tangent intersections above the level. Optional symmetric parabolic curve length at interior points. */
+  readonly profile?: readonly { readonly station: Measure; readonly elevation: Measure; readonly curveLength?: Measure }[];
 }
 
 /** One strip of a road, for `civil.road`. */
@@ -194,8 +194,8 @@ export interface RoadNetwork {
 const JUNCTION_KEYS = knownOptionKeys<JunctionSpec>({ name: true, id: true, through: true, side: true, end: true, radius: true, depth: true, material: true, replace: true });
 const RADIUS_KEYS = knownOptionKeys<{ readonly left: Measure; readonly right: Measure }>({ left: true, right: true });
 const ALIGNMENT_KEYS = knownOptionKeys<AlignmentSpec>({ replace: true, name: true, id: true, level: true, points: true, startStation: true, profile: true });
-const POINT_KEYS = knownOptionKeys<AlignmentSpec["points"][number]>({ x: true, y: true, radius: true });
-const PROFILE_KEYS = knownOptionKeys<NonNullable<AlignmentSpec["profile"]>[number]>({ station: true, elevation: true });
+const POINT_KEYS = knownOptionKeys<AlignmentSpec["points"][number]>({ x: true, y: true, radius: true, transitionLength: true });
+const PROFILE_KEYS = knownOptionKeys<NonNullable<AlignmentSpec["profile"]>[number]>({ station: true, elevation: true, curveLength: true });
 const ROAD_KEYS = knownOptionKeys<RoadSpec>({ alignment: true, name: true, id: true, both: true, left: true, right: true, from: true, to: true, replace: true });
 const STRIP_KEYS = knownOptionKeys<RoadStripSpec>({ use: true, width: true, name: true, fall: true, step: true, depth: true, material: true });
 const REPORT_KEYS = knownOptionKeys<RoadReportSpec>({ road: true, stations: true });
@@ -217,13 +217,20 @@ export function drawAlignment(ctx: ScriptContext, spec: AlignmentSpec): string {
     name: spec.name,
     points: spec.points.map((p, i) => {
       assertKnownOptions(p, POINT_KEYS, `${helper} point ${i + 1}`);
-      return { x: mm(p.x, `${helper}: point ${i + 1} x`), y: mm(p.y, `${helper}: point ${i + 1} y`), ...(p.radius ? { radiusMm: mm(p.radius, `${helper}: point ${i + 1} radius`) } : {}) };
+      return {
+        x: mm(p.x, `${helper}: point ${i + 1} x`), y: mm(p.y, `${helper}: point ${i + 1} y`),
+        ...(p.radius !== undefined ? { radiusMm: mm(p.radius, `${helper}: point ${i + 1} radius`) } : {}),
+        ...(p.transitionLength !== undefined ? { transitionLengthMm: mm(p.transitionLength, `${helper}: point ${i + 1} transitionLength`) } : {}),
+      };
     }),
     ...(spec.startStation ? { startStationMm: mm(spec.startStation, `${helper}: startStation`) } : {}),
     ...(spec.profile ? {
       profile: spec.profile.map((p, i) => {
         assertKnownOptions(p, PROFILE_KEYS, `${helper} profile point ${i + 1}`);
-        return { stationMm: mm(p.station, `${helper}: profile station ${i + 1}`), elevationMm: mm(p.elevation, `${helper}: profile elevation ${i + 1}`) };
+        return {
+          stationMm: mm(p.station, `${helper}: profile station ${i + 1}`), elevationMm: mm(p.elevation, `${helper}: profile elevation ${i + 1}`),
+          ...(p.curveLength !== undefined ? { curveLengthMm: mm(p.curveLength, `${helper}: profile curveLength ${i + 1}`) } : {}),
+        };
       }),
     } : {}),
   };

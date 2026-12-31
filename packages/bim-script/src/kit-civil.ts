@@ -2503,7 +2503,7 @@ export const civil = {
   },
 
   /**
-   * Draws a stationed centreline (`civil.alignment`): straights and tangent curves on a level, with a height profile.
+   * Draws a stationed centreline (`civil.alignment`): straights, tangent arcs and optional clothoids on a level, with optional parabolic vertical curves.
    * `civil.road` lays strips along it. To revise an existing axis, pass its id and replace: true with reads.all. Returns its id.
    */
   alignment(ctx: ScriptContext, spec: AlignmentSpec): string {

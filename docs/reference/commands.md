@@ -552,9 +552,9 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 - id: string
 - name: string
 - levelId: string
-- points: { x: number; y: number; radiusMm?: number }[]
+- points: { x: number; y: number; radiusMm?: number; transitionLengthMm?: number }[]
 - startStationMm?: number
-- profile?: { stationMm: number; elevationMm: number }[]
+- profile?: { stationMm: number; elevationMm: number; curveLengthMm?: number }[]
 
 ## civil.create_feature_line
 
@@ -599,8 +599,8 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 - expectedRevision: number
 - name: string
 - startStationMm: number
-- points: { x: number; y: number; radiusMm?: number }[]
-- profile: { stationMm: number; elevationMm: number }[]
+- points: { x: number; y: number; radiusMm?: number; transitionLengthMm?: number }[]
+- profile: { stationMm: number; elevationMm: number; curveLengthMm?: number }[]
 
 ## civil.grade_road
 
@@ -2056,7 +2056,7 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 ## set_element_placement
 
 - elementId: string
-- placement: { kind: "point"; levelId: string; position: { x: number; y: number }; offsetMm: number; rotationDeg: number; topLevelId?: string; topOffsetMm?: number } | { kind: "line"; levelId: string; start: { x: number; y: number }; end: { x: number; y: number }; startOffsetMm: number; endOffsetMm: number; lateral: "left"|"center"|"right"; vertical: "top"|"center"|"bottom"; rollDeg?: number; topLevelId?: string; topOffsetMm?: number; topSurface?: { to: "structure"|"ceiling"|"roof"|"floor"|"terrain"; elementId?: string; face?: "top"|"underside"; offsetMm?: number }; baseSurface?: { to: "structure"|"ceiling"|"roof"|"floor"|"terrain"; elementId?: string; face?: "top"|"underside"; offsetMm?: number } } | { kind: "path"; levelId: string; start: { x: number; y: number }; segments: { kind: "line"; to: {…} } | { kind: "arc"; to: {…}; bulge: number }[]; startStationMm?: number; profile?: { stationMm: number; elevationMm: number }[]; offsetMm: number; lateral: "left"|"center"|"right" } | { kind: "area"; levelId: string; outline: { x: number; y: number }[]; holes?: { x: number; y: number }[][]; offsetMm: number; vertical: "top"|"center"|"bottom"; spanDirectionDeg?: number; slope?: { directionDeg: number; rise: number } } | null
+- placement: { kind: "point"; levelId: string; position: { x: number; y: number }; offsetMm: number; rotationDeg: number; topLevelId?: string; topOffsetMm?: number } | { kind: "line"; levelId: string; start: { x: number; y: number }; end: { x: number; y: number }; startOffsetMm: number; endOffsetMm: number; lateral: "left"|"center"|"right"; vertical: "top"|"center"|"bottom"; rollDeg?: number; topLevelId?: string; topOffsetMm?: number; topSurface?: { to: "structure"|"ceiling"|"roof"|"floor"|"terrain"; elementId?: string; face?: "top"|"underside"; offsetMm?: number }; baseSurface?: { to: "structure"|"ceiling"|"roof"|"floor"|"terrain"; elementId?: string; face?: "top"|"underside"; offsetMm?: number } } | { kind: "path"; levelId: string; start: { x: number; y: number }; segments: { kind: "line"; to: {…} } | { kind: "arc"; to: {…}; bulge: number } | { kind: "spiral"; to: {…}; transition: {…} }[]; startStationMm?: number; profile?: { stationMm: number; elevationMm: number; curveLengthMm?: number }[]; offsetMm: number; lateral: "left"|"center"|"right" } | { kind: "area"; levelId: string; outline: { x: number; y: number }[]; holes?: { x: number; y: number }[][]; offsetMm: number; vertical: "top"|"center"|"bottom"; spanDirectionDeg?: number; slope?: { directionDeg: number; rise: number } } | null
 - heightMm?: number
 
 ## set_element_supports

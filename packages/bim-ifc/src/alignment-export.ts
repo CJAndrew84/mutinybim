@@ -36,6 +36,10 @@ export function stationedAlignment(path: PathPlacement, floorMm: number): Alignm
     const base = { startPoint: piece.from, lengthMm: piece.lengthMm };
     if (piece.kind === "line") {
       horizontal.push({ ...base, kind: "line", startDirectionRad: Math.atan2(piece.to.y - piece.from.y, piece.to.x - piece.from.x) });
+    } else if (piece.kind === "spiral") {
+      const radius = (k: number) => k === 0 ? 0 : 1000 / k;
+      horizontal.push({ ...base, kind: "clothoid", startDirectionRad: piece.tangent,
+        startRadiusMm: radius(piece.transition.startCurvaturePerM), endRadiusMm: radius(piece.transition.endCurvaturePerM) });
     } else {
       const sign = Math.sign(piece.sweep), radius = sign * piece.radiusMm;
       horizontal.push({ ...base, kind: "circular_arc", startDirectionRad: piece.startAngle + sign * Math.PI / 2,
@@ -48,13 +52,30 @@ export function stationedAlignment(path: PathPlacement, floorMm: number): Alignm
   let station = start, height = profileElevationAt(path, start);
   const to = (next: number, elevation: number) => {
     const span = next - station;
+    if (span <= 1e-7) return;
     vertical.push({ kind: "constant_gradient", startDistMm: station - start, horizontalLengthMm: span,
       startHeightMm: floorMm + height, startGradient: (elevation - height) / span });
     station = next;
     height = elevation;
   };
-  for (const point of path.profile ?? []) {
-    if (point.stationMm > station && point.stationMm < end) to(point.stationMm, point.elevationMm);
+  const profile = path.profile ?? [];
+  for (const [i, point] of profile.entries()) {
+    const prev = profile[i - 1], next = profile[i + 1], lengthMm = point.curveLengthMm;
+    if (!prev || !next || !lengthMm) {
+      if (point.stationMm > station && point.stationMm < end) to(point.stationMm, point.elevationMm);
+      continue;
+    }
+    const begin = point.stationMm - lengthMm / 2;
+    const from = Math.max(start, begin), until = Math.min(end, begin + lengthMm);
+    if (until <= from) continue;
+    const incoming = (point.elevationMm - prev.elevationMm) / (point.stationMm - prev.stationMm);
+    const outgoing = (next.elevationMm - point.elevationMm) / (next.stationMm - point.stationMm);
+    const slope = (s: number) => incoming + (outgoing - incoming) * (s - begin) / lengthMm;
+    to(from, profileElevationAt(path, from));
+    vertical.push({ kind: "parabolic_arc", startDistMm: from - start, horizontalLengthMm: until - from,
+      startHeightMm: floorMm + height, startGradient: slope(from), endGradient: slope(until) });
+    station = until;
+    height = profileElevationAt(path, until);
   }
   to(end, profileElevationAt(path, end));
   return { startStationMm: start, horizontal, vertical };

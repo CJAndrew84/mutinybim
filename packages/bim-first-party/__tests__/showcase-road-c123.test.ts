@@ -13,8 +13,8 @@ describe("Showcase C-123 road", () => {
     if ("refused" in report) throw new Error(report.refused);
     expect(report.strips).toHaveLength(10);
     expect(report.problems).toEqual([]);
-    // 200 ft + a quarter of a 120 ft circle + 80 ft.
-    expect(report.lengthM).toBeCloseTo((280 + 60 * Math.PI) * 0.3048, 3);
+    // Two 24 ft clothoids around a 120 ft arc. Independent Fresnel-series tangent setback 132.1959296975 ft.
+    expect(report.lengthM).toBeCloseTo((520 - 2 * 132.1959296975 + 60 * Math.PI + 24) * 0.3048, 3);
   });
 
   it.each(["imperial", "metric"] as const)("prints in %s with nothing overlapping", (units) => {

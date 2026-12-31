@@ -10,8 +10,8 @@ import type { CivilServices } from './civil-session'
 type AxisMode = 'Horizontal' | 'Vertical'
 type Rows = {
   name: string, start: string
-  points: { x: string, y: string, radius: string }[]
-  profile: { station: string, level: string }[]
+  points: { x: string, y: string, radius: string, transition: string }[]
+  profile: { station: string, level: string, curve: string }[]
 }
 type Draft = { base: NativeAlignmentEdit, rows: Rows, past: Rows[], future: Rows[], last?: string }
 type Target = { kind: 'alignment', id: string }
@@ -21,8 +21,13 @@ export const axisInput = (mm: number) => (mm / 1000).toFixed(9).replace(/\.?0+$/
 const display = axisInput
 const fields = (base: NativeAlignmentEdit): Rows => ({
   name: base.name, start: display(base.startStationMm),
-  points: base.points.map(p => ({ x: display(p.x), y: display(p.y), radius: p.radiusMm === undefined ? '' : display(p.radiusMm) })),
-  profile: base.profile.map(p => ({ station: display(p.stationMm), level: display(p.elevationMm) })),
+  points: base.points.map(p => ({
+    x: display(p.x), y: display(p.y), radius: p.radiusMm ? display(p.radiusMm) : '',
+    transition: p.transitionLengthMm ? display(p.transitionLengthMm) : '',
+  })),
+  profile: base.profile.map(p => ({
+    station: display(p.stationMm), level: display(p.elevationMm), curve: p.curveLengthMm ? display(p.curveLengthMm) : '',
+  })),
 })
 
 // Preserve the original native millimetres on untouched rows, including imported sub-mm grade breaks.
@@ -32,6 +37,12 @@ function length(raw: string, label: string, saved?: number) {
     throw new Error('Enter ' + label + ' in metres.')
   return Number(raw) * 1000
 }
+function optionalLength(raw: string, label: string, saved?: number) {
+  const mm = raw.trim() ? length(raw, label, saved) : 0
+  if (mm < 0) throw new Error('Enter a positive length for ' + label + ' or clear the field.')
+  return mm
+}
+
 function parse(base: NativeAlignmentEdit, rows: Rows): NativeAlignmentEdit {
   const name = rows.name.trim()
   if (!name) throw new Error('Give the alignment a name.')
@@ -39,13 +50,23 @@ function parse(base: NativeAlignmentEdit, rows: Rows): NativeAlignmentEdit {
     ...base, name, startStationMm: length(rows.start, 'the start chainage', base.startStationMm),
     points: rows.points.map((p, i) => {
       const saved = base.points[i], label = 'PI ' + (i + 1)
-      return { x: length(p.x, label + ' X', saved?.x), y: length(p.y, label + ' Y', saved?.y),
-        ...(p.radius.trim() ? { radiusMm: length(p.radius, label + ' radius', saved?.radiusMm) } : {}) }
+      const radiusMm = optionalLength(p.radius, label + ' radius', saved?.radiusMm)
+      const transitionLengthMm = optionalLength(p.transition, label + ' transition', saved?.transitionLengthMm)
+      if (transitionLengthMm && !radiusMm) throw new Error('Enter a radius at ' + label + ' or clear its transition length.')
+      return {
+        x: length(p.x, label + ' X', saved?.x), y: length(p.y, label + ' Y', saved?.y),
+        ...(radiusMm ? { radiusMm } : {}), ...(transitionLengthMm ? { transitionLengthMm } : {}),
+      }
     }),
-    profile: rows.profile.map((p, i) => ({
-      stationMm: length(p.station, 'grade ' + (i + 1) + ' chainage', base.profile[i]?.stationMm),
-      elevationMm: length(p.level, 'grade ' + (i + 1) + ' level', base.profile[i]?.elevationMm),
-    })),
+    profile: rows.profile.map((p, i) => {
+      const saved = base.profile[i], label = 'grade ' + (i + 1)
+      const curveLengthMm = optionalLength(p.curve, label + ' curve', saved?.curveLengthMm)
+      return {
+        stationMm: length(p.station, label + ' chainage', saved?.stationMm),
+        elevationMm: length(p.level, label + ' level', saved?.elevationMm),
+        ...(curveLengthMm ? { curveLengthMm } : {}),
+      }
+    }),
   }
 }
 
@@ -143,7 +164,14 @@ export function useNativeAxisSession(model: ModelState, services: CivilServices)
     if (!base || !raw || !rows || readOnly) return
     fail(''); inform('')
     const sameStations = next.profile.length === rows.profile.length && next.profile.every((p, i) => p.station === rows.profile[i]?.station)
-    const profile = sameStations ? next.profile.map((p, i) => ({ ...p, station: raw.profile[i]?.station ?? p.station })) : next.profile
+    const profile = next.profile.map((p, i) => {
+      if (sameStations) return { ...p, station: raw.profile[i]?.station ?? p.station }
+      // Inserting a PVI must not freeze an anchored end at the displayed
+      // preview length. A subsequent transition edit may shorten it again.
+      if (i === next.profile.length - 1 && p.station === rows.profile.at(-1)?.station && next.start === display(base.startStationMm))
+        return { ...p, station: raw.profile.at(-1)?.station ?? p.station }
+      return p
+    })
     const past = key && draft?.last === key ? draft.past : [...(draft?.past ?? []).slice(-79), raw]
     set({ base, rows: { ...next, profile }, past, future: [], last: key })
   }

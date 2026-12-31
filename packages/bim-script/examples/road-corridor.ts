@@ -17,8 +17,8 @@ export default defineScript({
     const level = building.level(ctx, { name: "Road study", elevation: m(140) });
     const alignment = civil.alignment(ctx, {
       name: "Mill Lane", level,
-      points: [{ x: m(0), y: m(0) }, { x: m(60), y: m(0), radius: m(30) }, { x: m(60), y: m(50) }],
-      profile: [{ station: m(0), elevation: m(0) }, { station: m(40), elevation: m(0.8) }, { station: m(100), elevation: m(0.2) }],
+      points: [{ x: m(0), y: m(0) }, { x: m(60), y: m(0), radius: m(30), transitionLength: m(8) }, { x: m(60), y: m(50) }],
+      profile: [{ station: m(0), elevation: m(0) }, { station: m(40), elevation: m(0.8), curveLength: m(20) }, { station: m(95), elevation: m(0.2) }],
     });
 
     const asphalt = "civil.asphalt_paving", concrete = "civil.concrete_sidewalk";

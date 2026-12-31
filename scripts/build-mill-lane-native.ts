@@ -5,16 +5,15 @@
  * Synthetic R08 practice model for editing native road strips. The two fixed
  * lane widths on each axis use the junction cross-section throughout, omitting
  * the corridor tapers. Both roads have additional 1.85 m example footways.
- * The native path takes grade breaks, so sample each vertical curve at 24
- * intervals. All positions are local millimetres on the Proposed site grid.
+ * Keep the original profile intersections and exact vertical curves. All positions are local millimetres on the Proposed site grid.
  */
 import { strict as assert } from 'node:assert'
 import { readFileSync, writeFileSync } from 'node:fs'
-import { commandSchema, pathPieces, planCommit, readModelSnapshot, withUpgradePolicy, type ModelState } from '@permitzip/bim-kernel'
+import { commandSchema, pathPieces, profileElevationAt, planCommit, readModelSnapshot, withUpgradePolicy, type ModelState } from '@permitzip/bim-kernel'
 import { withModelStatePacks } from '@permitzip/bim-kernel/packs'
 import { bindModelPacks, PackSet } from '@permitzip/bim-pack'
 import {
-  alignmentPath, CIVIL_PACK, readCorridor, roadJunctionReport, roadNetwork, roadReport, verticalAt, type CorridorDesign,
+  alignmentPath, CIVIL_PACK, readCorridor, roadJunctionReport, roadNetwork, roadReport, verticalAt,
 } from '@permitzip/bim-pack-civil'
 
 const [input, output] = process.argv.slice(2)
@@ -46,20 +45,10 @@ function apply(input: unknown) {
   model = result.model
 }
 
-function profile(design: CorridorDesign) {
-  return design.profile.flatMap(({ stationMm, elevationMm, curveLengthMm }) => {
-    if (!curveLengthMm) return [{ stationMm, elevationMm }]
-    return Array.from({ length: 25 }, (_, i) => {
-      const station = stationMm + (i - 12) * curveLengthMm / 24
-      return { stationMm: station, elevationMm: verticalAt(design.profile, station).elevationMm }
-    })
-  })
-}
-
 function lay({ id, design }: typeof dale, points: { x: number, y: number, radiusMm?: number }[], widthMm: number) {
   const alignmentId = id + '-axis'
   apply({ type: 'civil.create_alignment', id: alignmentId, levelId: dale.levelId, name: design.name, points,
-    startStationMm: design.startStationMm, profile: profile(design) })
+    startStationMm: design.startStationMm, profile: design.profile })
   const concrete = 'civil.concrete_sidewalk'
   const edge = [
     { use: 'lane', widthMm, fallPct: 2.5, depthMm: design.depthMm, materialId: 'civil.asphalt_paving' },
@@ -95,6 +84,15 @@ withModelStatePacks(restored, () => {
     assert(road.toStationMm !== null && end && Math.abs(road.toStationMm - end.stationMm) < .001)
     const axis = alignmentPath(restored.elements, road.alignmentId)
     assert(axis)
+    assert.deepEqual(axis.path.profile, design.profile)
+    for (const p of design.profile) {
+      if (!p.curveLengthMm) continue
+      for (let i = -12; i <= 12; i++) {
+        const station = p.stationMm + p.curveLengthMm * i / 24
+        const native = profileElevationAt(axis.path, station)
+        assert(Math.abs(native - verticalAt(design.profile, station).elevationMm) < 1e-6)
+      }
+    }
     const pieces = pathPieces(axis.path)
     assert.equal(pieces.length + 1, design.alignment.length)
     for (const [i, piece] of pieces.entries()) {

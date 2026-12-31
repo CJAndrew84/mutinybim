@@ -10026,10 +10026,10 @@ export default defineScript({
   },
   {
     name: "civil.alignment",
-    summary: "Draw a stationed road centreline on a level: corner points in order, a radius where a corner is rounded by a tangent curve, and heights by station. Grades are straight between profile points, so there are no vertical curves. Plans draw it dashed with a tick and station at each 100 ft (20 m in metric). A road needs a radius at any corner over 5 degrees. A LandXML import with includeAlignments makes the same kind of centreline. With reads.all, id and replace set to true, update the existing alignment on its original level. Omitted startStation and profile keep the current values. An empty profile removes the grade breaks. Returns its id.",
+    summary: "Draw a stationed road centreline on a level: corner points in order, a radius where a corner is rounded by a tangent curve, and heights by station. Set transitionLength alongside radius for equal entry and exit clothoids. Set curveLength at an interior profile point for a symmetric parabolic vertical curve. Both take lengths with units. Plans draw it dashed with a tick and station at each 100 ft (20 m in metric). A road needs a radius at any corner over 5 degrees. A LandXML import with includeAlignments makes the same kind of centreline. With reads.all, id and replace set to true, update the existing alignment on its original level. Omitted startStation and profile keep the current values. An empty profile removes the grade breaks. Returns its id.",
     signature: "alignment(ctx: ScriptContext, spec: AlignmentSpec): string",
     topics: ["road", "centreline", "alignment", "stationing", "corridor", "cross-section", "lane", "curb", "sidewalk", "cycle lane", "parking lane", "C-123", "profile", "centerline"],
-    searchPhrases: ["draw a road centerline", "road alignment", "vertical profile", "edit a native alignment"],
+    searchPhrases: ["draw a road centerline", "road alignment", "vertical profile", "edit a native alignment", "clothoid transition", "parabolic vertical curve"],
     example: kitExampleSource("road-corridor"),
   },
   {

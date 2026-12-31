@@ -46,7 +46,7 @@ In a script, call `civil.roadNetwork(ctx)` with `reads: { all: true }`, or read 
 
 ### Edit an existing native road
 
-Open [Native roads · practice](https://mutinybim-highways.netlify.app/?stage=native) directly, or choose it from the model stage list under **Files**. This synthetic R08 exercise follows the original axes, with constant lane widths taken at the junction, 1.85 m example footways and grade breaks sampled along the vertical curves. Use Proposed for the original tapers, corridor profiles and linked reference models. Each stage saves separately.
+Open [Native roads · practice](https://mutinybim-highways.netlify.app/?stage=native) directly, or choose it from the model stage list under **Files**. This synthetic R08 exercise follows the original axes, with constant lane widths taken at the junction, 1.85 m example footways and the original vertical parabolas on both axes. Use Proposed for the original tapers, corridor profiles and linked reference models. Each stage saves separately.
 
 1. In **Road network**, choose **Edit road** for Dale Road. The applied stretch buttons remain available for inspecting saved sections while you work.
 2. Change the first left lane from 5 to 5.2 m, keeping its 2.5% fall and 475 mm depth. At Ch 1140 m, review the surface section. The outer edge is 130 mm below the axis. The lane preview covers 1,248 m² and 592.8 m³ over 240 m. These are native layout quantities before any engineering approval.
@@ -60,16 +60,27 @@ You can edit names, start and end chainages, strip width, fall, step and depth. 
 Open the [native Mill Lane exercise](https://mutinybim-highways.netlify.app/?stage=native) in a fresh browser profile to reproduce the values below. Changes stay in that browser until you use **Save JSON**. Keep a backup before changing a working design.
 
 1. Open **Civil → Alignments → Mill Lane** or **Road network → Mill Lane → Edit alignment**. When a native road is open, the ribbon's Horizontal and Vertical commands open its centreline.
-2. In **Horizontal**, review the local coordinates in metres. The second point of intersection (PI) is at X 0, Y 52. The dashed lines are tangents. Change the radius from 170 m to 180 m. The computed length changes from 76.429398 m to 76.420896 m. The network in the left rail still describes the applied design.
-3. Switch to **Vertical** in the same draft. The last grade point follows the shortened axis. Set point 27 to **1.9 m** above the model level. The last grade should read **3.086%**. The drawing labels the vertical exaggeration. Use the row controls to insert and remove points, keeping the chainages in ascending order.
-4. Use **Apply alignment** once for both edits. On the test bed wait for **Saved locally**. Select **3D**, then click the curved arm. Its native road strip still follows the same axis. Reopen **Edit road** to check the updated length and quantities. Undo and Redo act on the combined applied edit.
-5. As a refusal check, try raising the start level of Mill Lane by 0.5 m. Apply is disabled because this would disconnect the junction in level. Use **Discard** to return to the last applied state.
+2. In **Horizontal**, keep PI 2 at X 0 m, Y 52 m and radius 170 m. Enter **8** under **Transition (m)**. This puts an 8 m clothoid at each end of the circular arc. Check TS, SC, CS and ST at Ch 29.519, 37.519, 66.333 and 74.333 m. The plan length changes from 76.429398 m to 76.426136 m. The left rail shows the applied design until you commit the draft.
+3. Switch to **Vertical**. On a fresh native example there are three points. The middle vertical point of intersection (PVI) is at Ch 8 m, level −0.200 m. Change its **Curve (m)** from **6** to **10**. This value is the full length. Keep the existing endpoint levels. The dashed lines show the tangents and the solid line shows the design profile.
+4. Check the beginning and end of the vertical curve (BVC and EVC) at Ch 3 and 13 m. The low point is at Ch 7.808 m, level −0.135 m. The PVI is where the two tangents meet. Its level differs from the finished surface at that chainage. K is the curve length in metres divided by the absolute grade change in percentage points.
+5. Choose **Apply alignment** once for both edits. Wait for **Saved locally**. Choose **3D** and pick the curved arm. Open **Edit road** for the updated quantities. Undo and Redo act on the combined edit.
+6. Try a 40 m transition, a 19 m vertical curve or a 0.5 m increase in the Mill Lane start level. Each should block Apply. Use **Discard** to return to the last applied design.
 
-The editor supports straight legs and reproducible tangent circular arcs. It will refuse paths it cannot reconstruct faithfully. Grades are straight between successive levels. The native exercise represents the R08 vertical curves with sampled grade points. Use the corridor workflow to author explicit vertical curves and transitions. Changing the start chainage shifts an untouched station series. A profile ending at the alignment end follows a length change. Explicit intermediate stations remain fixed for a radius change. Check all affected roads before applying.
+**Working with an older model** — If Mill Lane still shows 27 profile points, you have the earlier sampled exercise. Save a JSON backup and open the test bed in a fresh browser profile to try the three-point version. The editor keeps existing grade breaks. It never infers a parabola from a sequence of measured levels.
+
+Blank or zero length removes the chosen curve or transition. The plan editor supports tangent circular arcs and equal entry and exit clothoids with a circular arc between them. The profile supports symmetric crest and sag parabolas on interior PVIs. Adjacent curves may meet without overlapping. An untouched profile moves with a new starting chainage. An anchored final station follows changes of plan length. Review all connected roads before applying.
+
+### Create or adjust kerb returns
+
+- **Native roads** — Open **Civil → Road network → Edit junction · Dale Road / Mill Lane**. Change **Left radius (m)** to 7.2, leave the right at 6.2 and check **Tangency stations**. Choose **Apply junction**. The radius in the centreline PI table controls the road bend. The two junction radii control the kerb returns. Look towards Dale Road along the approach to identify left and right.
+- **New native junction** — The [road-junction example](../packages/bim-script/examples/road-junction.ts) creates both returns using `civil.junction` with through and side road IDs, an approach end and either one radius or a left/right pair. Native junctions currently need straight, perpendicular approaches. The native panel edits an existing junction.
+- **Corridor workspace** — Open an unconnected side road, choose **Road junction**, set the main alignment, mainline chainage, side and **Return radius (m)**, then choose **Connect side road**. Use **Apply** and inspect the generated return strings under **Offset alignments**. Here left and right follow increasing side-road chainage away from the junction.
+
+### Script a native alignment edit
 
 Scripts can call `civil.alignment` with `reads: { all: true }` in the script manifest, the current axis ID, its existing level, a name, the complete PI list and `replace: true`. Pass lengths with units. Omitting the start station or profile retains its current definition. An explicit empty profile clears the grade points. The Civil command checks the working revision and connected geometry. See the [Civil script reference](reference/script-kit/civil.md).
 
-For the synthetic native exercise only, this example changes the plan radius to 180 m and retains the sampled levels. Run it once on an unedited copy. Use the script preview to review the affected axis before applying.
+For the synthetic native exercise only, this example adds 8 m transitions while retaining the existing vertical profile. To define a parabola, include the complete profile and specify `curveLength` on an interior point, as in [road-corridor](../packages/bim-script/examples/road-corridor.ts). Run it once on an unedited copy. Use the script preview to review the affected axis before applying.
 
 ```ts
 import { civil, defineScript, units } from '@permitzip/bim-script'
@@ -84,7 +95,7 @@ export default defineScript({
       id: 'r08-mill-axis', name: 'Mill Lane', level: 'site-datum', replace: true,
       points: [
         { x: m(0), y: m(0) },
-        { x: m(0), y: m(52), radius: m(180) },
+        { x: m(0), y: m(52), radius: m(170), transitionLength: m(8) },
         { x: m(5.28), y: m(76) },
       ],
     })

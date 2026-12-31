@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { convexIntersectionArea, pathPieces, profileElevationAt, type ConvexLoft, type PathPiece, type PathPlacement, type Vec2 } from "@permitzip/bim-kernel";
+import { convexIntersectionArea, pathPieces, profileElevationAt, spiralAt, type ConvexLoft, type PathPiece, type PathPlacement, type Vec2 } from "@permitzip/bim-kernel";
 
 /**
  * A strip of road swept along a stationed centreline: its plan edges, heights, exact plan area and closed body.
@@ -36,7 +36,7 @@ export interface RoadStation {
 interface CutPiece {
   readonly startMm: number;
   readonly lengthMm: number;
-  /** 1 / radius, + turning left. */
+  /** Mean signed curvature on this cut, positive to the left. */
   readonly curvature: number;
   readonly piece: PathPiece;
   /** Distance into `piece` where the cut starts. */
@@ -58,15 +58,28 @@ export const pathTurn = (incoming: number, outgoing: number): number => Math.ata
 export const mitreStretch = (turn: number): number => 1 / Math.cos(turn / 2);
 
 export function pathHeadingAt(piece: PathPiece, s: number): number {
+  if (piece.kind === "spiral") {
+    const { startCurvaturePerM: a, endCurvaturePerM: b } = piece.transition;
+    return piece.tangent + s * (a + (b - a) * s / (2 * piece.lengthMm)) / 1000;
+  }
   if (piece.kind === "line") return Math.atan2(piece.to.y - piece.from.y, piece.to.x - piece.from.x);
   const dir = Math.sign(piece.sweep);
   return piece.startAngle + (dir * s) / piece.radiusMm + (dir * Math.PI) / 2;
 }
 
-/** Sample a measured line or arc without rebuilding the path. Keep the authored joint coordinates exact. */
+/** Curvature is affine on a clothoid, so its midpoint value integrates exactly over any subrange. */
+export function pathCurvatureAt(piece: PathPiece, s: number): number {
+  if (piece.kind === "line") return 0;
+  if (piece.kind === "arc") return Math.sign(piece.sweep) / piece.radiusMm;
+  const { startCurvaturePerM: a, endCurvaturePerM: b } = piece.transition;
+  return (a + (b - a) * s / piece.lengthMm) / 1000;
+}
+
+/** Sample a measured segment without rebuilding the path. Keep the authored joint coordinates exact. */
 export function pathPointAt(piece: PathPiece, s: number): Vec2 {
   if (s <= 0) return piece.from;
   if (s >= piece.lengthMm) return piece.to;
+  if (piece.kind === "spiral") return spiralAt(piece, s).point;
   if (piece.kind === "line") {
     const t = s / piece.lengthMm;
     return { x: piece.from.x + (piece.to.x - piece.from.x) * t, y: piece.from.y + (piece.to.y - piece.from.y) * t };
@@ -106,7 +119,7 @@ export function roadPath(path: PathPlacement, levelMm: number, range: { readonly
       const turn = before ? pathTurn(pathHeadingAt(before.piece, before.piece.lengthMm), pathHeadingAt(piece, 0)) : 0;
       if (Math.abs(turn) > (ROAD_JOINT_MAX_DEG * Math.PI) / 180) return { problem: "sharp_corner", stationMm: at, turnDeg: (turn * 180) / Math.PI };
       turns.push(turn);
-      pieces.push({ startMm: start, lengthMm: end - start, curvature: piece.kind === "arc" ? Math.sign(piece.sweep) / piece.radiusMm : 0, piece, fromMm: start - at });
+      pieces.push({ startMm: start, lengthMm: end - start, curvature: pathCurvatureAt(piece, start - at + (end - start) / 2), piece, fromMm: start - at });
       before = { piece };
     }
   }
@@ -121,14 +134,20 @@ function offsetLengths(road: RoadPath, offsetMm: number): number[] {
   });
 }
 
-/** The length of the line at one offset from the centreline, in plan. Exact on lines and arcs. */
+/** The length of the line at one offset from the centreline, in plan. Exact on lines, arcs and linear curvature ramps. */
 export function offsetLengthMm(road: RoadPath, offsetMm: number): number {
   return offsetLengths(road, offsetMm).reduce((sum, l) => sum + l, 0);
 }
 
 /** The station of the first curve too tight for a line at this offset, or null. */
 export function foldStation(road: RoadPath, offsetMm: number): number | null {
-  const at = offsetLengths(road, offsetMm).findIndex((l) => l <= ROAD_TOLERANCE_MM);
+  const at = offsetLengths(road, offsetMm).findIndex((l, i) => {
+    if (l <= ROAD_TOLERANCE_MM) return true;
+    const cut = road.pieces[i];
+    if (!cut || cut.piece.kind !== "spiral") return false;
+    // The integral can stay positive even after an inner edge starts to run backwards.
+    return [cut.fromMm, cut.fromMm + cut.lengthMm].some(s => pathCurvatureAt(cut.piece, s) * offsetMm >= 1);
+  });
   return at < 0 ? null : (road.pieces[at]?.startMm ?? null);
 }
 
@@ -161,19 +180,54 @@ export function roadStationAt(road: RoadPath, stationMm: number): RoadStation | 
   return frame(road, found < 0 ? road.pieces.length - 1 : found, s);
 }
 
+/** Keep the tangent points, midpoint and any crest or sag extremum in the mesh.
+ * On a parabola, maximum chord error is |change of grade| × length / (8 × count²). */
+export function profileStations(path: PathPlacement): number[] | null {
+  const points = path.profile ?? [];
+  const events = points.map(p => p.stationMm);
+  for (const [i, p] of points.entries()) {
+    const length = p.curveLengthMm;
+    if (!length) continue;
+    const prev = points[i - 1], next = points[i + 1];
+    if (!prev || !next || length < 0) return null;
+    const before = (p.elevationMm - prev.elevationMm) / (p.stationMm - prev.stationMm);
+    const after = (next.elevationMm - p.elevationMm) / (next.stationMm - p.stationMm);
+    const delta = after - before;
+    const count = Math.max(4, Math.ceil(Math.sqrt(Math.abs(delta) * length / (8 * CHORD_TOLERANCE_MM))));
+    if (!Number.isFinite(count) || events.length + count > MAX_STATIONS) return null;
+    const start = p.stationMm - length / 2;
+    for (let k = 0; k <= count; k++) events.push(start + length * k / count);
+    if (before * after < 0) events.push(start - before * length / delta);
+  }
+  return events.sort((a, b) => a - b);
+}
+
 /** Every section the body is drawn through: the ends, each joint, each point of the profile, and enough on a curve. Null: too many. */
 export function roadStations(road: RoadPath): readonly RoadStation[] | null {
   const out: RoadStation[] = [];
-  const profile = (road.path.profile ?? []).map((p) => p.stationMm);
+  const profile = profileStations(road.path);
+  if (!profile) return null;
+  let next = 0;
   for (const [i, p] of road.pieces.entries()) {
-    const step = p.curvature === 0 ? p.lengthMm : Math.min(MAX_CHORD_RAD, 2 * Math.acos(Math.max(0, 1 - CHORD_TOLERANCE_MM * Math.abs(p.curvature)))) / Math.abs(p.curvature);
+    const kMax = Math.max(Math.abs(pathCurvatureAt(p.piece, p.fromMm)), Math.abs(pathCurvatureAt(p.piece, p.fromMm + p.lengthMm)));
+    const step = !kMax ? p.lengthMm : Math.min(MAX_CHORD_RAD, 2 * Math.acos(Math.max(0, 1 - CHORD_TOLERANCE_MM * kMax))) / kMax;
     const count = Math.max(1, Math.ceil(p.lengthMm / step));
     if (out.length + count > MAX_STATIONS) return null;
     const end = p.startMm + p.lengthMm;
-    const at = [...Array.from({ length: count + 1 }, (_, k) => p.startMm + (p.lengthMm * k) / count), ...profile.filter((s) => s > p.startMm + 0.5 && s < end - 0.5)].sort((a, b) => a - b);
+    const at = Array.from({ length: count + 1 }, (_, k) => p.startMm + (p.lengthMm * k) / count);
+    while (next < profile.length) {
+      const event = profile[next];
+      if (event === undefined || event >= end) break;
+      if (event > p.startMm + 0.01 && event < end - 0.01) at.push(event);
+      next++;
+    }
+    at.sort((a, b) => a - b);
     for (const s of at) {
       const last = out.at(-1);
-      if (!last || s - last.stationMm > 0.01) out.push(frame(road, i, s));
+      if (!last || s - last.stationMm > 0.01) {
+        if (out.length >= MAX_STATIONS) return null;
+        out.push(frame(road, i, s));
+      }
     }
   }
   return out;
