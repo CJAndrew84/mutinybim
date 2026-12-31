@@ -248,7 +248,10 @@ function componentBox(model: ModelState, el: Component): PlanBox | null {
     if (el.placement?.kind !== "path") return;
     let from = el.placement.start;
     for (const segment of el.placement.segments) {
-      const sagitta = segment.kind === "arc" ? (Math.abs(segment.bulge) * Math.hypot(segment.to.x - from.x, segment.to.y - from.y)) / 2 : 0;
+      // A spiral's deviation from its chord is bounded by max(|curvature|) × length² / 8.
+      const sagitta = segment.kind === "spiral"
+        ? Math.max(Math.abs(segment.transition.startCurvaturePerM), Math.abs(segment.transition.endCurvaturePerM)) * segment.transition.lengthMm ** 2 / 8000
+        : segment.kind === "arc" ? (Math.abs(segment.bulge) * Math.hypot(segment.to.x - from.x, segment.to.y - from.y)) / 2 : 0;
       for (const end of [from, segment.to]) {
         growBox(box, { x: end.x - sagitta, y: end.y - sagitta });
         growBox(box, { x: end.x + sagitta, y: end.y + sagitta });

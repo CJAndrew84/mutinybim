@@ -28,7 +28,7 @@ import "../routing/pipe/materials";
 import { ELEMENT_FEATURE_ID_PATTERN, ELEMENT_ID_MAX_LENGTH, REGISTRY_ID_MAX_LENGTH, REGISTRY_ID_PATTERN } from "../ids";
 import { TrackedReader, requireKind } from "../model";
 import { PLACEMENT_MAX_HOLES, PLACEMENT_MAX_OFFSET_MM, PLACEMENT_MAX_POINTS, type GeometricPlacement } from "../placement/geometric";
-import { areaOf, lineCentreline, pathEnd } from "../placement/geometric-math";
+import { areaOf, lineCentreline, pathEnd, pathPieces, profileCurveProblem } from "../placement/geometric-math";
 import { planRings } from "../placement/plan-rings";
 import { areaHolesProblem } from "../placement/area-holes";
 import { tiedHeightMm, topTieOf, topTieRow, withTiedHeight } from "../placement/top-tie";
@@ -137,11 +137,24 @@ export const geometricPlacementSchema = z.discriminatedUnion("kind", [
       levelId: idSchema,
       start: vec2Schema,
       segments: z
-        .array(z.discriminatedUnion("kind", [z.object({ kind: z.literal("line"), to: vec2Schema }).strict(), z.object({ kind: z.literal("arc"), to: vec2Schema, bulge: z.number().finite().min(-1e3).max(1e3) }).strict()]))
+        .array(z.discriminatedUnion("kind", [
+          z.strictObject({ kind: z.literal("line"), to: vec2Schema }),
+          z.strictObject({ kind: z.literal("arc"), to: vec2Schema, bulge: z.number().finite().min(-1e3).max(1e3) }),
+          z.strictObject({
+            kind: z.literal("spiral"), to: vec2Schema,
+            transition: z.strictObject({
+              lengthMm: z.number().positive().max(1e8),
+              startCurvaturePerM: z.number().min(-1000).max(1000),
+              endCurvaturePerM: z.number().min(-1000).max(1000),
+            }),
+          }),
+        ]))
         .min(1)
         .max(MAX_POINTS),
       startStationMm: z.number().finite().optional(),
-      profile: z.array(z.object({ stationMm: z.number().finite(), elevationMm: offset }).strict()).max(MAX_POINTS).optional(),
+      profile: z.array(z.strictObject({
+        stationMm: z.number().finite(), elevationMm: offset, curveLengthMm: z.number().min(0).max(1e8).optional(),
+      })).max(MAX_POINTS).optional(),
       offsetMm: offset,
       lateral,
     })
@@ -1030,6 +1043,14 @@ function checkPlacement(reader: TrackedReader, el: CoreElement, p: GeometricPlac
   if ((p.kind === "line" || p.kind === "point") && p.topLevelId !== undefined && reader.find(asElementId(p.topLevelId))?.kind !== "level") refuse("element_not_found", `${name}'s top level ${p.topLevelId} isn't a level in this model`, [el.id]);
   if (p.kind === "line") checkSurfaceBindings(reader, el.kind, name, el.id, p);
   if (p.kind === "line" && sameVec(p.start, p.end)) refuse("invalid_value", `${name} would start and end at the same point`, [el.id]);
+  if (p.kind === "path" && p.segments.some(s => s.kind === "spiral")) {
+    // Endpoints and linearly varying curvature jointly constrain the length.
+    try {
+      pathPieces(p);
+    } catch (error) {
+      refuse("invalid_value", error instanceof Error ? error.message : "Check the path's transition lengths.", [el.id]);
+    }
+  }
   if (p.kind === "path" && el.kind === "grid") {
     const arc = gridArcOfPath(p);
     if (arc) {
@@ -1047,6 +1068,8 @@ function checkPlacement(reader: TrackedReader, el: CoreElement, p: GeometricPlac
       const b = p.profile[i];
       if (a && b && b.stationMm <= a.stationMm) refuse("invalid_value", `${name}'s profile stations must go up along the path (${lengthText(b.stationMm, unitSystemOf(reader.model))} comes after ${lengthText(a.stationMm, unitSystemOf(reader.model))})`, [el.id]);
     }
+    const problem = profileCurveProblem(p.profile);
+    if (problem) refuse("invalid_value", problem, [el.id]);
   }
   if (p.kind === "area" && areaOf(p).planAreaMm2 <= 0) refuse("invalid_value", `${name}'s outline, less its holes, has no area`, [el.id]);
   if (p.kind === "area") {

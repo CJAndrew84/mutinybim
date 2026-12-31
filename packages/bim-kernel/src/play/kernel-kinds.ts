@@ -59,10 +59,16 @@ function guestPath(p: PathPlacement): PathPlacement {
   return {
     kind: "path", levelId: p.levelId, offsetMm: p.offsetMm, lateral: p.lateral, start: point(p.start),
     ...(p.startStationMm === undefined ? {} : { startStationMm: p.startStationMm }),
-    segments: p.segments.map(s => s.kind === "arc"
-      ? { kind: s.kind, to: point(s.to), bulge: s.bulge }
-      : { kind: "line", to: point(s.to) }),
-    ...(p.profile ? { profile: p.profile.map(({ stationMm, elevationMm }) => ({ stationMm, elevationMm })) } : {}),
+    segments: p.segments.map(s => {
+      if (s.kind === "arc") return { kind: s.kind, to: point(s.to), bulge: s.bulge };
+      if (s.kind === "spiral") {
+        const { lengthMm, startCurvaturePerM, endCurvaturePerM } = s.transition;
+        return { kind: s.kind, to: point(s.to), transition: { lengthMm, startCurvaturePerM, endCurvaturePerM } };
+      }
+      return { kind: "line", to: point(s.to) };
+    }),
+    ...(p.profile ? { profile: p.profile.map(({ stationMm, elevationMm, curveLengthMm }) =>
+      ({ stationMm, elevationMm, ...(curveLengthMm === undefined ? {} : { curveLengthMm }) })) } : {}),
   };
 }
 

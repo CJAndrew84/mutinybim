@@ -1,6 +1,7 @@
 import { roundVec } from "../geometry";
 import type { Vec2 } from "../types";
-import type { AreaPlacement, GeometricPlacement, LinePlacement, PathPlacement, PathSegment } from "./geometric";
+import type { AreaPlacement, GeometricPlacement, LinePlacement, PathPlacement, PathSegment, ProfilePoint } from "./geometric";
+import { closestSpiral, spiralAt, spiralPiece, type Clothoid } from "./clothoid";
 
 /**
  * Measuring the geometric placements (`geometric.ts`): path length, the point
@@ -10,8 +11,9 @@ import type { AreaPlacement, GeometricPlacement, LinePlacement, PathPlacement, P
  * pack measures an alignment or a deck with no code of its own.
  */
 
-/** One measured piece of a path: a straight line, or an arc with its centre, radius and signed sweep (radians, + counter-clockwise). */
+/** One measured piece of a path: a straight line, a clothoid, or an arc with its centre, radius and signed sweep (radians, + counter-clockwise). */
 export type PathPiece =
+  | Clothoid
   | { readonly kind: "line"; readonly from: Vec2; readonly to: Vec2; readonly lengthMm: number }
   | { readonly kind: "arc"; readonly from: Vec2; readonly to: Vec2; readonly lengthMm: number; readonly center: Vec2; readonly radiusMm: number; readonly startAngle: number; readonly sweep: number };
 
@@ -19,6 +21,7 @@ export type PathPiece =
 const FLAT_BULGE = 1e-9;
 
 function piece(from: Vec2, seg: PathSegment): PathPiece {
+  if (seg.kind === "spiral") return spiralPiece(from, seg.to, seg.transition);
   const dx = seg.to.x - from.x;
   const dy = seg.to.y - from.y;
   const chord = Math.hypot(dx, dy);
@@ -58,6 +61,7 @@ export function pathEnd(path: Pick<PathPlacement, "start" | "segments">): Vec2 {
 const DEG = 180 / Math.PI;
 
 function along(p: PathPiece, s: number): { point: Vec2; directionDeg: number } {
+  if (p.kind === "spiral") return spiralAt(p, s);
   if (p.kind === "line") {
     const t = p.lengthMm === 0 ? 0 : s / p.lengthMm;
     return { point: { x: p.from.x + (p.to.x - p.from.x) * t, y: p.from.y + (p.to.y - p.from.y) * t }, directionDeg: Math.atan2(p.to.y - p.from.y, p.to.x - p.from.x) * DEG };
@@ -97,6 +101,10 @@ export function pointAtStation(path: PathPlacement, stationMm: number, tolerance
 }
 
 function closestOn(p: PathPiece, q: Vec2): { s: number; point: Vec2 } {
+  if (p.kind === "spiral") {
+    const hit = closestSpiral(p, q);
+    return { s: hit.stationMm, point: hit.point };
+  }
   if (p.kind === "line") {
     const dx = p.to.x - p.from.x;
     const dy = p.to.y - p.from.y;
@@ -135,27 +143,61 @@ export function stationOfPoint(path: PathPlacement, q: Vec2): { readonly station
   return { stationMm: best.stationMm, offsetMm: best.offsetMm, point: best.point };
 }
 
-/**
- * The elevation above the level at a station: linear between profile points,
- * held flat past the first and last (a profile ends where the designer
- * stopped grading); `offsetMm` everywhere when there is no profile.
- */
-export function profileElevationAt(path: Pick<PathPlacement, "profile" | "offsetMm">, stationMm: number): number {
-  const prof = path.profile;
-  if (!prof || prof.length === 0) return path.offsetMm;
-  const first = prof[0];
-  const last = prof[prof.length - 1];
-  if (!first || !last) return path.offsetMm;
-  if (stationMm <= first.stationMm) return first.elevationMm;
-  if (stationMm >= last.stationMm) return last.elevationMm;
-  for (let i = 1; i < prof.length; i++) {
-    const a = prof[i - 1];
-    const b = prof[i];
-    if (!a || !b || stationMm > b.stationMm) continue;
-    const span = b.stationMm - a.stationMm;
-    return span <= 0 ? b.elevationMm : a.elevationMm + ((b.elevationMm - a.elevationMm) * (stationMm - a.stationMm)) / span;
+/** A curve occupies half its run on each side of a tangent intersection. Consecutive curves may touch. */
+export function profileCurveProblem(profile: readonly ProfilePoint[]): string | null {
+  for (const [i, p] of profile.entries()) {
+    const length = p.curveLengthMm ?? 0;
+    if (!(length >= 0 && length <= 1e8)) return "Vertical curve length outside the supported range.";
+    if (length && (i === 0 || i === profile.length - 1)) return "Only interior profile points can have vertical curves.";
+    const before = profile[i - 1];
+    if (before && ((before.curveLengthMm ?? 0) + length) / 2 > p.stationMm - before.stationMm + 1e-6) {
+      return "Vertical curves overlap or extend beyond the profile.";
+    }
   }
-  return last.elevationMm;
+  return null;
+}
+
+/** Evaluate within a symmetric vertical parabola at a signed distance from its tangent intersection. */
+export function parabolicProfileAt(height: number, incoming: number, outgoing: number, lengthMm: number, distanceMm: number) {
+  const x = distanceMm + lengthMm / 2;
+  const change = (outgoing - incoming) * x / lengthMm;
+  return { elevationMm: height + incoming * distanceMm + change * x / 2, gradePct: (incoming + change) * 100 };
+}
+
+/** The finished elevation above a level and slope in percent. Hold flat outside the profile, using the offset if absent.
+ * At an unrounded vertex take the outgoing tangent, except for the end point where only the incoming tangent exists. */
+export function profileAt(path: Pick<PathPlacement, "profile" | "offsetMm">, stationMm: number) {
+  const prof = path.profile;
+  const first = prof?.[0], last = prof?.at(-1);
+  if (!prof || !first || !last) return { elevationMm: path.offsetMm, gradePct: 0 };
+  if (stationMm < first.stationMm || prof.length === 1) return { elevationMm: first.elevationMm, gradePct: 0 };
+  if (stationMm > last.stationMm) return { elevationMm: last.elevationMm, gradePct: 0 };
+  // Each section query visits just the enclosing span and its two adjacent tangents.
+  let i = 0, j = prof.length - 1;
+  while (i + 1 < j) {
+    const mid = Math.floor((i + j) / 2);
+    if ((prof[mid]?.stationMm ?? Infinity) <= stationMm) i = mid;
+    else j = mid;
+  }
+  const a = prof[i] ?? first, b = prof[j] ?? last;
+  const span = b.stationMm - a.stationMm;
+  if (span <= 0) return { elevationMm: b.elevationMm, gradePct: 0 };
+  const grade = (b.elevationMm - a.elevationMm) / span;
+  const prev = prof[i - 1], next = prof[j + 1];
+  if (prev && a.curveLengthMm && stationMm - a.stationMm <= a.curveLengthMm / 2) {
+    const incoming = (a.elevationMm - prev.elevationMm) / (a.stationMm - prev.stationMm);
+    return parabolicProfileAt(a.elevationMm, incoming, grade, a.curveLengthMm, stationMm - a.stationMm);
+  }
+  if (next && b.curveLengthMm && b.stationMm - stationMm <= b.curveLengthMm / 2) {
+    const outgoing = (next.elevationMm - b.elevationMm) / (next.stationMm - b.stationMm);
+    return parabolicProfileAt(b.elevationMm, grade, outgoing, b.curveLengthMm, stationMm - b.stationMm);
+  }
+  const elevationMm = stationMm === b.stationMm ? b.elevationMm : a.elevationMm + ((b.elevationMm - a.elevationMm) * (stationMm - a.stationMm)) / span;
+  return { elevationMm, gradePct: grade * 100 };
+}
+
+export function profileElevationAt(path: Pick<PathPlacement, "profile" | "offsetMm">, stationMm: number): number {
+  return profileAt(path, stationMm).elevationMm;
 }
 
 /** Twice the signed area (+ counter-clockwise) and the area-weighted centroid sums of one ring. */

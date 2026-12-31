@@ -36,8 +36,13 @@ export function translatedPlacement(p: GeometricPlacement, d: Vec2): GeometricPl
       return { ...p, position: shift(p.position, d) };
     case "line":
       return { ...p, start: shift(p.start, d), end: shift(p.end, d) };
-    case "path":
-      return { ...p, start: shift(p.start, d), segments: p.segments.map((s) => ({ ...s, to: shift(s.to, d) })) };
+    case "path": {
+      // Rounding each vertex independently changes the chord implied by a spiral's fixed length and curvatures.
+      const move = p.segments.some(s => s.kind === "spiral")
+        ? (v: Vec2) => ({ x: v.x + d.x, y: v.y + d.y })
+        : (v: Vec2) => shift(v, d);
+      return { ...p, start: move(p.start), segments: p.segments.map((s) => ({ ...s, to: move(s.to) })) };
+    }
     case "area":
       return { ...p, outline: shiftAreaRing(p.outline, d), ...(p.holes ? { holes: p.holes.map((h) => shiftAreaRing(h, d)) } : {}) };
     default:

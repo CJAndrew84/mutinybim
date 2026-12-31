@@ -8,7 +8,7 @@ import type { ElementId, Vec2 } from "../types";
  * - line: walls, beams, braces, joists, curbs, pipe sleeves; start and end
  *   with a justification, each end offset from its level;
  * - path: alignments, roads, swales, long walls, utility runs; a stationed
- *   polyline with arcs and an optional elevation profile;
+ *   polyline with arcs, clothoids and an optional elevation profile;
  * - area: slabs, decks, roofs, ceilings, paving, catchments, lots; an outline
  *   with holes and an optional span direction.
  *
@@ -89,13 +89,25 @@ export interface SurfaceBinding {
   readonly offsetMm?: number;
 }
 
+/** A clothoid has linearly varying signed curvature, positive counter-clockwise. */
+export interface Transition {
+  readonly lengthMm: number;
+  readonly startCurvaturePerM: number;
+  readonly endCurvaturePerM: number;
+}
+
 /** One piece of a path, from the previous point. `bulge` is tan(θ/4) of the arc's sweep, positive counter-clockwise (DXF convention). */
-export type PathSegment = { readonly kind: "line"; readonly to: Vec2 } | { readonly kind: "arc"; readonly to: Vec2; readonly bulge: number };
+export type PathSegment =
+  | { readonly kind: "line"; readonly to: Vec2 }
+  | { readonly kind: "arc"; readonly to: Vec2; readonly bulge: number }
+  | { readonly kind: "spiral"; readonly to: Vec2; readonly transition: Transition };
 
 /** A station along a path and the elevation there (a road profile, a pipe invert line). */
 export interface ProfilePoint {
   readonly stationMm: number;
   readonly elevationMm: number;
+  /** Horizontal length of a symmetric parabola. The elevation above is then the intersection of the two tangents. */
+  readonly curveLengthMm?: number;
 }
 
 export interface PathPlacement {

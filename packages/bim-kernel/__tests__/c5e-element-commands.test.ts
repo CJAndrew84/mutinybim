@@ -12,6 +12,7 @@ import {
   asElementId,
   commandSchema,
   DEFAULT_SETTINGS,
+  evaluateHorizontalSegment,
   knownHostingMode,
   partTypeDefinitionSchema,
   planCommit,
@@ -143,6 +144,24 @@ describe("placement beyond a point", () => {
     const w2 = el(moved.model, "w2");
     const older = { ...w2, start: { x: 7100, y: 0 }, end: { x: 7100, y: 4000 } } as typeof w2;
     expect(elementPlacementOf(moved.model.elements, older)).toMatchObject({ source: "flat", placement: { kind: "line", start: { x: 7000, y: 0 }, end: { x: 7000, y: 4000 }, lateral: "left" } });
+  });
+
+  it("retains validated spiral and profile parameters and refuses inconsistent geometry", () => {
+    const transition = { lengthMm: 6000, startCurvaturePerM: 0, endCurvaturePerM: 0.01 };
+    const { x, y } = evaluateHorizontalSegment({
+      kind: "clothoid", lengthMm: 6000, startPoint: { x: 0, y: 0 }, startDirectionRad: 0, endRadiusMm: 100000,
+    }, 6000);
+    const set = (to: { x: number; y: number }, curveLengthMm: number) => readsCore(() => executeElementCommand(model(), parse({
+      type: "set_element_placement", elementId: "b1", placement: {
+        kind: "path", levelId: "lvl-1", start: { x: 0, y: 0 }, offsetMm: 0, lateral: "center",
+        segments: [{ kind: "spiral", transition, to }],
+        profile: [{ stationMm: 0, elevationMm: 0 }, { stationMm: 3000, elevationMm: 40, curveLengthMm }, { stationMm: 6000, elevationMm: 10 }],
+      },
+    })));
+    const placed = ok(set({ x, y }, 2000));
+    expect(el(placed, "b1").placement).toMatchObject({ segments: [{ kind: "spiral", transition }], profile: [{}, { curveLengthMm: 2000 }, {}] });
+    expect(set({ x: x + 10, y }, 2000)).toMatchObject({ ok: false, error: { message: expect.stringMatching(/endpoints/) } });
+    expect(set({ x, y }, 6001)).toMatchObject({ ok: false, error: { message: expect.stringMatching(/overlap/) } });
   });
 
   it("a beam follows a curved path with stations; its flat ends are the path's ends", () => {
