@@ -14,7 +14,27 @@ The development target is native MutinyBIM. The static build is a browser-local 
 - [x] Persist the relationships through editable JSON and the MutinyBIM LandXML section extension. Reopen older edge-only models. Include a working civil-junction script example.
 - [x] Verify staged Mill Lane R08 in a 414 × 810 touch viewport and a separate Chromium session with software WebGL2. Both sessions saved identical model JSON. Reopening restored both targets. Releasing one kept the other active.
 - [x] With both crown targets active, increase the left kerb radius from 6.2 to 15 m. The return exit moved from Ch 11.200 to 20.000, the Dale Road opening began at Ch 1181.600 and all three shared vertices stayed coincident. The Ch 25 crown kept its position.
-- [ ] Repeat the browser checks on the deployed test bed and compare the served files with the staged build.
+- [x] Repeat the browser and radius checks on the [Netlify test bed](https://6b36a4927728eb210a8d5014--mutinybim-highways.netlify.app/?stage=proposed). Both Civil branches received [the implementation](https://github.com/CJAndrew84/mutinybim/commit/f992fa36a7adfc57d602d593996ac3135aa09a77).
+
+### Mill Lane target verification
+
+The deployed and staged builds saved byte-identical models for the same crown edit in phone-sized Chromium and desktop WebGL2. With the linked IFC hidden, the viewer displayed the applied native roads. On both builds the 6.2 m returns gave the following results at Ch 25.000. Levels are grid elevations.
+
+| Crown targets | Offset left (m) | Crown level (m) | Alignment level (m) | Pavement area in 3D (m²) |
+| --- | ---: | ---: | ---: | ---: |
+| 0.250 m left and 0.075 m above profile | 0.250 | 100.334 | 100.259 | 467.203 |
+| Height above profile only | 0.000 | 100.334 | 100.259 | 467.200 |
+| Fixed local level of 0.310 m only | 0.000 | 100.310 | 100.259 | 475.566 |
+| Offset only | 0.250 | 100.259 | 100.259 | 466.822 |
+| Both released | 0.000 | 100.259 | 100.259 | 466.821 |
+
+All 804 triangles kept their orientation. Independently summing their areas matched the reported quantities. The plan area stayed at 466.512 m². The measured gap at all three shared vertices was 0 mm. Increasing the left radius to 15 m with both targets in place changed the 3D area to 507.226 m².
+
+All 138 Civil pack tests and 27 editor tests passed. The civil-junction example ran successfully. ESLint and targeted TypeScript checks passed for 49 changed files. The static build reported zero warnings. The main site and the deployment URL each matched all 21 sampled files. Browser checks used a 414 × 810 touch viewport and 1440 × 900 desktop Chromium with SwiftShader on the live site. Hardware testing and engineering approval remain open.
+
+In a separate local MCP session, searching for “template targets” returned `civil.saveCorridor` first. The Mill Lane example passed validation with zero findings. The seven-step preview included the Lane break and Mill Lane west strings. The model summary remained unchanged at revision 0.
+
+The combined repository check passed 42 source guard suites (177 tests passed, two skipped), 50 generated document checks, lockfile, dependency licence and package boundary checks. Its benchmark launcher could not open a local socket. All 12 benchmark cases passed separately through the Node loader. The combined run timed out during type checking. The standalone repository-wide type check was killed with exit code 137. The full type check remains open. The checked-in third-party notice differs from this machine’s installed dependency list, including platform-specific binaries. No dependencies changed in this work. Full type-aware lint, wider tests and contributor sign-off remain open for upstream review.
 
 The horizontal source is a named offset on the same corridor. Vertical targets are profiles defined by chainage with linear interpolation. Live targets from separate alignments, terrain surfaces and external reference strings remain future work.
 
