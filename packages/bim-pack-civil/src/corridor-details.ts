@@ -160,3 +160,15 @@ export function corridorDetailPlan(model: ModelState, roads: ReadonlyMap<string,
     } catch { return []; }
   });
 }
+
+/** Top courses only: the ground cut follows the same solved footways as IFC. */
+export function corridorPavingGeometry(elements: ModelState["elements"], hostId: string, d: CorridorDesign, g: CorridorGeometry) {
+  return recordsOfKinds(elements, [kind]).flatMap(el => {
+    const p = read(el);
+    if (p?.hostId !== hostId || p.rule.kind !== "course" || p.rule.coverMm !== 0) return [];
+    // A refused/folded course retains its original reference product; it must
+    // not take the entire valid ground clip away with it.
+    try { return linkedPaving(p.rule, d, g).map(part => part.geometry); }
+    catch { return []; }
+  });
+}

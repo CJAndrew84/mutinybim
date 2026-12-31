@@ -4,6 +4,17 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
+## Dependent ground clipping · 31 December 2026
+
+- Reconstruct the missing road area in the three digest-matched Mill Lane R08 ground products, retaining the original surveyed-style top triangles and intentional internal site holes. The inferred substrate is synthetic practice data, not a surveyed existing-grade model.
+- Recut the immutable substrate from the applied carriageway, kerbs, top footway courses and other non-marking corridor assembly faces. Restore the former footprint when geometry moves or narrows. Source IFC fragments remain untouched; replacement uses exact per-product provenance.
+- An existing saved R08 example receives only the missing ground bindings on reopen; the current corridor, template targets and road details are preserved. The native and unrelated projects are not remapped.
+- Regression: [ground clip tests](../packages/bim-pack-civil/__tests__/corridor-ground.test.ts) compare covered area on widening, narrowing, moving and overlapping footprints, preserve the original height plane and migrate an older snapshot without modifying its host. All 18 tests across four focused suites passed; eight changed TypeScript files passed targeted diagnostics and targeted ESLint passed.
+- Independent IFC4X3_ADD2 read-back: west ground area changed from 7,931.753 to 7,903.044 m² with the left return enlarged from 6.2 to 15 m; east ground area was unchanged within 0.001 m² and south ground was unchanged. All three ground products retained the original GlobalIds and had non-empty meshes; before/after exports contained zero warnings.
+- A local Chromium WebGL2 session with the full Proposed reference enabled saved the 15 m radius, automatically regenerated the IFC for revision 2, and entered the combined 3D view with a live context. Two earlier runs timed out or crashed while applying under concurrent testing; immutable-dependency mesh caching and isolated rerun improved the outcome.
+- Published the [existing Netlify test bed](https://mutinybim-highways.netlify.app/?stage=proposed) via [deployment 6b36d856](https://6b36d85649c05ec33e2e8d79--mutinybim-highways.netlify.app/?stage=proposed), ready and current. Generated add-on documentation was updated. Source guards passed 177 tests (two skipped); the aggregate check timed out during the documentation check, so full repository-wide checks remain open.
+- Remaining scope: genuine unclipped terrain input, survey-quality infill, daylight grading at altered vertical levels, generic user-managed reference clipping, visual screenshot acceptance on a physical GPU/mobile device and full upstream Showcase/MCP integration.
+
 ## Applied road and IFC regeneration · 31 December 2026
 
 [Highways guide](HIGHWAY-CORRIDORS.md) · [IFC refresh regression](../packages/bim-editor/__tests__/civil-applied-ifc.test.ts) · [Mill Lane corridor regression](../packages/bim-pack-civil/__tests__/corridor-edge-targets.test.ts) · [Markings regression](../packages/bim-pack-civil/__tests__/linked-markings.test.ts)

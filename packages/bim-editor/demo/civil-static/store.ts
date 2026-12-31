@@ -125,9 +125,10 @@ async function openSession(db: IDBDatabase, slot: string, first: ModelState | un
   // original four approaches and older local snapshots are left untouched on open.
   const stage = /^mill-lane-(proposed|existing|studies)$/.exec(model.modelId)?.[1]
   if (snapshot && stage && model.elements['r08-dale'] && model.elements['r08-mill'] &&
-      !Object.values(model.elements).some(el => String(el.kind) === 'civil.corridor_detail')) {
-    const { attachExampleDetails } = await import('@permitzip/bim-pack-civil/ui')
-    model = attachExampleDetails(model, first ?? await startupModel(stage))
+      !Object.values(model.elements).some(el => String(el.kind) === 'civil.corridor_ground')) {
+    const { attachExampleDetails, attachExampleGround } = await import('@permitzip/bim-pack-civil/ui')
+    const seed = first ?? await startupModel(stage)
+    model = attachExampleGround(attachExampleDetails(model, seed), seed)
   }
   bindPinnedPacks(model)
   let current = version

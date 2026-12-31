@@ -11,6 +11,7 @@ import { readModelSnapshot, type BimElement } from "@permitzip/bim-kernel";
 import { readCorridor } from "../packages/bim-pack-civil/src/corridor-model";
 import { detailRecord, type CorridorDetailRule } from "../packages/bim-pack-civil/src/corridor-details";
 import type { LinkedPaving } from "../packages/bim-pack-civil/src/linked-paving";
+import { millLaneGround } from "./mill-lane-ground";
 import { millLaneMarking } from "./mill-lane-markings";
 
 const sources = [
@@ -100,6 +101,7 @@ export async function convertExampleRoads(directory: string) {
         if (!elements["r08-dale"] || !elements["r08-mill"] || elements["r08-FW-S-1"]) continue;
         const dale = readCorridor(elements["r08-dale"]).design, mill = readCorridor(elements["r08-mill"]).design;
         const guids = new Set<string>();
+        const ground: Parameters<typeof millLaneGround>[0] = [];
         for (const [i, item] of items.entries()) {
           const tag = attr(item, "Tag"), entity = attr(item, "_category"), name = attr(item, "Name");
           const guid = attr(item, "_guid"), localId = ids[i];
@@ -110,7 +112,9 @@ export async function convertExampleRoads(directory: string) {
             guids.add(guid);
           }
           const fw = /^FW-([A-Z0-9]+)-([123])$/.exec(tag);
-          if (entity === "IFCCOURSE" && fw?.[1] && fw[2]) {
+          if (entity === "IFCGEOGRAPHICELEMENT" && /^TR-[WES]$/.test(tag) && localId !== undefined) {
+            ground.push({tag, name, guid, ...facets(linked, localId)});
+          } else if (entity === "IFCCOURSE" && fw?.[1] && fw[2]) {
             add(elements[/^[MR]/.test(fw[1]) ? "r08-mill" : "r08-dale"], course(fw[1], fw[2]));
           } else if (entity === "IFCPAVEMENT" && /^TP-0[1-6]$/.test(tag)) {
             const n = Number(tag.slice(-1));
@@ -125,6 +129,7 @@ export async function convertExampleRoads(directory: string) {
           }
         }
         if (guids.size !== source.count) throw new Error("Unexpected number of R08 road details: " + guids.size);
+        millLaneGround(ground, elements, source.id);
         await writeFile(path.join(directory, filename), JSON.stringify({ ...model, elements }));
         console.log(filename, guids.size, "linked road products");
       }

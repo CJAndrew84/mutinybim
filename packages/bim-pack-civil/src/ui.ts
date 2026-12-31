@@ -74,3 +74,5 @@ export { roadJunctions } from "./road-junction-solve";
 export * from "./string-return";
 
 export { attachExampleDetails, corridorDetailPlan } from "./corridor-details";
+
+export { attachExampleGround } from "./corridor-ground";
