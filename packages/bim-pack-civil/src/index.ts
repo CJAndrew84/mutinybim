@@ -66,6 +66,7 @@ export * from "./cad-survey-regrade";
 export * from "./cad-survey-new-pipe";
 export * from "./cad-survey-join";
 export * from "./roads";
+export * from "./native-alignment-edit";
 export * from "./road-junctions";
 export * from "./road-report";
 export * from "./road-points";

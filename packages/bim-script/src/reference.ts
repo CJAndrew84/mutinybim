@@ -21191,6 +21191,8 @@ export interface RoadReport {
 }
 /** One centreline, for civil.alignment. */
 export interface AlignmentSpec {
+  /** With an existing id, edit that axis on the same level. Requires reads.all. Omitted profile and start station are retained. */
+  readonly replace?: boolean;
   readonly name: string;
   readonly id?: string;
   readonly level: string;

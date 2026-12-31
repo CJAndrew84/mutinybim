@@ -8,7 +8,7 @@ import type { ClassPlanGraphicsRow, PackClass, PackCommandDef } from "@permitzip
 import { CIVIL_CLASS } from "./ids";
 import { CIVIL_MATERIAL } from "./materials";
 import { foldStation, mergeBodies, offsetPoint, roadPath, roadStationAt, roadStations, selfCrossing, stripAreaMm2, stripBody, stripOutline, type RoadPath } from "./road-geometry";
-import { cornersMatch, junctionReads, junctionsSolved, roadCorners, roadJunctions, ROAD_CORNER_KIND, ROAD_JUNCTION_KIND, stripCuts, stripPieces } from "./road-junction-solve";
+import { cornersMatch, junctionReads, junctionsSolved, roadCorners, roadJunctions, type RoadJunction, type SolvedJunction, ROAD_CORNER_KIND, ROAD_JUNCTION_KIND, stripCuts, stripPieces } from "./road-junction-solve";
 import { alignmentPath, guestRoadId, pathOfStrip, readRoadStrip, roadPathWords, roadStrips, ROAD_STRIP_KIND, storedStrip, stripShape, stripProblem, stripSection, type RoadStrip, type RoadStripUse } from "./road-strips";
 import { civilStationText } from "./stationing";
 
@@ -343,29 +343,36 @@ function layoutRoad(model: ModelState, command: PackCommand): ExecuteResult {
   if (over !== null) refuse("invalid_value", `${data.name} runs over itself near ${civilStationText(over, units)}. Split it by station, or move the centreline.`, [alignmentId]);
   // The native script command can relayout arms and corners in multiple steps.
   // A guarded strip edit must leave every affected junction valid in one step.
-  if (editing) {
-    const joins = roadJunctions(model.elements).filter(j => j.throughRoadId === data.roadId || j.sideRoadId === data.roadId);
-    const solvedById = joins.length ? junctionsSolved(working, units) : null;
-    for (const j of joins) {
-      const junctionId = asElementId(j.id);
-      reader.get(junctionId);
-      for (const id of junctionReads(model.elements, j)) reader.get(id);
-      for (const c of roadCorners(model.elements, j.id)) reader.get(asElementId(c.id));
-      const solved = solvedById?.get(j.id);
-      if (!solved || "refused" in solved) {
-        refuse("invalid_value", `${j.name} would no longer fit because ${solved?.refused ?? "its arms are missing"}.`, [junctionId]);
-      }
-      if (!cornersMatch(working, j.id, solved)) {
-        refuse("invalid_value", `${j.name} needs matching corner strips. Change the road and junction together.`, [junctionId]);
-      }
-    }
-  }
+  if (editing) checkRoadConnections(reader, working, new Set([data.roadId]));
   const removedIds = [...old.keys()].map(asElementId);
   for (const gone of removedIds) {
     reader.get(gone);
     delete working[gone];
   }
   return finish(reader, working, touched, [], () => [], { ...(removedIds.length > 0 ? { removedIds } : {}), summary: [`Laid out ${data.name}: ${touched.length} ${touched.length === 1 ? "strip" : "strips"}.`] });
+}
+
+/** Strip and alignment replacements must retain every corner and keep neighbouring claims disjoint. */
+export function checkRoadConnections(reader: TrackedReader, working: Elements, roads: ReadonlySet<string>,
+  checkTie?: (j: RoadJunction, solved: SolvedJunction) => void) {
+  const model = reader.model;
+  const joins = roadJunctions(model.elements).filter(j => roads.has(j.throughRoadId) || roads.has(j.sideRoadId));
+  if (joins.length === 0) return;
+  const solvedById = junctionsSolved(working, unitSystemOf(model));
+  for (const j of joins) {
+    const junctionId = asElementId(j.id);
+    reader.get(junctionId);
+    for (const id of junctionReads(model.elements, j)) reader.get(id);
+    for (const c of roadCorners(model.elements, j.id)) reader.get(asElementId(c.id));
+    const solved = solvedById.get(j.id);
+    if (!solved || "refused" in solved) {
+      refuse("invalid_value", `${j.name} would no longer fit because ${solved?.refused ?? "its arms are missing"}.`, [junctionId]);
+    }
+    if (!cornersMatch(working, j.id, solved)) {
+      refuse("invalid_value", `${j.name} needs matching corner strips. Change the road and junction together.`, [junctionId]);
+    }
+    checkTie?.(j, solved);
+  }
 }
 
 export const CREATE_ALIGNMENT_COMMAND: PackCommandDef = { type: CREATE_ALIGNMENT, schema: createAlignmentSchema, execute: (model, command) => guard(() => createAlignment(model, command)) };

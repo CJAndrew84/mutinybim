@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useMemo, useState } from 'react'
-import { Route, Split, X } from 'lucide-react'
+import { Route, Spline, Split, X } from 'lucide-react'
 import { Button, FieldHint } from '@permitzip/bim-ui'
 import type { ModelState } from '@permitzip/bim-kernel'
 import { roadNetwork, roadReport, type RoadNetwork } from '@permitzip/bim-pack-civil/ui'
@@ -101,7 +101,8 @@ export function RoadNetworkPanel({ s, show, applied, searching }: {
       {warnings.map((message, i) => <span key={i} className="text-(--mutiny-warning)">{message}</span>)}
       {roads.map(({ first, stretches, junctions }) => {
         const { name, roadId, corridorId } = first
-        // A native roadId identifies a group of strips. Only the explicit corridorId can select an editable record.
+        // A strip group and a corridor can have the same id. Resolve only the native group's axis.
+        const axisId = corridorId === undefined ? s.axis.index.byRoad.get(roadId) : undefined
         const target = s.roads.find(r => r.id === corridorId)
         const disabled = corridorId !== undefined && (!target || !!s.saving)
         function visit(stationMm: number) {
@@ -126,6 +127,10 @@ export function RoadNetworkPanel({ s, show, applied, searching }: {
             aria-label={'Edit native road ' + name} disabled={!!s.saving || s.native.saving}
             aria-pressed={s.native.target?.kind === 'road' && s.native.target.id === roadId}
             onClick={() => s.openNative('road', roadId)}><Route />Edit road</Button>}
+          {axisId && <Button size="sm" variant="outline" className={row}
+            aria-label={'Edit native alignment ' + name} disabled={!!s.saving || s.native.saving}
+            aria-pressed={s.axis.target?.id === axisId}
+            onClick={() => s.openNative('alignment', axisId)}><Spline />Edit alignment</Button>}
           {[...junctions].map(([id, j]) => <Button key={id} size="sm" variant="ghost" className={row} disabled={disabled}
             aria-label={name + ' at ' + metres(j.stationMm) + ' m · ' + j.name} onClick={() => visit(j.stationMm)}>
             <Split /><span>{j.name} · {metres(j.stationMm)} m</span>

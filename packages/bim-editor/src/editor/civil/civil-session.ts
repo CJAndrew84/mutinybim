@@ -8,6 +8,7 @@ import {
 import type { NetworkDraft } from './NetworkDesigner'
 import type { WorkflowServices } from '../contributions/types'
 import { newId } from '../views-sheets/types'
+import { useNativeAxisSession } from './native-axis-session'
 import { useNativeSession } from './native-session'
 import { toDesign, toDraft } from './corridor-draft'
 
@@ -44,7 +45,9 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     try { return { networks: listCivilNetworks(model), networkIssue: '' } }
     catch (e) { return { networks: [], networkIssue: reason(e) } }
   }, [model])
-  const native = useNativeSession(model, services, !blankRoad && !roads.length && !initialMode)
+  const axis = useNativeAxisSession(model, services)
+  const strips = useNativeSession(model, services, !blankRoad && !roads.length && !initialMode)
+  const native = axis.target ? axis : strips
   const [networkId, selectNetwork] = useState('')
   const network = networks.find(n => n.id === networkId) ?? networks[0]
   const [state, set] = useState(() => start(blankRoad ? undefined : initialRoad(roads, services.selectedIds)))
@@ -147,18 +150,25 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     native.discard()
     pending.run()
   }
-  function openNative(kind: 'road' | 'junction', id: string) {
+  function openNative(kind: 'road' | 'junction' | 'alignment', id: string, tab: 'Horizontal' | 'Vertical' = 'Horizontal') {
     if (native.target?.kind === kind && native.target.id === id) return
     withDiscard(() => {
       set(start(current))
       selectOffset('')
       reset()
-      native.open({ kind, id })
+      if (kind === 'alignment') {
+        strips.open(null)
+        axis.open(id, tab)
+      } else {
+        axis.open(null)
+        strips.open({ kind, id })
+      }
     })
   }
   function choose(target?: CorridorSummary, copy?: CorridorDesign, onChosen?: () => void) {
     withDiscard(() => {
-      native.open(null)
+      axis.open(null)
+      strips.open(null)
       const next = start(target, copy)
       set(next)
       selectOffset('')
@@ -210,7 +220,7 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     } catch (e) { fail(reason(e)) }
   }
   return {
-    model, native, openNative, signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
+    model, native, axis, strips, openNative, signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
     networkLimits, setNetworkLimits, networkDraft, setNetworkDraft, strings, highlight, selectOffset, labelled, roads, grounds, ground, setGround, road, current, design, report, section, stationMm, seek, end,
     dirty, saving, blocked, notice, problem, fail, notify, issue, reset, levelId,
     mode, modeTo, others, otherDesigns, change, record, choose, withDiscard, pending, confirmDiscard, cancelDiscard: () => request(null), apply, undo, redo, past, future,

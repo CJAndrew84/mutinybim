@@ -74,6 +74,7 @@ export function CivilExplorer({ s, layers, hidden, hide, show = s.modeTo }: Laye
     Icon: road.design.alignment.some(p => p.bulge) ? Spline : Route,
   })), [s.roads])
   const roads = alignments.filter(({ road }) => matches(road.id === s.road?.id ? s.design.name : road.design.name))
+  const axes = s.axis.index.axes.filter(axis => matches('native alignment ' + axis.name + ' ' + axis.id))
   const applied = useAppliedRoads(s.model, filter)
   const strings = s.native.target ? [] : s.strings.filter(path => matches(path.name))
   const assemblies = s.native.target ? [] : s.design.assemblies?.filter(p => matches(p.definition.name + ' ' + p.id + ' ' + p.side)) ?? []
@@ -85,18 +86,25 @@ export function CivilExplorer({ s, layers, hidden, hide, show = s.modeTo }: Laye
   const grounds = s.grounds.filter(g => matches(g.name))
   const references = layers.filter(layer => matches(layer.name))
   const draft = !s.native.target && !s.road && matches(s.design.name)
-  const empty = !draft && !roads.length && !applied && !strings.length && !assemblies.length && !assets.length && !networkCount && !grounds.length && !references.length
+  const empty = !draft && !axes.length && !roads.length && !applied && !strings.length && !assemblies.length && !assets.length && !networkCount && !grounds.length && !references.length
   return <section aria-label="Civil project explorer" className="@container/browser flex min-w-0 flex-col gap-2 text-xs">
     <Input type="search" placeholder="Search civil objects" aria-label="Search civil objects" className="h-8 text-xs"
       value={query} onChange={e => search(e.target.value)} />
     {empty && <span role="status" className="py-1 text-(--mutiny-muted)">No matching civil objects.</span>}
-    <LayoutSection surface="rail" id="civil-alignments" title={s.native.target ? 'Corridor alignments' : 'Alignments'} meta={roads.length + Number(draft)}
+    <LayoutSection surface="rail" id="civil-alignments" title="Alignments" meta={roads.length + axes.length + Number(draft)}
       action={<Button size="icon-sm" variant="ghost" aria-label="New alignment" title="New alignment"
         disabled={!!s.saving} onClick={() => { search(''); s.choose() }}><Plus /></Button>}>
       <div className={list}>
         {draft && <Button size="sm" variant="ghost" className={row} aria-pressed onClick={() => show('Horizontal')}>
           <Spline size={15} /><span className="truncate">{s.design.name}</span><span className="ml-auto">New</span>
         </Button>}
+        {axes.map(axis => <Button key={'axis/' + axis.id} size="sm" variant="ghost"
+          className={cn(row, 'h-auto gap-2 py-1.5 text-left')} aria-label={'Open native axis ' + axis.name}
+          aria-pressed={s.axis.target?.id === axis.id} title={axis.name}
+          disabled={!!s.saving || s.native.saving} onClick={() => s.openNative('alignment', axis.id)}>
+          <Spline size={15} /><span className="truncate">{axis.name}</span>
+          <span className="ml-auto text-(--mutiny-muted)">Native</span>
+        </Button>)}
         {roads.map(({ road, length, Icon }) => {
           const active = !s.native.target && s.road?.id === road.id
           const d = active ? s.design : road.design

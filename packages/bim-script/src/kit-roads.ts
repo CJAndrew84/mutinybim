@@ -3,6 +3,7 @@ import type { PackCommand } from "@permitzip/bim-kernel";
 import { measureIn, type Measure } from "@permitzip/bim-units";
 import { ScriptRunError, type ScriptContext } from "./context";
 import type { PlanPoint } from "./kit-building";
+import { onCompleteWorking } from "./working";
 import { levelOf } from "./levels";
 import { assertKnownOptions, knownOptionKeys } from "./option-keys";
 import { refuseExtraUnit } from "./length-option";
@@ -46,6 +47,8 @@ export interface RoadReport {
 
 /** One centreline, for `civil.alignment`. */
 export interface AlignmentSpec {
+  /** With an existing id, edit that axis on the same level. Requires reads.all. Omitted profile and start station are retained. */
+  readonly replace?: boolean;
   readonly name: string;
   readonly id?: string;
   readonly level: string;
@@ -190,7 +193,7 @@ export interface RoadNetwork {
 
 const JUNCTION_KEYS = knownOptionKeys<JunctionSpec>({ name: true, id: true, through: true, side: true, end: true, radius: true, depth: true, material: true, replace: true });
 const RADIUS_KEYS = knownOptionKeys<{ readonly left: Measure; readonly right: Measure }>({ left: true, right: true });
-const ALIGNMENT_KEYS = knownOptionKeys<AlignmentSpec>({ name: true, id: true, level: true, points: true, startStation: true, profile: true });
+const ALIGNMENT_KEYS = knownOptionKeys<AlignmentSpec>({ replace: true, name: true, id: true, level: true, points: true, startStation: true, profile: true });
 const POINT_KEYS = knownOptionKeys<AlignmentSpec["points"][number]>({ x: true, y: true, radius: true });
 const PROFILE_KEYS = knownOptionKeys<NonNullable<AlignmentSpec["profile"]>[number]>({ station: true, elevation: true });
 const ROAD_KEYS = knownOptionKeys<RoadSpec>({ alignment: true, name: true, id: true, both: true, left: true, right: true, from: true, to: true, replace: true });
@@ -206,9 +209,12 @@ function mm(value: Measure, what: string): number {
 export function drawAlignment(ctx: ScriptContext, spec: AlignmentSpec): string {
   const helper = "civil.alignment";
   assertKnownOptions(spec, ALIGNMENT_KEYS, helper);
+  if (spec.replace !== undefined && typeof spec.replace !== "boolean") throw new ScriptRunError("civil.alignment: replace must be true or false.");
+  if (spec.replace && !spec.id) throw new ScriptRunError("civil.alignment: give the id of the alignment to replace.");
   const id = spec.id ?? ctx.id("align");
-  ctx.edit({
-    type: "civil.create_alignment", id, name: spec.name, levelId: levelOf(ctx, spec.level),
+  const levelId = levelOf(ctx, spec.level);
+  const geometry = {
+    name: spec.name,
     points: spec.points.map((p, i) => {
       assertKnownOptions(p, POINT_KEYS, `${helper} point ${i + 1}`);
       return { x: mm(p.x, `${helper}: point ${i + 1} x`), y: mm(p.y, `${helper}: point ${i + 1} y`), ...(p.radius ? { radiusMm: mm(p.radius, `${helper}: point ${i + 1} radius`) } : {}) };
@@ -220,7 +226,22 @@ export function drawAlignment(ctx: ScriptContext, spec: AlignmentSpec): string {
         return { stationMm: mm(p.station, `${helper}: profile station ${i + 1}`), elevationMm: mm(p.elevation, `${helper}: profile elevation ${i + 1}`) };
       }),
     } : {}),
-  } as PackCommand);
+  };
+  if (spec.replace) {
+    const edit = onCompleteWorking(ctx, helper, model => {
+      const axis = model.elements[id];
+      if (axis?.kind !== "component" || axis.placement?.kind !== "path" || axis.placement.levelId !== levelId)
+        throw new ScriptRunError("civil.alignment: choose an existing alignment on its current level.");
+      return {
+        ...geometry, type: "civil.edit_alignment", alignmentId: id, expectedRevision: model.revision,
+        startStationMm: geometry.startStationMm ?? axis.placement.startStationMm ?? 0,
+        profile: geometry.profile ?? axis.placement.profile?.map(p => ({ ...p })) ?? [],
+      } as PackCommand;
+    });
+    ctx.edit(edit);
+  } else {
+    ctx.edit({ type: "civil.create_alignment", id, levelId, ...geometry } as PackCommand);
+  }
   return id;
 }
 

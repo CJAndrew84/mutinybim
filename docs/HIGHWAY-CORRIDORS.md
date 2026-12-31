@@ -53,7 +53,44 @@ Open [Native roads · practice](https://mutinybim-highways.netlify.app/?stage=na
 3. Choose **Apply road**. Wait for **Saved locally** in the static editor. **3D** opens the applied model. Return to the Civil tab to continue.
 4. Choose **Edit junction** and change the left return from 6.2 to 7.2 m. Check the through and side tangencies and the unchanged right radius, then choose **Apply junction**. Use **Save JSON** to keep the applied model.
 
-You can edit names, start and end chainages, strip width, fall, step and depth. Blank start and end follow the existing alignment. Positive fall slopes down away from the centreline on either side. A positive step rises from the preceding edge. The native editor keeps the axis, strip order, uses and materials. It does not add or remove strips or edit the alignment geometry. If an edit would invalidate a connection, correct the draft before applying. If another edit changes the saved revision, check the latest model before re-entering your changes.
+You can edit names, start and end chainages, strip width, fall, step and depth. Blank start and end follow the existing alignment. Positive fall slopes down away from the centreline on either side. A positive step rises from the preceding edge. The native editor keeps the axis, strip order, uses and materials. The strip editor keeps the existing rows. Choose **Edit alignment** for geometry changes. If an edit would invalidate a connection, correct the draft before applying. If another edit changes the saved revision, check the latest model before re-entering your changes.
+
+### Edit a native alignment
+
+Open the [native Mill Lane exercise](https://mutinybim-highways.netlify.app/?stage=native) in a fresh browser profile to reproduce the values below. Changes stay in that browser until you use **Save JSON**. Keep a backup before changing a working design.
+
+1. Open **Civil → Alignments → Mill Lane** or **Road network → Mill Lane → Edit alignment**. When a native road is open, the ribbon's Horizontal and Vertical commands open its centreline.
+2. In **Horizontal**, review the local coordinates in metres. The second point of intersection (PI) is at X 0, Y 52. The dashed lines are tangents. Change the radius from 170 m to 180 m. The computed length changes from 76.429398 m to 76.420896 m. The network in the left rail still describes the applied design.
+3. Switch to **Vertical** in the same draft. The last grade point follows the shortened axis. Set point 27 to **1.9 m** above the model level. The last grade should read **3.086%**. The drawing labels the vertical exaggeration. Use the row controls to insert and remove points, keeping the chainages in ascending order.
+4. Use **Apply alignment** once for both edits. On the test bed wait for **Saved locally**. Select **3D**, then click the curved arm. Its native road strip still follows the same axis. Reopen **Edit road** to check the updated length and quantities. Undo and Redo act on the combined applied edit.
+5. As a refusal check, try raising the start level of Mill Lane by 0.5 m. Apply is disabled because this would disconnect the junction in level. Use **Discard** to return to the last applied state.
+
+The editor supports straight legs and reproducible tangent circular arcs. It will refuse paths it cannot reconstruct faithfully. Grades are straight between successive levels. The native exercise represents the R08 vertical curves with sampled grade points. Use the corridor workflow to author explicit vertical curves and transitions. Changing the start chainage shifts an untouched station series. A profile ending at the alignment end follows a length change. Explicit intermediate stations remain fixed for a radius change. Check all affected roads before applying.
+
+Scripts can call `civil.alignment` with `reads: { all: true }` in the script manifest, the current axis ID, its existing level, a name, the complete PI list and `replace: true`. Pass lengths with units. Omitting the start station or profile retains its current definition. An explicit empty profile clears the grade points. The Civil command checks the working revision and connected geometry. See the [Civil script reference](reference/script-kit/civil.md).
+
+For the synthetic native exercise only, this example changes the plan radius to 180 m and retains the sampled levels. Run it once on an unedited copy. Use the script preview to review the affected axis before applying.
+
+```ts
+import { civil, defineScript, units } from '@permitzip/bim-script'
+
+export default defineScript({
+  kind: 'layout',
+  reads: { all: true },
+  parameters: {},
+  run(ctx) {
+    const { m } = units
+    civil.alignment(ctx, {
+      id: 'r08-mill-axis', name: 'Mill Lane', level: 'site-datum', replace: true,
+      points: [
+        { x: m(0), y: m(0) },
+        { x: m(0), y: m(52), radius: m(180) },
+        { x: m(5.28), y: m(76) },
+      ],
+    })
+  },
+})
+```
 
 ### Edit the junction
 

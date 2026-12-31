@@ -48,3 +48,25 @@ describe("civil.junction, civil.junctionReport and civil.roadNetwork", () => {
     await expect(run(asking({ radius: units.m(5) }))).resolves.toBeDefined();
   });
 });
+
+it("edits an existing civil.alignment, retaining the datum, grade and dependent road", async () => {
+  const change = (omitId = false) => defineScript({
+    kind: "layout", reads: { all: true }, parameters: {},
+    run(ctx) {
+      const m = units.m;
+      const level = building.level(ctx, { name: "Site", elevation: m(0) });
+      const points = (x: number) => [{ x: m(0), y: m(0) }, { x: m(x), y: m(0) }];
+      const id = civil.alignment(ctx, {
+        name: "A", points: points(60), level, startStation: m(10),
+        profile: [{ station: m(10), elevation: m(0) }, { station: m(70), elevation: m(1) }],
+      });
+      const road = civil.road(ctx, { name: "A", alignment: id, both: [{ use: "lane", width: m(3) }] });
+      const revised = civil.alignment(ctx, { ...(omitId ? {} : { id }), replace: true, name: "Revised", points: points(80), level });
+      const report = civil.roadReport(ctx, { road });
+      if (revised !== id || report.lengthM !== 80 || report.fromStationMm !== 10000 || report.toStationMm !== 90000)
+        throw new Error("The edited axis did not drive the road.");
+    },
+  });
+  await expect(run(change())).resolves.toBeDefined();
+  await expect(run(change(true))).rejects.toThrow(/give the id/);
+});

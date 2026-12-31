@@ -8,6 +8,7 @@ import type { ModelState } from '@permitzip/bim-kernel'
 import { usePublishWorkflow } from '../contributions/host-slots'
 import type { WorkflowHostProps, WorkflowServices, WorkflowDocument } from '../contributions/types'
 import type { ComponentLibraryPage } from '../parts-list/PartLibrary'
+import { NativeAlignmentEditor, NativeAlignmentProperties } from './NativeAlignmentEditor'
 import { NativeEditor, NativeQuantities } from './NativeEditor'
 import { NetworkOverlay } from './NetworkDesigner'
 import { RoadAssetsOverlay } from './RoadAssets'
@@ -101,6 +102,23 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
     return true
   }
   function show(next: Mode) {
+    if (native && (next === 'Horizontal' || next === 'Vertical')) {
+      if (s.axis.target) {
+        setActive(true)
+        s.axis.modeTo(next)
+        requestInspector()
+        return
+      }
+      if (native.target?.kind === 'road') {
+        const id = s.axis.index.byRoad.get(native.target.id)
+        if (id) {
+          setActive(true)
+          s.openNative('alignment', id, next)
+          requestInspector()
+          return
+        }
+      }
+    }
     if (native) {
       s.choose(s.current ?? s.roads[0], undefined, () => { setActive(true); s.modeTo(next); requestInspector() })
       return
@@ -141,12 +159,12 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
   const controls = { design, change: s.change, seek, stationMm, report, expanded: !!full }
   const apply = native ? native.apply : s.apply
   const tools: CivilDesignTools = {
-    mode: native ? null : mode, show, open: true, active, dirty, selection: selection ?? design.name, tableOpen: table,
+    mode: s.axis.target ? s.axis.mode : native ? null : mode, show, open: true, active, dirty, selection: selection ?? design.name, tableOpen: table,
     apply: { blocked: applyBlocked, run: apply },
     discard: native ? { blocked: native.saving ? 'Applying changes.' : dirty || native.issue ? null : 'No edits to discard.', run: native.discard } : { blocked: s.saving ? 'Applying changes.' : dirty || s.blocked ? null : 'No edits to discard.',
       run: () => s.choose(s.current ?? s.roads[0]) },
     table: { blocked: native ? 'Select a Civil alignment to open its table.' : report ? null : 'Check the alignment.', run: toggleTable },
-    model: { blocked: null, run: modelView },
+    model: { blocked: native && dirty ? 'Apply or discard native changes before opening 3D.' : null, run: modelView },
     select: { blocked: null, run: select },
     newRoad: { blocked: services.editBlocked, run: () => { setActive(true); s.choose(); requestInspector() } },
   }
@@ -214,9 +232,11 @@ export function CivilWorkspace({ model, services, actions, outlet, dock, start, 
       }) },
     },
     panels: {
-      canvas: native ? <NativeEditor key={native.target?.kind + '/' + native.target?.id} n={native} view={modelView} /> : canvas,
+      canvas: s.axis.target ? <NativeAlignmentEditor key={s.axis.target.id} n={s.axis} view={modelView} /> :
+        s.strips.target ? <NativeEditor key={s.strips.target.kind + '/' + s.strips.target.id} n={s.strips} view={modelView} /> : canvas,
       browser: <CivilExplorer s={s} show={show} layers={layers} hidden={hidden} hide={hide} />,
-      inspector: native ? <NativeQuantities n={native} /> : <CivilProperties key={mode + '/' + (s.road?.id ?? '') + '/' + libraryPick} s={s} model={model} services={services} actions={actions} review={review} exit={suspend} />,
+      inspector: s.axis.target ? <NativeAlignmentProperties n={s.axis} /> :
+        s.strips.target ? <NativeQuantities n={s.strips} /> : <CivilProperties key={mode + '/' + (s.road?.id ?? '') + '/' + libraryPick} s={s} model={model} services={services} actions={actions} review={review} exit={suspend} />,
     },
   })
   return s.pending ? <CivilConfirmation title="Discard civil edits?" description="This will discard unapplied changes to the current design and any unfinished network."

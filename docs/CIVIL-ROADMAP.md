@@ -7,9 +7,22 @@ The development target is native MutinyBIM. The static build is a browser-local 
 ## Native horizontal and vertical editing · in progress
 
 - [x] Integrate the three upstream changes since `258df0c29` through `4233ad098` and regenerate the add-on reference. The histories of the Civil fork and upstream stay connected.
-- [ ] Edit the original native alignment through one guarded Civil command. Keep the strip groups, profiles and junctions connected.
-- [ ] Share one draft across the plan, grade table, profile and Civil ribbon. Verify against known Mill Lane geometry and reopen the applied model.
+- [x] Edit the original native alignment through one guarded Civil command. Keep the strip groups, profiles and junctions connected.
+- [x] Share one draft across the plan, grade table, profile and Civil ribbon. Verify against known Mill Lane geometry and reopen the applied model.
 - [ ] Exercise the script API, test native 3D selection, deploy to the existing test bed and compare its assets with the tested bundle.
+
+### Mill Lane test results
+
+Follow the [native alignment exercise](HIGHWAY-CORRIDORS.md#edit-a-native-alignment). The native model stores a local path and piecewise straight grades. It uses synthetic data throughout.
+
+| Check | Result |
+| --- | --- |
+| Initial geometry | Recovered three PIs including X 0 m, Y 52 m, radius 170 m. Original plan length 76.429398242 m. |
+| Combined plan and profile edit | Radius 180 m, tangent start Ch 32.433951814 m, final Ch 76.420895938 m, terminal elevation 1.900 m relative to datum, outgoing grade from point 26 of +3.086169902%. The last grade point followed the new end. |
+| Independent calculation | With deflection `atan2(5.28, 24)`, subtract twice the tangent distance `R × tan(deflection / 2)` from the PI leg lengths and add `R × deflection`. The result agreed with the saved path. |
+| Scope | The saved JSON changed only `r08-mill-axis`. The other 20 records, all 26 preceding grade points, both road groups and the Dale Road junction at Ch 1200 were preserved. |
+| Safety and recovery | A 10,000 m radius and a 0.5 m level mismatch blocked Apply. Verified cancelled navigation, draft and applied Undo/Redo, reload, backup import and quantities from the edited path. |
+| 3D | After applying the change, picking the curved Mill Lane arm in Chromium 158 with software WebGL2 opened Properties for `civil.road_strip` / `r08-mill-l1`. |
 
 ### Upstream coordination
 
@@ -25,7 +38,7 @@ This work supports the [Civil and site roadmap, #311](https://github.com/permitz
 
 ### Editing scope
 
-The saved strips remain native elements. The editor previews the same road or junction command sent on Apply. The existing alignment, strip IDs, uses, order and materials stay in place. A stale revision or a change that would break a connected junction blocks Apply. Width, crossfall, vertical step, depth, chainage limits, names and independent return radii are editable. Alignment geometry and changes to strip topology remain outside this editor.
+The saved strips remain native elements. The editor previews the same road or junction command sent on Apply. The existing alignment, strip IDs, uses, order and materials stay in place. A stale revision or a change that would break a connected junction blocks Apply. Width, crossfall, vertical step, depth, chainage limits, names and independent return radii are editable. At this milestone the strip editor kept the axis fixed. The separate alignment controls are documented above.
 
 All 67 tests in the four focused suites passed, including a regression check for preserving an unspecified junction depth after the approach paving changes. The suites are `civil-road-network.test.tsx`, `native-road-edit.test.ts`, `roads.test.ts` and `road-junctions.test.ts`. Changed-file ESLint and TypeScript diagnostics passed. These checks do not establish engineering accuracy for a construction design.
 
@@ -50,12 +63,12 @@ Netlify published the test build at 14:22 UTC. It is the same self-hostable buil
 | Local IFC export | web-ifc reopened the 1,085,210-byte Proposed IFC4X3_ADD2 with two roads, nine alignments, two positioning relationships and pavement meshes of 4,704 and 8,648 triangles. This tests Proposed only. Independent native strip export and desktop round trips remain open. |
 | Repository | 42 guard suites passed with 177 tests passed and two skipped. ESLint and targeted TypeScript checks passed for the 19 changed TS and TSX files. The combined `check:changed` timed out during documentation verification after 270 seconds. The separate `npm run docs:check` passed for all 50 generated files and the script examples. Full repository type checking and CI remain unverified. |
 
-The earlier static deployment remains available for comparison at [6b365d9b](https://6b365d9b6f3c40e5791385de--mutinybim-highways.netlify.app/). The history below describes those earlier builds. Use the checks above for the current editor.
+The earlier static deployment remains available for comparison at [6b365d9b](https://6b365d9b6f3c40e5791385de--mutinybim-highways.netlify.app/). The following checkpoints record earlier builds. The latest results are at the top of this page.
 
 ### Next native road work
 
 - Verify selection and rendering on a physical GPU and on narrow screens. Exercise mixed native and corridor networks with more junctions.
-- Validate the native IFC products and quantities against independent software. Check sloping and variable designs before broadening the editor to axis or strip topology changes.
+- Validate the native IFC products and quantities against independent software. Check sloping and variable designs before broadening the editor to strip topology changes.
 - Retain the optional generator for self-hosters. The practice model uses constant lane widths and sampled vertical curves, plus illustrative footways. Keep Proposed as the corridor and context comparison.
 
 ## Earlier road consolidation · verified on the test bed
@@ -109,7 +122,7 @@ The [Netlify test bed](https://mutinybim-highways.netlify.app/) published [build
 | --- | --- | --- | --- |
 | 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `258df0c29`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. The integrated static build opened Mill Lane with no build warnings. | Complete the whole-repository checks and interactive MCP/Showcase verification. Review the shared road boundary with maintainers. |
 | 1 · Workspace | In progress | Local status tracks IndexedDB and drafts. A failed write leaves a JSON recovery route. Thirteen storage tests passed against a real model host and simulated transactions. Chromium confirmed saving after Apply, reloading, trapping a stale tab and reopening its recovery JSON separately without overwriting the first tab. | Repeat quota handling on a device, test offline startup and check mobile drawers. Check narrow layouts, physical GPU rendering and mobile picking. |
-| 2 · Alignment | In progress | Local-distance chainage accumulation keeps end snaps and sections consistent. CAD validation checks declared stations, lengths and gradients. 43 tests passed across six suites. | Compare independent reference geometry for transition curves and vertical profiles. |
+| 2 · Alignment | In progress | Native PI, radius, chainage and grade edits now use the existing axis. Local-distance chainage accumulation keeps end snaps and sections consistent. CAD validation checks declared stations, lengths and gradients. 43 tests passed across six suites. | Compare transition curves and exact vertical curves with an independent design package. The native editor currently uses grade breaks. |
 | 3 · Corridors | In progress | Shared cross-section frames and offsets verified on Mill Lane. Native road editing uses existing strips and live section previews. | Independently check assemblies, superelevation, material area and quantities. |
 | 4 · Junctions | In progress | Shared tangent calculations, asymmetric returns, tie propagation, stale edits and browser Undo/Redo tested. Native junctions expose both radii and tangency stations. | Test larger connected families and compare against an independent design package. Review whether to extend Civil beyond perpendicular connections. |
 | 5 · Infrastructure | Pending review | Existing study tools are included. | Inspect networks, clearances, lighting, signals and component placement. |
