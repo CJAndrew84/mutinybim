@@ -4,13 +4,13 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
-## Native editing · work in progress
+## Native road editing · deployed to the test bed
 
 - [x] Integrate the 18 upstream commits between `603fc260a` and `9cd93bc96`, preserving both histories. The one conflict in the add-on reference was resolved by regenerating it. The merge includes the upstream Civil site example and sheet pile wall calculation. A second merge brings in the subsequent tools-only preflight change at `258df0c29`.
 - [x] Edit native strips and junctions directly. Preserve strip and alignment identities and reject incompatible or stale changes.
 - [x] Generate and reopen an isolated [Mill Lane native road exercise](HIGHWAY-CORRIDORS.md#edit-an-existing-native-road) using the pack commands. Check the 240 m and 76.429398 m axes, 170 m bend, strip materials, reports and three network stretches. The junction parts total 91.331153 m².
-- [ ] Verify draft, Apply, local storage, Undo, Redo and editable JSON in Chromium.
-- [ ] Test Proposed with its reference context and the new stage in 3D, then redeploy only to the existing Netlify test bed.
+- [x] Verify draft, Apply, local storage, Undo, Redo and editable JSON in Chromium.
+- [x] Test Proposed with its reference context and the new stage in 3D, then redeploy only to the existing Netlify test bed.
 
 ### Editing scope
 
@@ -18,11 +18,34 @@ The saved strips remain native elements. The editor previews the same road or ju
 
 All 67 tests in the four focused suites passed, including a regression check for preserving an unspecified junction depth after the approach paving changes. The suites are `civil-road-network.test.tsx`, `native-road-edit.test.ts`, `roads.test.ts` and `road-junctions.test.ts`. Changed-file ESLint and TypeScript diagnostics passed. These checks do not establish engineering accuracy for a construction design.
 
-### Browser checks so far
+### Mill Lane verification on the local build and test bed
 
-Chromium loaded the synthetic network. Changing Dale Road’s first left lane from 5 to 5.2 m updated the preview to 1,248 m² and 592.8 m³ at 475 mm depth. At Ch 1140 m the displayed outer level was 0.403 m. Cancel preserved the draft. After Apply the saved lane rise was −130 mm. Both axes, all 21 element identities and the assigned materials were preserved. Undo, Redo and reload restored the expected widths. With the left return changed to 7.2 m and the right held at 6.2 m, the through tangencies were 1210.600 and 1190.400 m.
+Two isolated Chromium profiles repeated the edit sequence locally and on the deployed example. Changing Dale Road’s first left lane from 5 to 5.2 m updated the preview to 1,248 m² and 592.8 m³ at 475 mm depth. At Ch 1140 m the displayed outer level was 0.403 m. Cancel preserved the draft. After Apply the saved lane rise was −130 mm. Both axes, all 21 element identities and the assigned materials were preserved. Undo, Redo and reload restored the expected widths. With the left return changed to 7.2 m and the right held at 6.2 m, the through tangencies were 1210.600 and 1190.400 m.
 
-Proposed loaded its plan and linked mesh. On Chromium 158 with software WebGL2, wheel zoom and orbit worked. Picking Mill Lane opened the properties for `civil.corridor` / `r08-mill`. This is a rendering check, with no hardware performance claim.
+In the native stage, selecting the widened lane in the applied 3D view highlighted it and opened Properties for `civil.road_strip` / `r08-dale-l1`. Proposed loaded its plan and linked mesh. On Chromium 158 with software WebGL2, wheel zoom and orbit worked. Picking Mill Lane opened the properties for `civil.corridor` / `r08-mill`. This is a rendering check, with no hardware performance claim.
+
+### Deployment and checks · 31 December 2026
+
+[Native roads](https://mutinybim-highways.netlify.app/?stage=native) · [Proposed in 3D](https://mutinybim-highways.netlify.app/?view=3d) · [Deployment snapshot](https://6b366523042088207dfa36bc--mutinybim-highways.netlify.app/) · [Source at c20123e00](https://github.com/CJAndrew84/mutinybim/commit/c20123e0090bd436a8ea19dfb93f3c1a4a1107e1)
+
+Netlify published the test build at 14:22 UTC. It is the same self-hostable build described in the [guide](HIGHWAY-CORRIDORS.md#build-a-browser-local-editor). The synthetic example saves in the current browser. It has no engineering approval. No upstream submission has been made.
+
+| Check | Evidence |
+| --- | --- |
+| Static build | Zero build warnings. The staged output contained 821 files. All 12 original seed and reference files retained their hashes. The new native example has its own storage slot. |
+| HTTPS checks | SHA-256 matched all 40 comparisons across the main and deployment URLs. Each set covers the page, entry, CSS, Civil workflow, three licence and notice files and 13 model and reference files. The new native seed hash is `d36f44e5ed61d3c14b2bc9321c18b53b5b9c7a80df02d09636f259d901885a17`. |
+| Native edit | A zero width blocked Apply. After the lane edit the adjacent kerb and footway started 5.200 m and 5.350 m from the axis. The opposite lane stayed 5.000 m. The saved junction edit changed only the junction record. Save JSON and Open JSON preserved the edited lane and both radii in a new workspace. |
+| Existing workflow | On both builds, moving Proposed from Ch 1200 to 1201 changed the mainline split from 120 + 120 m to 121 + 119 m. Undo restored both arms to 1200. Redo and reload restored 1201. In a separate local two-tab check, a stale write failed, recovery opened as a separate workspace and the first tab retained its saved road. The optional development policy endpoint returned 404 on the static host, which used the browser-local fallback. |
+| Local IFC export | web-ifc reopened the 1,085,210-byte Proposed IFC4X3_ADD2 with two roads, nine alignments, two positioning relationships and pavement meshes of 4,704 and 8,648 triangles. This tests Proposed only. Independent native strip export and desktop round trips remain open. |
+| Repository | 42 guard suites passed with 177 tests passed and two skipped. ESLint and targeted TypeScript checks passed for the 19 changed TS and TSX files. The combined `check:changed` timed out during documentation verification after 270 seconds. The separate `npm run docs:check` passed for all 50 generated files and the script examples. Full repository type checking and CI remain unverified. |
+
+The earlier static deployment remains available for comparison at [6b365d9b](https://6b365d9b6f3c40e5791385de--mutinybim-highways.netlify.app/). The history below describes those earlier builds. Use the checks above for the current editor.
+
+### Next native road work
+
+- Verify selection and rendering on a physical GPU and on narrow screens. Exercise mixed native and corridor networks with more junctions.
+- Validate the native IFC products and quantities against independent software. Check sloping and variable designs before broadening the editor to axis or strip topology changes.
+- Retain the optional generator for self-hosters. The practice model uses constant lane widths and sampled vertical curves, plus illustrative footways. Keep Proposed as the corridor and context comparison.
 
 ## Earlier road consolidation · verified on the test bed
 
@@ -41,7 +64,7 @@ The [Netlify test bed](https://mutinybim-highways.netlify.app/) published [build
 - All 38 file comparisons matched SHA-256, covering 19 files on each URL. Checks covered the page, app entry, stylesheet, Civil workflow, three licence and notice files and all 12 synthetic seed and reference files. The deployed seed is unchanged. The app entry hash is `463972f815ddc2b8b2a0aa432f280e75633fe8f1bc7c9a0332cf756582a49d75`.
 - Live Chromium in an isolated profile reproduced the 1200 → 1201 m edit, asymmetric returns, Undo, Redo and reload. The displayed network and downloaded applied records agreed. The mainline split changed from 120 + 120 m to 121 + 119 m. The test profile used the 2D fallback.
 - The application code is at `87174b08b` with regenerated script documentation at `13d9718d1`. Subsequent roadmap updates do not change the static files. Publish only the output of the seeded static builder, as described in the [self-hosting guide](HIGHWAY-CORRIDORS.md#build-a-browser-local-editor).
-- At this earlier deployment, there were 13 later upstream commits through `3594de5e1` after the tested base `603fc260a`. They include new Showcase material and reference updates. Confirm the contribution against current main and regenerate docs after integrating. No maintainer review, DCO or upstream submission is claimed.
+- At the earlier deployment, there were 13 later upstream commits through `3594de5e1` after the tested base `603fc260a`. They include new Showcase material and reference updates. Confirm the contribution against current main and regenerate docs after integrating. No maintainer review, DCO or upstream submission is claimed.
 
 ### Static test build · `13d9718d1`
 
@@ -56,7 +79,7 @@ The [Netlify test bed](https://mutinybim-highways.netlify.app/) published [build
 ### Network checkpoint · `87174b08b`
 
 - The script kit and the Civil explorer use the same applied network. Both see native road strips, corridor axes, resolved junctions, open ends and stretches. The graph uses the full centreline for stationing and the trimmed corridor surface for crossing checks. It does not combine quantity schedules or infer a connection from a plan crossing.
-- Select a stretch to inspect its midpoint or select the junction on either arm. Native strips are read-only in the explorer. Existing Civil edits use the normal draft and Apply workflow. The [guide](HIGHWAY-CORRIDORS.md#inspect-the-applied-road-network) covers the controls and the additional script read scope.
+- Select a stretch to inspect its midpoint or select the junction on either arm. At this earlier checkpoint the explorer could only inspect native strips. The current editor opens them through **Edit road**. Existing Civil edits use the normal draft and Apply workflow. The [guide](HIGHWAY-CORRIDORS.md#inspect-the-applied-road-network) covers the controls and the additional script read scope.
 - The graph checks a saved opening and tie against a fresh connection. Stale and overlapping junctions are omitted with a reason. A junction on the opposite side can share the same mainline station. Native sheet calculations continue to read their declared native dependencies.
 - The new editor tests passed for guarded navigation and a native strip group sharing an id with a Civil corridor. The original two editor suites passed nine tests. A browser run on the proposed model found two roads, one junction and three stretches. After a 1 m move and 7.2 m left return, the saved JSON and the reopened network both reflected Ch 1201 m.
 - All 21 changed TypeScript files passed targeted compiler diagnostics under the package configuration and ESLint. This was a scoped check. The whole repository has a separate verification gate.
@@ -74,7 +97,7 @@ The [Netlify test bed](https://mutinybim-highways.netlify.app/) published [build
 | Phase | Status | Implemented and checked | Next acceptance check |
 | --- | --- | --- | --- |
 | 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `258df0c29`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. The integrated static build opened Mill Lane with no build warnings. | Complete the whole-repository checks and interactive MCP/Showcase verification. Review the shared road boundary with maintainers. |
-| 1 · Workspace | In progress | Local status tracks IndexedDB and drafts. A failed write leaves a JSON recovery route. Thirteen storage tests passed against a real model host and simulated transactions. Chromium confirmed saving after Apply, reloading, trapping a stale tab and reopening its recovery JSON separately without overwriting the first tab. | Repeat quota handling on a device, test offline startup and check mobile drawers. Inspect narrow layouts and GPU 3D. |
+| 1 · Workspace | In progress | Local status tracks IndexedDB and drafts. A failed write leaves a JSON recovery route. Thirteen storage tests passed against a real model host and simulated transactions. Chromium confirmed saving after Apply, reloading, trapping a stale tab and reopening its recovery JSON separately without overwriting the first tab. | Repeat quota handling on a device, test offline startup and check mobile drawers. Check narrow layouts, physical GPU rendering and mobile picking. |
 | 2 · Alignment | In progress | Local-distance chainage accumulation keeps end snaps and sections consistent. CAD validation checks declared stations, lengths and gradients. 43 tests passed across six suites. | Compare independent reference geometry for transition curves and vertical profiles. |
 | 3 · Corridors | In progress | Shared cross-section frames and offsets verified on Mill Lane. Native road editing uses existing strips and live section previews. | Independently check assemblies, superelevation, material area and quantities. |
 | 4 · Junctions | In progress | Shared tangent calculations, asymmetric returns, tie propagation, stale edits and browser Undo/Redo tested. Native junctions expose both radii and tangency stations. | Test larger connected families and compare against an independent design package. Review whether to extend Civil beyond perpendicular connections. |
@@ -101,7 +124,7 @@ The commit was fetched from the fork and matched the local source tree. Tests us
 
 ## January 2027
 
-- **1–8 January** · Retain the verified seeds and recheck upstream for later changes. Build in a clean checkout and repeat local checks.
+- **1–8 January** · Retain the verified seeds and recheck upstream for later changes. Complete the full type check in a clean checkout and repeat the Mill Lane edit, recovery and 3D checks on a physical GPU.
 - **9–15 January** · Repeat storage recovery on devices and verify interactive Showcase and MCP. Review larger road networks and cross-package editing limits.
 - **16–22 January** · Separate patches by dependency, record exact evidence and confirm contribution rights and DCO.
 - **23–31 January** · Review a first contribution with the author. Submit only with approval and track maintainer feedback.
@@ -109,6 +132,14 @@ The commit was fetched from the fork and matched the local source tree. Tests us
 Keep this page updated alongside changes. Record what actually ran, the data used, remaining limitations and the next acceptance check. Update the status only when the evidence supports it.
 
 ## Repeat the Mill Lane checks
+
+### Native road and junction
+
+1. Open [Native roads](https://mutinybim-highways.netlify.app/?stage=native) in a fresh browser profile. Follow [Edit an existing native road](HIGHWAY-CORRIDORS.md#edit-an-existing-native-road).
+2. Before Apply, try a zero lane width, then restore 5.2 m. Attempt to switch to the junction and cancel. Confirm the draft is still present. After Apply, use Undo and Redo and reload.
+3. Open **3D** and pick the widened left lane. Properties should identify `civil.road_strip` / `r08-dale-l1`. Return to Civil, edit the left radius and apply. Open a saved JSON in a new workspace and check both return radii.
+
+### Proposed recovery and IFC
 
 Use a disposable browser profile with no access to real projects. Build from the repository root with `node --import tsx scripts/build-civil-static.ts /path/to/seed-folder` and serve `dist/civil-static` as a site root on loopback. The seed folder must contain the synthetic model, stages, reference manifest, plans and fragments. Without a seed the builder opens an empty project.
 
@@ -126,6 +157,8 @@ Use a disposable browser profile with no access to real projects. Build from the
 4. With a draft open, select another applied stretch. Cancel and confirm that the unsaved draft survives. Inspect a native strip with the same group id in the editor fixture. Editing its inspection chainage must leave the corridor draft intact.
 
 ### Regression suites
+
+- **Native editing** · Run `npm test -- --runInBand --runTestsByPath packages/bim-editor/__tests__/civil-road-network.test.tsx packages/bim-pack-civil/__tests__/native-road-edit.test.ts packages/bim-pack-civil/__tests__/roads.test.ts packages/bim-pack-civil/__tests__/road-junctions.test.ts`.
 
 Run Jest with `--runInBand --runTestsByPath` against the relevant tests below. Paths are relative to each package’s `__tests__` directory.
 
