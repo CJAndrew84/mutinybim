@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { asElementId, stationOfPoint, type Vec2 } from "@permitzip/bim-kernel";
-import { pathPieces, pointAtStation, type PathPlacement, type PathSegment } from "@permitzip/bim-pack/runtime";
+import { pathPieces, type PathPlacement, type PathSegment } from "@permitzip/bim-pack/runtime";
 import { closestSpiral, spiralAt, spiralChords, spiralPiece, type Clothoid } from "./clothoid";
 import type { CorridorDesign } from "./corridor-types";
+import { pathHeadingAt, pathPointAt } from "./road-geometry";
 
 type Alignment = CorridorDesign["alignment"];
 type SimplePiece = ReturnType<typeof pathPieces>[number] & { readonly path: PathPlacement };
@@ -37,11 +38,10 @@ export function corridorPieces(alignment: Alignment): CorridorPiece[] {
 export function pointAlong(piece: CorridorPiece, distanceMm: number) {
   const distance = Math.max(0, Math.min(piece.lengthMm, distanceMm));
   if (piece.kind === "spiral") return spiralAt(piece, distance);
-  const at = pointAtStation(piece.path, distance);
-  if (!at) throw new Error("Section lies outside the alignment.");
-  if (distance <= 0) return { ...at, point: piece.from };
-  if (distance >= piece.lengthMm) return { ...at, point: piece.to };
-  return at;
+  // Keep the kernel's (-180, 180] convention for existing station consumers.
+  const degrees = (pathHeadingAt(piece, distance) * (180 / Math.PI)) % 360;
+  const directionDeg = degrees <= -180 ? degrees + 360 : degrees > 180 ? degrees - 360 : degrees;
+  return { point: pathPointAt(piece, distance), directionDeg };
 }
 
 export function corridorHit(alignment: Alignment, cursor: Vec2, startStationMm = 0) {

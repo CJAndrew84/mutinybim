@@ -1,6 +1,6 @@
 /** @jest-environment node */
 // SPDX-License-Identifier: Apache-2.0
-import { resolveJunctions } from "../src/junction";
+import { resolveJunctions, solveCorridorConnection } from "../src/junction";
 import { buildCorridor, corridorLengthMm, corridorSectionAt } from "../src/corridor-geometry";
 import type { CorridorDesign } from "../src/corridor-types";
 import { offsetAlignments } from "../src/offset-alignments";
@@ -48,6 +48,17 @@ it.each(["left", "right"] as const)("joins the %s edge at every section on a cre
   // Re-solving the same two roads must not progressively alter the crossing levels.
   const solved = resolveJunctions([{ id: "m", design: main }, { id: "s", design: secondary }], "s", secondary);
   expect(solved.get("s")?.tie).toEqual(secondary.tie);
+});
+
+it("recomputes the uncut through edge when checking a stale opening and tie", () => {
+  const solved = solveCorridorConnection(axis, sideRoad);
+  if (!solved.design.tie) throw new Error("Missing tie.");
+  const stale = { ...solved.opening, fromMm: solved.opening.fromMm - 2000, toMm: solved.opening.toMm + 1000 };
+  const side = { ...solved.design, tie: { ...solved.design.tie, levelMm: 12345 } };
+  const checked = solveCorridorConnection({ ...axis, openings: [stale] }, side);
+  expect(checked.opening).toEqual(solved.opening);
+  expect(checked.design.tie).toEqual(solved.design.tie);
+  expect(side.tie.levelMm).toBe(12345);
 });
 
 it("rejects a shallow dogleg hidden between otherwise collinear tangency and junction stations", () => {

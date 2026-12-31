@@ -53,7 +53,9 @@ export interface RoadPath {
   readonly levelMm: number;
 }
 
-const wrap = (rad: number): number => Math.atan2(Math.sin(rad), Math.cos(rad));
+/** Small signed turn between consecutive tangents, including across the ±π wrap. */
+export const pathTurn = (incoming: number, outgoing: number): number => Math.atan2(Math.sin(outgoing - incoming), Math.cos(outgoing - incoming));
+export const mitreStretch = (turn: number): number => 1 / Math.cos(turn / 2);
 
 export function pathHeadingAt(piece: PathPiece, s: number): number {
   if (piece.kind === "line") return Math.atan2(piece.to.y - piece.from.y, piece.to.x - piece.from.x);
@@ -61,9 +63,12 @@ export function pathHeadingAt(piece: PathPiece, s: number): number {
   return piece.startAngle + (dir * s) / piece.radiusMm + (dir * Math.PI) / 2;
 }
 
-function pointAt(piece: PathPiece, s: number): Vec2 {
+/** Sample a measured line or arc without rebuilding the path. Keep the authored joint coordinates exact. */
+export function pathPointAt(piece: PathPiece, s: number): Vec2 {
+  if (s <= 0) return piece.from;
+  if (s >= piece.lengthMm) return piece.to;
   if (piece.kind === "line") {
-    const t = piece.lengthMm === 0 ? 0 : s / piece.lengthMm;
+    const t = s / piece.lengthMm;
     return { x: piece.from.x + (piece.to.x - piece.from.x) * t, y: piece.from.y + (piece.to.y - piece.from.y) * t };
   }
   const a = piece.startAngle + (Math.sign(piece.sweep) * s) / piece.radiusMm;
@@ -89,18 +94,21 @@ export function roadPath(path: PathPlacement, levelMm: number, range: { readonly
   if (!(toMm - fromMm > 1)) return { problem: "no_length", stationMm: fromMm, turnDeg: 0 };
   const pieces: CutPiece[] = [];
   const turns: number[] = [];
-  let at = first;
+  // Add the datum once per station, as in the Civil alignment table. Repeated
+  // additions to a large chainage shift joints and can clip the final span.
+  let run = 0;
   let before: { readonly piece: PathPiece } | null = null;
   for (const piece of all) {
-    const start = Math.max(fromMm, at), end = Math.min(toMm, at + piece.lengthMm);
+    const at = first + run;
+    run += piece.lengthMm;
+    const start = Math.max(fromMm, at), end = Math.min(toMm, first + run);
     if (end - start > ROAD_TOLERANCE_MM) {
-      const turn = before ? wrap(pathHeadingAt(piece, 0) - pathHeadingAt(before.piece, before.piece.lengthMm)) : 0;
+      const turn = before ? pathTurn(pathHeadingAt(before.piece, before.piece.lengthMm), pathHeadingAt(piece, 0)) : 0;
       if (Math.abs(turn) > (ROAD_JOINT_MAX_DEG * Math.PI) / 180) return { problem: "sharp_corner", stationMm: at, turnDeg: (turn * 180) / Math.PI };
       turns.push(turn);
       pieces.push({ startMm: start, lengthMm: end - start, curvature: piece.kind === "arc" ? Math.sign(piece.sweep) / piece.radiusMm : 0, piece, fromMm: start - at });
       before = { piece };
     }
-    at += piece.lengthMm;
   }
   return pieces.length > 0 ? { fromMm, toMm, pieces, turns, path, levelMm } : { problem: "no_length", stationMm: fromMm, turnDeg: 0 };
 }
@@ -129,22 +137,25 @@ export function stripAreaMm2(road: RoadPath, section: Pick<StripSection, "innerO
   return Math.abs(section.outerOffsetMm - section.innerOffsetMm) * offsetLengthMm(road, (section.innerOffsetMm + section.outerOffsetMm) / 2);
 }
 
+/** Both native strips and Civil templates take signed offsets left of this section's heading. */
+export function roadFrame(stationMm: number, point: Vec2, z: number, heading: number, stretch = 1): RoadStation {
+  return { stationMm, point, z, left: { x: -Math.sin(heading), y: Math.cos(heading) }, stretch };
+}
+
 function frame(road: RoadPath, index: number, stationMm: number): RoadStation {
   const p = road.pieces[index];
   if (!p) throw new RangeError("That station isn't on the road.");
   const s = stationMm - p.startMm;
   const atStart = s < ROAD_TOLERANCE_MM && index > 0, atEnd = p.lengthMm - s < ROAD_TOLERANCE_MM && index + 1 < road.pieces.length;
   const turn = atStart ? (road.turns[index] ?? 0) : atEnd ? (road.turns[index + 1] ?? 0) : 0;
-  const heading = pathHeadingAt(p.piece, p.fromMm + s) + (atStart ? -turn / 2 : turn / 2);
-  return {
-    stationMm, point: pointAt(p.piece, p.fromMm + s), left: { x: -Math.sin(heading), y: Math.cos(heading) },
-    stretch: 1 / Math.cos(turn / 2), z: road.levelMm + profileElevationAt(road.path, stationMm),
-  };
+  const distance = Math.abs(p.piece.lengthMm - (p.fromMm + s)) < ROAD_TOLERANCE_MM ? p.piece.lengthMm : p.fromMm + s;
+  const heading = pathHeadingAt(p.piece, distance) + (atStart ? -turn / 2 : turn / 2);
+  return roadFrame(stationMm, pathPointAt(p.piece, distance), road.levelMm + profileElevationAt(road.path, stationMm), heading, mitreStretch(turn));
 }
 
 /** The centreline's section at a station, or null off the road. */
 export function roadStationAt(road: RoadPath, stationMm: number): RoadStation | null {
-  if (stationMm < road.fromMm - 0.5 || stationMm > road.toMm + 0.5) return null;
+  if (!Number.isFinite(stationMm) || stationMm < road.fromMm - 0.5 || stationMm > road.toMm + 0.5) return null;
   const s = Math.min(Math.max(stationMm, road.fromMm), road.toMm);
   const found = road.pieces.findIndex((p) => s <= p.startMm + p.lengthMm + ROAD_TOLERANCE_MM);
   return frame(road, found < 0 ? road.pieces.length - 1 : found, s);

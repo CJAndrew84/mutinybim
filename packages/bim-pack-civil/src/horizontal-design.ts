@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
 import { corridorPieces } from "./corridor-pieces";
+import { pathHeadingAt } from "./road-geometry";
 import { spiralVector, type Transition } from "./clothoid";
 import type { CorridorDesign } from "./corridor-types";
 
@@ -60,11 +61,11 @@ export function horizontalElements(alignment: Alignment, startStationMm = 0): Ho
   let run = 0;
   let previous: number | undefined;
   return corridorPieces(alignment).map((piece, i) => {
-    const { from, to, lengthMm } = piece;
+    const { lengthMm } = piece;
     if (!(lengthMm > epsilon) || !Number.isFinite(lengthMm)) throw new Error("Check the length of element " + (i + 1) + ".");
     const sweepDeg = piece.kind === "line" ? 0 : -piece.sweep / rad;
-    const chord = Math.atan2(to.x - from.x, to.y - from.y) / rad;
-    const startBearingDeg = compass(piece.kind === "spiral" ? 90 - piece.tangent / rad : chord - sweepDeg / 2);
+    const heading = piece.kind === "spiral" ? piece.tangent : pathHeadingAt(piece, 0);
+    const startBearingDeg = compass(90 - heading / rad);
     const endBearingDeg = compass(startBearingDeg + sweepDeg);
     const deflectionDeg = previous === undefined ? 0 : compass(startBearingDeg - previous + 180) - 180;
     const start = startStationMm + run;

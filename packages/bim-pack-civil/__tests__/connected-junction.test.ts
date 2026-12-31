@@ -5,6 +5,7 @@ import { corridorCommand, readCorridor } from "../src/corridor-model";
 import { offsetAlignments } from "../src/offset-alignments";
 import { kerbStrips } from "../src/kerb-solids";
 import { buildCorridor } from "../src/corridor-geometry";
+import { solveJunction } from "../src/road-junction-solve";
 import type { CorridorDesign } from "../src/corridor-types";
 
 const main: CorridorDesign = {
@@ -29,6 +30,44 @@ function fixture() {
   const base = commit(syntheticSiteModel("junction-test"), corridorCommand("thru", "lvl-site", main));
   return commit(base, corridorCommand("spur", "lvl-site", side));
 }
+
+it.each(["left", "right"] as const)("matches native road tangencies on the %s with unequal widths and radii", throughSide => {
+  const sign = throughSide === "left" ? 1 : -1;
+  let model = commit(syntheticSiteModel("junction-" + throughSide), corridorCommand("thru", "lvl-site", main));
+  model = commit(model, corridorCommand("spur", "lvl-site", {
+    ...side, junction: { ...junction, side: throughSide, leftRadiusMm: 7200 },
+    widths: [{ stationMm: 25000, leftMm: 3400, rightMm: 3000 }],
+  }));
+  const opening = readCorridor(model.elements.thru).design.openings?.[0];
+  const approach = readCorridor(model.elements.spur).design;
+  const returns = offsetAlignments(approach, buildCorridor(approach)).filter(o => o.kind === "return");
+  // Local constant-width strips at the junction. Stop 2 m short of the axis to
+  // check that the native side station origin is independent of the crossing.
+  const lane = (widthMm: number) => [{ use: "lane", widthMm }];
+  const create = { type: "civil.create_alignment", levelId: "lvl-site" };
+  model = commit(model, { ...create, id: "m-axis", name: "Through", points: [{ x: -120000, y: 0 }, { x: 120000, y: 0 }] });
+  model = commit(model, { ...create, id: "s-axis", name: "Side", points: [{ x: 0, y: sign * 2000 }, { x: 0, y: sign * 60000 }] });
+  model = commit(model, { type: "civil.layout_road", roadId: "m", name: "Through", alignmentId: "m-axis", left: lane(5000), right: lane(5000) });
+  model = commit(model, { type: "civil.layout_road", roadId: "s", name: "Side", alignmentId: "s-axis", left: lane(3400), right: lane(3000) });
+  // Native radii face the through road, corridor radii face away.
+  const native = solveJunction(model.elements, {
+    throughRoadId: "m", sideRoadId: "s", sideEnd: "start", leftRadiusMm: 6200, rightRadiusMm: 7200,
+  }, "metric");
+  if ("refused" in native) throw new Error(native.refused);
+  expect(native.throughSide).toBe(throughSide);
+  expect(opening).toMatchObject(throughSide === "left"
+    ? { fromMm: 1189400, toMm: 1209200 }
+    : { fromMm: 1190800, toMm: 1210600 });
+  expect(native.opening.fromMm + main.startStationMm).toBeCloseTo(opening?.fromMm ?? NaN, 6);
+  expect(native.opening.toMm + main.startStationMm).toBeCloseTo(opening?.toMm ?? NaN, 6);
+  expect(native.mouthStationMm).toBeCloseTo(5000 + 7200 - 2000, 6);
+  for (const [i, corner] of [native.corners.right, native.corners.left].entries()) {
+    const points = returns[i]?.points;
+    expect(points?.[0]?.x).toBeCloseTo(corner.throughStationMm - native.throughStationMm, 6);
+    expect(points?.[0]?.bulge).toBeCloseTo(corner.out * Math.tan(Math.PI / 8), 8);
+    expect(points?.[1]?.y).toBeCloseTo(sign * (corner.sideStationMm + 2000), 6);
+  }
+});
 
 it("keeps full chainage, trims the overlapping pavement, and creates exact circular kerb returns", () => {
   const model = fixture();

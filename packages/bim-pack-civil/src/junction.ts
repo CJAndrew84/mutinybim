@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { CorridorDesign, CorridorSection } from "./corridor-types";
 import { corridorPieces, corridorSectionAt, corridorWidthsAt } from "./corridor-geometry";
+import { junctionPlan, openingsOverlap } from "./junction-plan";
 import { validateRoadSignals } from "./road-assets-rules";
 import { verticalAt } from "./vertical-design";
 
@@ -14,7 +15,10 @@ const axisOf = (s: CorridorSection) => {
   return a;
 };
 
-function attach(main: CorridorDesign, d: CorridorDesign) {
+/** Solve against the uncut through road so stale openings cannot change the
+ * three tie levels during an edit or a read-only network check. */
+export function solveCorridorConnection(through: CorridorDesign, d: CorridorDesign) {
+  const { openings: _previous, ...main } = through;
   const j = d.junction;
   if (!j) throw new Error("Choose a reference alignment.");
   if (main.junction) throw new Error("Choose an independent through road for the mainline.");
@@ -30,17 +34,20 @@ function attach(main: CorridorDesign, d: CorridorDesign) {
   const heading = at.directionDeg * DEG + sign * Math.PI / 2;
   if (Math.hypot(axis.x + Math.cos(heading) * setbackMm - p.x, axis.y + Math.sin(heading) * setbackMm - p.y) > .001)
     throw new Error("Use normal sections at the mainline opening.");
-  const finish = setbackMm + Math.max(leftRadiusMm, rightRadiusMm);
+  const widths = corridorWidthsAt(d, d.startStationMm + setbackMm);
+  // Corridors start on the main axis and run OUT, reversing the incoming corner names.
+  const { opening: { fromMm, toMm }, mouthDistanceMm: finish } = junctionPlan({
+    stationMm, throughSide: j.side, throughWidthMm: setbackMm, sin: 1, cos: 0,
+    left: { widthMm: widths.rightMm, radiusMm: rightRadiusMm },
+    right: { widthMm: widths.leftMm, radiusMm: leftRadiusMm },
+  });
   if (Math.hypot(second.xMm - first.xMm, second.yMm - first.yMm) <= finish)
     throw new Error("Lengthen the initial tangent or reduce the kerb radii.");
-  const widths = corridorWidthsAt(d, d.startStationMm + setbackMm);
   for (const s of [finish, ...(d.widths ?? []).map(w => w.stationMm - d.startStationMm).filter(v => v > setbackMm && v < finish)]) {
     const w = corridorWidthsAt(d, d.startStationMm + s);
     if (Math.abs(w.leftMm - widths.leftMm) > .001 || Math.abs(w.rightMm - widths.rightMm) > .001)
       throw new Error("Place side-road tapers beyond the kerb tangency points.");
   }
-  const a = widths.leftMm + leftRadiusMm, b = widths.rightMm + rightRadiusMm;
-  const fromMm = stationMm - (sign === 1 ? a : b), toMm = stationMm + (sign === 1 ? b : a);
   // Endpoints alone can conceal a reversing curve or a shallow broken tangent inside the mouth.
   let start = main.startStationMm;
   for (const piece of corridorPieces(main.alignment)) {
@@ -104,12 +111,10 @@ export function resolveJunctions(roads: readonly Road[], id: string, draft: Corr
     const main = all.get(key);
     if (!main) throw new Error("The referenced mainline is missing.");
     const openings: Opening[] = [];
-    // Always compute the three tie levels on the unmodified section, even when moving an existing junction.
-    const { openings: _previous, ...unmodified } = main;
     for (const [child, side] of all) if (side.junction?.mainId === key) {
       if (child === key || main.junction) throw new Error("A junction needs two distinct roads and an independent mainline.");
-      const result = attach(unmodified, side);
-      if (openings.some(o => o.side === result.opening.side && o.toMm > result.opening.fromMm && o.fromMm < result.opening.toMm))
+      const result = solveCorridorConnection(main, side);
+      if (openings.some(o => o.side === result.opening.side && openingsOverlap(o, result.opening, 0)))
         throw new Error("The kerb returns overlap another junction.");
       openings.push(result.opening);
       changed.set(child, result.design);

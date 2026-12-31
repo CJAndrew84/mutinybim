@@ -4,6 +4,7 @@ import { asElementId, isLiveElement, lengthText, recordSlots, recordsOfKinds, tr
 import { offsetPoint, pathHeadingAt, roadPath, roadStationAt, roadStations, type RoadPath, type StripSection } from "./road-geometry";
 import { alignmentPath, pathOfStrip, roadPathWords, roadStrips, ROAD_STRIP_USES, type RoadStrip, type RoadStripUse } from "./road-strips";
 import { civilStationText } from "./stationing";
+import { junctionPlan, openingsOverlap } from "./junction-plan";
 
 /**
  * Where a side road ends on a through road. The junction names the two roads and a radius for each corner; everything else is
@@ -153,14 +154,14 @@ export function solveJunction(elements: Elements, input: JunctionInput, units: U
     if (!found || Math.abs(past) < Math.abs(found.past)) found = { at, stationMm: p.startMm + along, t, fromMm: p.startMm, toMm: p.startMm + p.lengthMm, past };
   }
   if (!found) return { refused: `${side.name} doesn't point at a straight stretch of ${through.name}. A junction on a curve isn't supported` };
-  const { at, t } = found, tLeft: Vec2 = { x: -t.y, y: t.x };
+  const { at, t, past } = found, tLeft: Vec2 = { x: -t.y, y: t.x };
   const sin = Math.abs(cross(u, t)), angleDeg = (Math.asin(Math.min(1, sin)) * 180) / Math.PI;
   if (angleDeg < JUNCTION_MIN_ANGLE_DEG) return { refused: `the roads meet at ${angleDeg.toFixed(1)} degrees. Under ${JUNCTION_MIN_ANGLE_DEG} degrees isn't supported` };
   const throughSide = dot(u, tLeft) < 0 ? "left" as const : "right" as const;
   const out: Vec2 = throughSide === "left" ? tLeft : { x: -tLeft.x, y: -tLeft.y };
   const edge = split(through, throughSide);
   if (edge.edgeMm <= 0) return { refused: `${through.name} has no lane on that side for ${side.name} to open onto` };
-  const short = -found.past * sin;
+  const short = -past * sin;
   if (short < -END_TOLERANCE_MM) return { refused: `${side.name} runs ${lengthText(-short, units)} past the centreline of ${through.name}. For a crossroads, end one road there and join a second side road from the other side` };
   if (short > edge.edgeMm) return { refused: `${side.name} stops ${lengthText(short - edge.edgeMm, units)} short of the lanes of ${through.name}. Run its centreline on to the other centreline` };
 
@@ -168,8 +169,13 @@ export function solveJunction(elements: Elements, input: JunctionInput, units: U
   const solved: Partial<Record<JunctionCorner, SolvedCorner>> = {};
   const edges: Record<JunctionCorner, ReturnType<typeof split>> = { left: split(side, atEnd ? "left" : "right"), right: split(side, atEnd ? "right" : "left") };
   const zOf = (path: RoadPath, stationMm: number): number => roadStationAt(path, stationMm)?.z ?? 0;
-  /** Station of a point beside the side road. */
-  const sideStation = (p: Vec2): number => endMm + dot({ x: p.x - end.point.x, y: p.y - end.point.y }, u) * (atEnd ? 1 : -1);
+  const plan = junctionPlan({
+    stationMm: found.stationMm, throughSide, throughWidthMm: edge.edgeMm, sin, cos: dot(t, u),
+    left: { widthMm: edges.left.edgeMm, radiusMm: input.leftRadiusMm },
+    right: { widthMm: edges.right.edgeMm, radiusMm: input.rightRadiusMm },
+  });
+  // The end can stop short of the axis intersection. Both distances start there.
+  const sideStation = (distanceMm: number): number => endMm + (past + distanceMm) * (atEnd ? -1 : 1);
   for (const corner of ["left", "right"] as const) {
     const s = edges[corner], sign = corner === "left" ? 1 : -1;
     if (s.edgeMm <= 0) return { refused: `${side.name} has no lane on the ${corner} side of its end` };
@@ -178,31 +184,26 @@ export function solveJunction(elements: Elements, input: JunctionInput, units: U
     const radiusMm = corner === "left" ? input.leftRadiusMm : input.rightRadiusMm;
     const widest = edge.outer.at(-1), needs = widest ? widest.innerMm + widest.strip.widthMm : 0;
     if (radiusMm <= needs) return { refused: `the ${corner} corner's radius of ${lengthText(radiusMm, units)} has no room for the ${lengthText(needs, units)} of curb and sidewalk inside it` };
-    const x = meet(throughLine, t, add(end.point, uLeft, sign * s.edgeMm), u);
-    const back: Vec2 = { x: -u.x, y: -u.y }, away = Math.sign(dot(t, uLeft)) * sign;
-    const along: Vec2 = { x: t.x * away, y: t.y * away };
-    const phi = Math.acos(Math.max(-1, Math.min(1, dot(back, along)))), reach = radiusMm / Math.tan(phi / 2);
-    const p0 = add(x, along, reach), p1 = add(x, back, reach);
-    const throughStationMm = found.stationMm + dot({ x: p0.x - at.x, y: p0.y - at.y }, t), sideStationMm = sideStation(p1);
+    const { throughStationMm, throughOffsetMm, sideDistanceMm, turn } = plan[corner];
+    const p0 = add(throughLine, t, throughOffsetMm), p1 = add(add(at, uLeft, sign * s.edgeMm), u, -sideDistanceMm);
+    const sideStationMm = sideStation(sideDistanceMm);
     if (throughStationMm < found.fromMm - 0.5 || throughStationMm > found.toMm + 0.5) return { refused: `the ${corner} corner reaches ${civilStationText(throughStationMm, units)}, off the straight stretch of ${through.name}. Use a smaller radius` };
     if (sideStationMm < sidePiece.startMm + 0.5 || sideStationMm > sidePiece.startMm + sidePiece.lengthMm - 0.5) return { refused: `the ${corner} corner reaches ${civilStationText(sideStationMm, units)}, off the straight end of ${side.name}. Use a smaller radius` };
-    const turn = Math.PI - phi, way = Math.sign(cross(along, back)) > 0 ? -1 : 1;
+    const way = corner === "left" ? -1 : 1;
     const z0 = zOf(through.path, throughStationMm) + edge.edgeRiseMm, z1 = zOf(side.path, sideStationMm) + s.edgeRiseMm;
     const path = roadPath({
       kind: "path", levelId: asElementId("corner"), start: p0, segments: [{ kind: "arc", to: p1, bulge: way * Math.tan(turn / 4) }], offsetMm: 0, lateral: "center",
       profile: [{ stationMm: 0, elevationMm: z0 }, { stationMm: radiusMm * turn, elevationMm: z1 }],
     }, 0);
     if ("problem" in path) return { refused: `the ${corner} corner has no length` };
-    solved[corner] = { radiusMm, path, out: way as 1 | -1, throughStationMm, sideStationMm };
+    solved[corner] = { radiusMm, path, out: way, throughStationMm, sideStationMm };
   }
   const { left, right } = solved;
   if (!left || !right) return { refused: "a corner is missing" };
 
-  /** Further from the through road first. */
-  const further = (a: number, b: number): number => (atEnd ? Math.min(a, b) : Math.max(a, b));
-  const mouthStationMm = further(left.sideStationMm, right.sideStationMm);
+  const mouthStationMm = sideStation(plan.mouthDistanceMm);
   const cuts = new Map<string, { fromMm: number; toMm: number }>();
-  const opening = { fromMm: Math.min(left.throughStationMm, right.throughStationMm), toMm: Math.max(left.throughStationMm, right.throughStationMm) };
+  const { opening } = plan;
   for (const o of edge.outer) cuts.set(o.strip.id, opening);
   const toEnd = (from: number) => (atEnd ? { fromMm: from, toMm: endMm } : { fromMm: endMm, toMm: from });
   for (const s of side.strips) cuts.set(s.id, toEnd(mouthStationMm));
@@ -241,7 +242,7 @@ export function solveJunction(elements: Elements, input: JunctionInput, units: U
     const stations = roadStations(c.path) ?? [];
     return sum + stations.slice(1).reduce((all, s, i) => { const a = (s.stationMm - (stations[i]?.stationMm ?? 0)) / c.radiusMm; return all + (c.radiusMm ** 2 * (a - Math.sin(a))) / 2; }, 0);
   }, 0);
-  const onEdge = zOf(through.path, found.stationMm) + edge.edgeRiseMm, runMm = Math.abs(sideStation(at) - mouthStationMm) - edge.edgeMm / sin;
+  const onEdge = zOf(through.path, found.stationMm) + edge.edgeRiseMm, runMm = Math.abs(plan.mouthDistanceMm) - edge.edgeMm / sin;
   return {
     at, throughStationMm: found.stationMm, throughSide, opening, mouthStationMm, angleDeg, corners: { left, right }, outer: edge.outer,
     mouth: { outline, triangles, areaMm2: Math.abs(twice) / 2 - slivers }, cuts, mouthGradePct: runMm > 1 ? ((mouthAt.z - onEdge) / runMm) * 100 : 0,
@@ -295,7 +296,7 @@ function checkJunctions(elements: Elements, units: UnitSystem, proposal?: Owner 
   for (const rows of claims.values()) {
     let furthest: Claim | undefined;
     for (const row of rows.sort((a, b) => a.fromMm - b.fromMm)) {
-      if (furthest && row.fromMm < furthest.toMm - 1 && furthest.fromMm < row.toMm - 1) {
+      if (furthest && openingsOverlap(row, furthest, 1)) {
         overlaps.set(row.owner.id, furthest.owner);
         overlaps.set(furthest.owner.id, row.owner);
       }

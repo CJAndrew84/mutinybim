@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { areaRingsProblem } from "@permitzip/bim-kernel";
 import { corridorLengthMm, corridorPieces, pointAlong } from "./corridor-pieces";
+import { mitreStretch, offsetPoint, pathTurn, roadFrame } from "./road-geometry";
 export { corridorLengthMm, corridorPath, corridorPieces, corridorHit, pointAlong, type CorridorPiece } from "./corridor-pieces";
 import type { CorridorDesign, CorridorGeometry, CorridorSection } from "./corridor-types";
 import { addAssemblyEvents } from "./assembly-types";
@@ -53,8 +54,8 @@ interface Join {
 function joint(before: Piece, after: Piece, left: number, right: number): Join {
   const incoming = position(before, before.end).directionDeg * DEG;
   const outgoing = position(after, after.start).directionDeg * DEG;
-  const turn = Math.atan2(Math.sin(outgoing - incoming), Math.cos(outgoing - incoming));
-  const multiplier = 1 / Math.cos(turn / 2);
+  const turn = pathTurn(incoming, outgoing);
+  const multiplier = mitreStretch(turn);
   if (multiplier > 4) throw new Error("Alignment reverses too sharply for a mitre. Insert a curve or soften the bend.");
   return {
     angle: incoming + turn / 2,
@@ -127,8 +128,7 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
     const width = widths.at(start);
     if (fixed !== undefined) {
       // Both ends and the entire angular sweep must stay on the left side of the tangent.
-      const turn = position(part, start).directionDeg * DEG - fixed;
-      const from = Math.atan2(Math.sin(turn), Math.cos(turn));
+      const from = pathTurn(fixed, position(part, start).directionDeg * DEG);
       const to = from + (piece.kind === "line" ? 0 : piece.sweep);
       if (!(Math.max(Math.abs(from), Math.abs(to)) < Math.PI / 2 - 1e-10)) {
         throw new Error("Fixed section direction must point left of the alignment along its entire length.");
@@ -181,22 +181,21 @@ function sampleSections(design: CorridorDesign, pieces: readonly Piece[], length
     const section = fixed ?? angle;
     const width = widths.at(s);
     const tilt = rotation(s);
-    const scale = join?.multiplier ?? 1;
     const { z, gradePct } = elevation(s);
+    const frame = roadFrame(design.startStationMm + s, point, z, section, join?.multiplier);
     const points = template.map(({ offsetMm, deltaMm }) => {
       const original = offsetMm > 0 ? left : right;
       const target = offsetMm > 0 ? width.left : width.right;
       const factor = offsetMm === 0 ? 1 : target / original;
       // Preserve control widths exactly at the edges.
-      const offset = (Math.abs(offsetMm) === original ? Math.sign(offsetMm) * target : offsetMm * factor) * scale;
+      const offset = Math.abs(offsetMm) === original ? Math.sign(offsetMm) * target : offsetMm * factor;
       return {
-        x: point.x - Math.sin(section) * offset,
-        y: point.y + Math.cos(section) * offset,
-        z: z + deltaMm * factor + Math.abs(offsetMm) * factor * (offsetMm > 0 ? tilt.left : tilt.right),
-        offsetMm: offset,
+        ...offsetPoint(frame, offset),
+        z: frame.z + deltaMm * factor + Math.abs(offsetMm) * factor * (offsetMm > 0 ? tilt.left : tilt.right),
+        offsetMm: offset * frame.stretch,
       };
     });
-    return flareSection(design, s, { stationMm: design.startStationMm + s, directionDeg: Math.atan2(Math.sin(angle), Math.cos(angle)) / DEG, gradePct, points });
+    return flareSection(design, s, { stationMm: frame.stationMm, directionDeg: Math.atan2(Math.sin(angle), Math.cos(angle)) / DEG, gradePct, points });
   });
   closeOpeningSeams(design, rows);
   if (!query) return rows;

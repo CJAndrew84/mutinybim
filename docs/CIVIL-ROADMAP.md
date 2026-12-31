@@ -8,10 +8,18 @@ The development target is native MutinyBIM. The static build is a browser-local 
 
 The Civil pack owns alignment, section and junction geometry. The editor and script kit should read the same applied road network. Native strips and versioned corridors retain their own editing commands and identities. No conversion or duplicate road geometry is required.
 
-- [ ] Share the station, heading and offset calculations. Check tangents, arcs, transitions and non-zero chainage.
-- [ ] Share the tangent return calculation. Check unequal kerb radii in both directions, mainline changes and the side-road tie.
+- [x] Share the station, heading and offset calculations. Check tangents, arcs, transitions and non-zero chainage.
+- [x] Share the tangent return calculation. Check unequal kerb radii in both directions, mainline changes and the side-road tie.
 - [ ] Include both representations in one network. Check mixed crossings, overlapping IDs, stale links, navigation and read scope.
 - [ ] Test with the proposed Mill Lane R08 model, verify export and local recovery, then refresh the existing Netlify test bed.
+
+### Geometry checkpoint
+
+- Native strip and corridor paths now use the same line and circular arc sampling, tangent turns, mitres, section orientation and offsets. Both add the start chainage to a local distance. Civil retains its analytic transitions, profile curves and template rules.
+- The same tangent construction gives both workflows the opening and tangent distances. Native radii face into the junction. Civil radii face away. Native roads retain skew support. A Civil connection still needs a perpendicular side road and a straight, constant-width mainline through its opening.
+- On the proposed R08 seed the native plan coordinates matched all 245 Dale Road and 202 Mill Lane section centres within 0.001 mm. The 170 m radius and 76.429398 m Mill Lane end chainage were preserved. This compares implementations on synthetic data.
+- Re-solving the junction preserved its Ch 1190.400–1209.600 m opening and 5 m pavement setback. Moving to Ch 1201 m and increasing the left radius from 6.2 to 7.2 m gave Ch 1190.400–1210.600 m and side tangencies at 12.2 and 11.2 m. The original plan areas were 1,978.500 and 466.512 m².
+- Focused tests passed across ten alignment and road suites (112 checks), a final five-test station rerun including the CAD fixture, and three junction suites (42 checks). These runs overlap. Regression files include `shared-road-stations.test.ts`, `connected-junction.test.ts`, `junction-seams.test.ts`, `road-junctions.test.ts` and `roads.test.ts`.
 
 ## Tracking progress
 
@@ -20,8 +28,8 @@ The Civil pack owns alignment, section and junction geometry. The editor and scr
 | 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `603fc260a`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. The integrated static build opened Mill Lane with no build warnings. | Finish the full changed-file check, type-check and live MCP/Showcase verification. Reconcile overlapping road commands with maintainers. |
 | 1 · Workspace | In progress | Local status tracks IndexedDB and drafts. A failed write leaves a JSON recovery route. Thirteen storage tests passed against a real model host and simulated transactions. Chromium confirmed saving after Apply, reloading, trapping a stale tab and reopening its recovery JSON separately without overwriting the first tab. | Repeat quota handling on a device, test offline startup and check mobile drawers. Inspect narrow layouts and GPU 3D. |
 | 2 · Alignment | In progress | Local-distance chainage accumulation keeps end snaps and sections consistent. CAD validation checks declared stations, lengths and gradients. 43 tests passed across six suites. | Compare independent reference geometry for transition curves and vertical profiles. |
-| 3 · Corridors | Pending review | Existing corridor tools and geometry tests are included. | Independently check assemblies, superelevation, material area and quantities. |
-| 4 · Junctions | Pending review | Connected junction implementation is included. | Exercise radius changes, side-road tie propagation, stale versions and undo. |
+| 3 · Corridors | In progress | Shared cross-section frames and offsets verified on Mill Lane. | Independently check assemblies, superelevation, material area and quantities. |
+| 4 · Junctions | In progress | Shared tangent calculations, asymmetric returns, tie propagation and stale edits tested. | Check the browser, undo and mixed native/corridor topology. |
 | 5 · Infrastructure | Pending review | Existing study tools are included. | Inspect networks, clearances, lighting, signals and component placement. |
 | 6 · Exchange | In progress | The IFC road writer and native alignment export share the existing model-axis context. Independent web-ifc read-back confirmed the 60 m fixture and both Mill Lane meshes. The exported grid now retains EPSG:27700, OSGB36 and Newlyn for the synthetic site. | Check warning details, survey control and desktop CAD round trips. |
 
