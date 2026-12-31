@@ -1255,7 +1255,8 @@ export class ModelSession {
       sessionAbort.signal.addEventListener('abort', onSessionAbort, { once: true })
       this.referenceAborts.set(ref.id, refAbort)
       this.loadingRefIds.add(ref.id)
-      const label = `Loading ${ref.discipline === 'architecture' ? "the architect's model" : 'existing MEP'}${toLoad.length > 1 ? ` (${index} of ${toLoad.length})` : ''}…`
+      const source = ref.label?.trim() || (ref.discipline === 'architecture' ? "the architect's model" : 'existing MEP')
+      const label = `Loading ${source}${toLoad.length > 1 ? ` (${index} of ${toLoad.length})` : ''}…`
       this.emitReferenceLoading(label)
       if (!this.referencesReady && this.view === null && !this.is2dDrawingActive) {
         usedBlockingPhase = true

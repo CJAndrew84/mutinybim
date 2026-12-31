@@ -115,7 +115,7 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
     } catch (e) { toast.error(message(e)) }
     finally { setBusy(false) }
   }
-  const stage = /^mill-lane-(existing|proposed|studies|coordination|assemblies)$/.exec(model.modelId)?.[1]
+  const stage = /^mill-lane-(existing|proposed|studies|coordination|assemblies|native)$/.exec(model.modelId)?.[1]
   const title = model.modelId.replace(/[-_]+/g, ' ')
   const projectActions = <>
     <Popover>
@@ -125,13 +125,14 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="flex w-64 flex-col gap-2 p-3 text-xs [&_button]:w-full [&_button]:justify-start">
-        <strong className="truncate capitalize">{stage ? 'Mill Lane' : title}</strong>
+        <strong className="truncate capitalize">{stage === 'native' ? 'Mill Lane · Native roads' : stage ? 'Mill Lane' : title}</strong>
         <span className="text-(--mutiny-muted)">{localSaveInfo[localSave].detail}</span>
         {stage && slot.startsWith('seed:') && <span className="font-medium">Synthetic example · Not for construction</span>}
       {stage && slot.startsWith('seed:') && <NativeSelect className="h-7 w-full shrink-0 text-xs" aria-label="Model stage" value={stage}
         disabled={locked} onChange={e => void switchStage(e.target.value)}>
         <option value="existing">Existing</option>
         <option value="proposed">Proposed</option>
+        {document.querySelector('meta[name="civil-native-stage"]') && <option value="native">Native roads · practice</option>}
         <option value="studies">Studies</option>
         <option value="coordination">Coordination study</option>
         <option value="assemblies">Assembly study</option>

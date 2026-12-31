@@ -7,9 +7,22 @@ The development target is native MutinyBIM. The static build is a browser-local 
 ## Native editing · work in progress
 
 - [x] Integrate the 18 upstream commits between `603fc260a` and `9cd93bc96`, preserving both histories. The one conflict in the add-on reference was resolved by regenerating it. The merge includes the upstream Civil site example and sheet pile wall calculation. A second merge brings in the subsequent tools-only preflight change at `258df0c29`.
-- [ ] Edit native strips and junctions directly. Preserve strip and alignment identities and reject incompatible or stale changes.
-- [ ] Add a separate synthetic Mill Lane native road stage and verify its geometry, material quantities and editing history.
+- [x] Edit native strips and junctions directly. Preserve strip and alignment identities and reject incompatible or stale changes.
+- [x] Generate and reopen an isolated [Mill Lane native road exercise](HIGHWAY-CORRIDORS.md#edit-an-existing-native-road) using the pack commands. Check the 240 m and 76.429398 m axes, 170 m bend, strip materials, reports and three network stretches. The junction parts total 91.331153 m².
+- [ ] Verify draft, Apply, local storage, Undo, Redo and editable JSON in Chromium.
 - [ ] Test Proposed with its reference context and the new stage in 3D, then redeploy only to the existing Netlify test bed.
+
+### Editing scope
+
+The saved strips remain native elements. The editor previews the same road or junction command sent on Apply. The existing alignment, strip IDs, uses, order and materials stay in place. A stale revision or a change that would break a connected junction blocks Apply. Width, crossfall, vertical step, depth, chainage limits, names and independent return radii are editable. Alignment geometry and changes to strip topology remain outside this editor.
+
+All 67 tests in the four focused suites passed, including a regression check for preserving an unspecified junction depth after the approach paving changes. The suites are `civil-road-network.test.tsx`, `native-road-edit.test.ts`, `roads.test.ts` and `road-junctions.test.ts`. Changed-file ESLint and TypeScript diagnostics passed. These checks do not establish engineering accuracy for a construction design.
+
+### Browser checks so far
+
+Chromium loaded the synthetic network. Changing Dale Road’s first left lane from 5 to 5.2 m updated the preview to 1,248 m² and 592.8 m³ at 475 mm depth. At Ch 1140 m the displayed outer level was 0.403 m. Cancel preserved the draft. After Apply the saved lane rise was −130 mm. Both axes, all 21 element identities and the assigned materials were preserved. Undo, Redo and reload restored the expected widths. With the left return changed to 7.2 m and the right held at 6.2 m, the through tangencies were 1210.600 and 1190.400 m.
+
+Proposed loaded its plan and linked mesh. On Chromium 158 with software WebGL2, wheel zoom and orbit worked. Picking Mill Lane opened the properties for `civil.corridor` / `r08-mill`. This is a rendering check, with no hardware performance claim.
 
 ## Earlier road consolidation · verified on the test bed
 
@@ -63,8 +76,8 @@ The [Netlify test bed](https://mutinybim-highways.netlify.app/) published [build
 | 0 · Upstream | In progress | Combined the Civil feature at `7190ae702` with upstream through `258df0c29`. Resolved the duplicate IFC Axis context. The first browser run exposed an invalid sheet lookup on workflow tabs. The tab now uses its own sheet flag. The integrated static build opened Mill Lane with no build warnings. | Complete the whole-repository checks and interactive MCP/Showcase verification. Review the shared road boundary with maintainers. |
 | 1 · Workspace | In progress | Local status tracks IndexedDB and drafts. A failed write leaves a JSON recovery route. Thirteen storage tests passed against a real model host and simulated transactions. Chromium confirmed saving after Apply, reloading, trapping a stale tab and reopening its recovery JSON separately without overwriting the first tab. | Repeat quota handling on a device, test offline startup and check mobile drawers. Inspect narrow layouts and GPU 3D. |
 | 2 · Alignment | In progress | Local-distance chainage accumulation keeps end snaps and sections consistent. CAD validation checks declared stations, lengths and gradients. 43 tests passed across six suites. | Compare independent reference geometry for transition curves and vertical profiles. |
-| 3 · Corridors | In progress | Shared cross-section frames and offsets verified on Mill Lane. | Independently check assemblies, superelevation, material area and quantities. |
-| 4 · Junctions | In progress | Shared tangent calculations, asymmetric returns, tie propagation, stale edits and browser Undo/Redo tested. | Test larger connected families and compare against an independent design package. Review whether to extend Civil beyond perpendicular connections. |
+| 3 · Corridors | In progress | Shared cross-section frames and offsets verified on Mill Lane. Native road editing uses existing strips and live section previews. | Independently check assemblies, superelevation, material area and quantities. |
+| 4 · Junctions | In progress | Shared tangent calculations, asymmetric returns, tie propagation, stale edits and browser Undo/Redo tested. Native junctions expose both radii and tangency stations. | Test larger connected families and compare against an independent design package. Review whether to extend Civil beyond perpendicular connections. |
 | 5 · Infrastructure | Pending review | Existing study tools are included. | Inspect networks, clearances, lighting, signals and component placement. |
 | 6 · Exchange | In progress | The IFC road writer and native alignment export share the existing model-axis context. Independent web-ifc read-back confirmed the 60 m fixture and both Mill Lane meshes. The exported grid now retains EPSG:27700, OSGB36 and Newlyn for the synthetic site. | Check warning details, survey control and desktop CAD round trips. |
 

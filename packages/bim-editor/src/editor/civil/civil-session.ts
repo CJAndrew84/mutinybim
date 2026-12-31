@@ -8,6 +8,7 @@ import {
 import type { NetworkDraft } from './NetworkDesigner'
 import type { WorkflowServices } from '../contributions/types'
 import { newId } from '../views-sheets/types'
+import { useNativeSession } from './native-session'
 import { toDesign, toDraft } from './corridor-draft'
 
 export type CivilServices = Pick<WorkflowServices, 'selectedIds' | 'editBlocked' | 'modelToolsOff' | 'submit' | 'select' | 'levelId'>
@@ -43,6 +44,7 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     try { return { networks: listCivilNetworks(model), networkIssue: '' } }
     catch (e) { return { networks: [], networkIssue: reason(e) } }
   }, [model])
+  const native = useNativeSession(model, services, !blankRoad && !roads.length && !initialMode)
   const [networkId, selectNetwork] = useState('')
   const network = networks.find(n => n.id === networkId) ?? networks[0]
   const [state, set] = useState(() => start(blankRoad ? undefined : initialRoad(roads, services.selectedIds)))
@@ -75,6 +77,7 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
   const [position, seek] = useState(initialPlacement?.stationMm ?? design.startStationMm)
   const [saving, waitFor] = useState<{ id: string, version: number, expected: string } | null>(null)
   const dirty = state.design !== state.base
+  const nativeBusy = native.dirty || native.saving
   const current = roads.find(r => r.id === road?.id)
   const levelId = road?.levelId ?? services.levelId ?? elementsOfKind(model.elements, 'level')[0]?.id
   // The Civil document provides its own live plan even when a sheet is
@@ -98,12 +101,12 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     design: d, paths: offsetAlignments(d, buildCorridor(d)),
   })), [otherDesigns])
   useEffect(() => {
-    publish?.(dirty || !!saving || !!networkDraft)
-    if (!dirty && !saving && !networkDraft) return
+    publish?.(dirty || !!saving || !!networkDraft || nativeBusy)
+    if (!dirty && !saving && !networkDraft && !nativeBusy) return
     const warn = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
-  }, [dirty, saving, networkDraft, publish])
+  }, [dirty, saving, networkDraft, publish, nativeBusy])
   useEffect(() => {
     if (!saving) return
     const saved = roads.find(r => r.id === saving.id && r.version > saving.version)
@@ -133,18 +136,29 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
   }, [saving, dirty, networkDraft, road, current, roads])
 
   function withDiscard(run: () => void) {
-    if (saving) return
-    if (dirty || networkDraft) request({ run })
+    if (saving || native.saving) return
+    if (dirty || networkDraft || native.dirty) request({ run })
     else run()
   }
   function confirmDiscard() {
-    if (saving || !pending) return
+    if (saving || native.saving || !pending) return
     request(null)
     setNetworkDraft(null)
+    native.discard()
     pending.run()
+  }
+  function openNative(kind: 'road' | 'junction', id: string) {
+    if (native.target?.kind === kind && native.target.id === id) return
+    withDiscard(() => {
+      set(start(current))
+      selectOffset('')
+      reset()
+      native.open({ kind, id })
+    })
   }
   function choose(target?: CorridorSummary, copy?: CorridorDesign, onChosen?: () => void) {
     withDiscard(() => {
+      native.open(null)
       const next = start(target, copy)
       set(next)
       selectOffset('')
@@ -196,7 +210,7 @@ export function useCivilSession(model: ModelState, services: CivilServices, publ
     } catch (e) { fail(reason(e)) }
   }
   return {
-    model, signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
+    model, native, openNative, signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
     networkLimits, setNetworkLimits, networkDraft, setNetworkDraft, strings, highlight, selectOffset, labelled, roads, grounds, ground, setGround, road, current, design, report, section, stationMm, seek, end,
     dirty, saving, blocked, notice, problem, fail, notify, issue, reset, levelId,
     mode, modeTo, others, otherDesigns, change, record, choose, withDiscard, pending, confirmDiscard, cancelDiscard: () => request(null), apply, undo, redo, past, future,

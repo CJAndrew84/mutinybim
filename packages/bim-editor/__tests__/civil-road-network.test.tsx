@@ -78,7 +78,7 @@ it('inspects a native section without treating its roadId as a matching corridor
   edit('Alignment name', 'Keep this name')
   fireEvent.change(screen.getByLabelText('Search civil objects'), { target: { value: 'Overpass' } })
   expect(screen.queryByText('No matching civil objects.')).toBeNull()
-  expect(panel.getByText('Native · read only')).toBeInTheDocument()
+  expect(panel.getByRole('button', { name: 'Edit native road Overpass' })).toBeInTheDocument()
   fireEvent.click(panel.getByRole('button', { name: /0.000 – 60.000 m/ }))
   const section = panel.getByRole('table', { name: 'Native road section' })
   // L2 is 4 m above datum. At 30 m the centre rises 300 mm, and each lane falls outwards 70 mm.
@@ -95,4 +95,56 @@ it('inspects a native section without treating its roadId as a matching corridor
   expect(screen.getByLabelText('Alignment name')).toHaveValue('Keep this name')
   expect(services.select).not.toHaveBeenCalled()
   expect(services.submit).not.toHaveBeenCalled()
+})
+
+function editable() {
+  const model = twoLevels('native-strip-edit')
+  model.ok({ type: 'civil.create_alignment', levelId: 'L1', id: 'axis', name: 'Dale',
+    points: [{ x: -120000, y: 0 }, { x: 120000, y: 0 }], startStationMm: 1080000,
+    profile: [{ stationMm: 1080000, elevationMm: 0 }, { stationMm: 1320000, elevationMm: 0 }] })
+  const lane = [{ use: 'lane', widthMm: 5000, fallPct: 2.5, depthMm: 475, materialId: 'civil.asphalt_paving' }]
+  model.ok({ type: 'civil.layout_road', roadId: 'dale', name: 'Dale Road', alignmentId: 'axis', left: lane, right: lane })
+  return model
+}
+
+it('previews a native lane and saves replacement strips on the original axis', () => {
+  const model = editable()
+  const host = renderCivil(model.head)
+  host.command('workspace')
+  expect(screen.getByLabelText('Native road name')).toHaveValue('Dale Road')
+  edit('Left 1 width (m)', '5.2')
+  expect(host.document().dirty).toBe(true)
+  expect(screen.getByLabelText('Native quantities')).toHaveTextContent('1248.00 m² · 592.800 m³')
+  expect(host.services.submit).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'Apply road' }))
+  expect(host.services.submit).toHaveBeenCalledWith(expect.objectContaining({
+    type: 'civil.layout_road', roadId: 'dale', alignmentId: 'axis', replace: true, expectedRevision: model.head.revision,
+    left: [expect.objectContaining({ widthMm: 5200, fallPct: 2.5, depthMm: 475, materialId: 'civil.asphalt_paving' })],
+  }), 'Edit native road')
+  const [command] = (host.services.submit as jest.Mock).mock.calls[0] ?? []
+  model.ok(command)
+  host.update({ model: model.head })
+  expect(host.document().dirty).toBe(false)
+  expect(screen.getByLabelText('Left 1 width (m)')).toHaveValue('5.2')
+  expect(screen.getByLabelText('Right 1 width (m)')).toHaveValue('5')
+})
+
+it('keeps invalid native edits out of the model, including after a conflicting change', () => {
+  const model = editable()
+  const host = renderCivil(model.head)
+  host.command('workspace')
+  edit('Left 1 width (m)', '')
+  const apply = screen.getByRole('button', { name: 'Apply road' })
+  expect(apply).toBeDisabled()
+  edit('Left 1 width (m)', '5.3')
+  expect(apply).toBeEnabled()
+  model.ok({ type: 'create_level', levelId: 'LX', name: 'Other', elevationMm: 12000 })
+  host.update({ model: model.head })
+  expect(apply).toBeDisabled()
+  expect(screen.getByRole('alert')).toHaveTextContent(/changed/)
+  fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+  expect(screen.getByLabelText('Left 1 width (m)')).toHaveValue('5')
+  host.update({ model: model.head, editBlocked: 'Read only' })
+  expect(screen.getByLabelText('Left 1 width (m)')).toBeDisabled()
+  expect(host.services.submit).not.toHaveBeenCalled()
 })

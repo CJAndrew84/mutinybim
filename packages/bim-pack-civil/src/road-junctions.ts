@@ -9,7 +9,7 @@ import { qty, to } from "@permitzip/bim-units";
 import { CIVIL_PACK_ID } from "./ids";
 import { roadStationAt, roadStations, stripAreaMm2, stripBody, stripOutline } from "./road-geometry";
 import {
-  cornerOf, cornerSection, junctionConflict, junctionReads, junctionsSolved, liveJunction, readRoadCorner, readRoadJunction, roadCorners, ROAD_CORNER_KIND, ROAD_JUNCTION_KIND, solveJunction,
+  cornerOf, cornerSection, cornersMatch, cornerStripSection, junctionConflict, junctionReads, junctionsSolved, liveJunction, readRoadCorner, readRoadJunction, roadCorners, ROAD_CORNER_KIND, ROAD_JUNCTION_KIND, solveJunction,
   type JunctionCorner, type RoadCornerStrip, type RoadJunction, type SolvedJunction,
 } from "./road-junction-solve";
 import { alignmentPath, guestRoadId, pathOfStrip, roadStrips } from "./road-strips";
@@ -165,7 +165,12 @@ export const layoutJunctionSchema = z.strictObject({
   depthMm: mm.min(1).max(10_000).optional(),
   materialId: id.optional(),
   replace: z.boolean().optional(),
+  expectedRevision: z.number().int().nonnegative().optional(),
 });
+
+declare module "@permitzip/bim-kernel/commands" {
+  interface PackCommandTypes { "civil.layout_junction": z.output<typeof layoutJunctionSchema> }
+}
 
 /** The end of the side road nearer the through road's centreline, or null when a road can't be read. */
 function nearerEnd(elements: Elements, throughRoadId: string, sideRoadId: string): RoadJunction["sideEnd"] | null {
@@ -192,14 +197,33 @@ function layoutJunction(model: ModelState, command: PackCommand): ExecuteResult 
   const working = draftElements(model.elements);
   const junctionId = asElementId(data.junctionId);
   const before = model.elements[junctionId];
+  const editing = data.expectedRevision === undefined ? null : liveJunction(model.elements, data.junctionId);
+  if (data.expectedRevision !== undefined && (!data.replace || !editing || data.expectedRevision !== model.revision))
+    refuse("invalid_value", "This model has changed. Reload the junction before applying.", [junctionId]);
   if (before && !(readRoadJunction(before) && data.replace)) refuse("invalid_value", readRoadJunction(before) ? `${data.name} is already in the model. Pass replace: true to change it.` : `${data.junctionId} is already used by something else. Give the junction another id.`, [junctionId]);
-  const sideEnd = data.sideEnd ?? nearerEnd(model.elements, data.throughRoadId, data.sideRoadId) ?? "end";
+  const sideEnd = data.sideEnd ?? editing?.sideEnd ?? nearerEnd(model.elements, data.throughRoadId, data.sideRoadId) ?? "end";
+  if (editing && (editing.throughRoadId !== data.throughRoadId || editing.sideRoadId !== data.sideRoadId || editing.sideEnd !== sideEnd
+    || (data.depthMm !== undefined && data.depthMm !== editing.depthMm)
+    || (data.materialId !== undefined && data.materialId !== editing.values?.[MATERIAL_ID_KEY]))) {
+    refuse("invalid_value", "Keep the existing junction arms and paving when editing the name or radii.", [junctionId]);
+  }
   const input = { throughRoadId: data.throughRoadId, sideRoadId: data.sideRoadId, sideEnd, leftRadiusMm: data.leftRadiusMm, rightRadiusMm: data.rightRadiusMm };
   const solved = solveJunction(model.elements, input, units);
   if ("refused" in solved) refuse("invalid_value", `${data.name} can't be laid out because ${solved.refused}.`);
   for (const r of junctionReads(model.elements, data)) reader.get(r);
   const other = junctionConflict(model.elements, { id: data.junctionId, name: data.name, throughRoadId: data.throughRoadId, solved });
   if (other) refuse("invalid_value", `${data.name} would take part of ${data.throughRoadId} or ${data.sideRoadId} that ${other.name} already takes. Move them apart or use smaller radii.`, [asElementId(other.id)]);
+
+  if (editing) {
+    // Returns follow the solved radii live. Preserve their records and never re-infer unset paving from a changed lane.
+    for (const corner of roadCorners(model.elements, editing.id)) reader.get(asElementId(corner.id));
+    if (!cornersMatch(model.elements, editing.id, solved))
+      refuse("invalid_value", "Repair the corner strips before editing this junction.", [junctionId]);
+    working[junctionId] = packElementRecord([ROAD_JUNCTION_KIND_ROW], {
+      ...reader.get(junctionId), name: data.name, leftRadiusMm: data.leftRadiusMm, rightRadiusMm: data.rightRadiusMm,
+    });
+    return finish(reader, working, [junctionId], [], () => [], { summary: [`Edited ${data.name}.`] });
+  }
 
   const side = roadStrips(model.elements, data.sideRoadId);
   const level = side[0] && alignmentPath(model.elements, side[0].alignmentId);
@@ -237,25 +261,15 @@ function layoutJunction(model: ModelState, command: PackCommand): ExecuteResult 
   return finish(reader, working, touched, [], () => [], { ...(removedIds.length > 0 ? { removedIds } : {}), summary: [`Laid out ${data.name}: its mouth and ${touched.length - 1} corner ${touched.length === 2 ? "strip" : "strips"}.`] });
 }
 
-const round = (n: number): number => Math.round(n * 1000) / 1000 + 0;
 type CornerFields = Pick<RoadCornerStrip, "name" | "junctionId" | "corner" | "use" | "innerMm" | "widthMm" | "innerRiseMm" | "riseMm" | "depthMm"> & { readonly classId: string };
-/** What a corner strip stores: the through road's strip, measured from the lane edge. */
-function cornerFields(junctionId: string, corner: JunctionCorner, { strip, innerMm, innerRiseMm }: SolvedJunction["outer"][number]): CornerFields {
+function cornerFields(junctionId: string, corner: JunctionCorner, outer: SolvedJunction["outer"][number]): CornerFields {
+  const section = cornerStripSection(outer);
   return {
-    name: `${ROAD_USE_LABEL[strip.use]}, ${corner} corner`, junctionId, corner, use: strip.use, innerMm: round(innerMm), widthMm: strip.widthMm, innerRiseMm: round(innerRiseMm), riseMm: strip.riseMm,
-    ...(strip.depthMm !== undefined ? { depthMm: strip.depthMm } : {}), classId: roadClassOf(strip.use),
+    name: `${ROAD_USE_LABEL[section.use]}, ${corner} corner`, junctionId, corner, ...section, classId: roadClassOf(section.use),
   };
 }
 
-/** Whether a junction's corner strips are still the ones its roads would give it. */
-export function cornersMatch(elements: Elements, junctionId: string, solved: SolvedJunction): boolean {
-  const stored = roadCorners(elements, junctionId);
-  if (stored.length !== solved.outer.length * 2) return false;
-  return (["left", "right"] as const).every((corner) => solved.outer.every((o) => {
-    const want = cornerFields(junctionId, corner, o);
-    return stored.some((c) => c.corner === corner && c.use === want.use && (["innerMm", "widthMm", "innerRiseMm", "riseMm"] as const).every((k) => Math.abs(c[k] - want[k]) <= 1) && c.depthMm === want.depthMm);
-  }));
-}
+export { cornersMatch } from "./road-junction-solve";
 
 export const LAYOUT_JUNCTION_COMMAND: PackCommandDef = { type: LAYOUT_JUNCTION, schema: layoutJunctionSchema, execute: (model, command) => guard(() => layoutJunction(model, command)) };
 

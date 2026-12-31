@@ -8,7 +8,7 @@ import type { ClassPlanGraphicsRow, PackClass, PackCommandDef } from "@permitzip
 import { CIVIL_CLASS } from "./ids";
 import { CIVIL_MATERIAL } from "./materials";
 import { foldStation, mergeBodies, offsetPoint, roadPath, roadStationAt, roadStations, selfCrossing, stripAreaMm2, stripBody, stripOutline, type RoadPath } from "./road-geometry";
-import { ROAD_CORNER_KIND, ROAD_JUNCTION_KIND, stripCuts, stripPieces } from "./road-junction-solve";
+import { cornersMatch, junctionReads, junctionsSolved, roadCorners, roadJunctions, ROAD_CORNER_KIND, ROAD_JUNCTION_KIND, stripCuts, stripPieces } from "./road-junction-solve";
 import { alignmentPath, guestRoadId, pathOfStrip, readRoadStrip, roadPathWords, roadStrips, ROAD_STRIP_KIND, storedStrip, stripShape, stripProblem, stripSection, type RoadStrip, type RoadStripUse } from "./road-strips";
 import { civilStationText } from "./stationing";
 
@@ -261,15 +261,25 @@ export const layoutRoadSchema = z.strictObject({
   left: z.array(stripInput).max(20),
   right: z.array(stripInput).max(20),
   replace: z.boolean().optional(),
+  /** Guard an in-place edit of the current strips and their connected junctions. */
+  expectedRevision: z.number().int().nonnegative().optional(),
 });
 export type LayoutRoadCommand = z.output<typeof layoutRoadSchema>;
 
-const round = (n: number): number => Math.round(n * 1000) / 1000;
+declare module "@permitzip/bim-kernel/commands" {
+  interface PackCommandTypes { "civil.layout_road": LayoutRoadCommand }
+}
+
+export const roundStripMm = (n: number): number => Math.round(n * 1000) / 1000;
+export const roadStripId = (roadId: string, side: "left" | "right", index: number): ElementId =>
+  asElementId(`${roadId}-${side === "left" ? "l" : "r"}${index + 1}`);
 
 function layoutRoad(model: ModelState, command: PackCommand): ExecuteResult {
   const parsed = layoutRoadSchema.safeParse(command);
   if (!parsed.success) refuse("invalid_value", `This road isn't valid: ${parsed.error.issues[0]?.path.join(".") ?? ""} ${parsed.error.issues[0]?.message ?? ""}`.trim());
   const data = parsed.data;
+  const editing = data.expectedRevision !== undefined;
+  if (editing && data.expectedRevision !== model.revision) refuse("invalid_value", "The model has changed. Reopen the native road before applying.");
   if (data.left.length + data.right.length === 0) refuse("invalid_value", "Give the road at least one strip.");
   const reader = new TrackedReader(model);
   const working = draftElements(model.elements);
@@ -284,22 +294,32 @@ function layoutRoad(model: ModelState, command: PackCommand): ExecuteResult {
   if ("problem" in path) refuse("invalid_value", `${data.name} can't be laid out: ${roadPathWords(path, data.alignmentId, units)}.`, [alignmentId]);
 
   const old = new Map(roadStrips(model.elements, data.roadId).map((s) => [String(s.id), s]));
+  if (editing && (!data.replace || old.size !== data.left.length + data.right.length)) {
+    refuse("invalid_value", "Keep the original road strips when editing. Reopen the saved road.");
+  }
   if (old.size > 0 && !data.replace) refuse("invalid_value", `${data.name} is already in the model. Pass replace: true to change its strips.`, [...old.keys()].map(asElementId));
   const touched: ElementId[] = [];
   const edges = { left: 0, right: 0 };
   for (const side of ["left", "right"] as const) {
     let rise = 0;
     for (const [i, s] of data[side].entries()) {
-      const stripId = asElementId(`${data.roadId}-${side === "left" ? "l" : "r"}${i + 1}`);
+      const stripId = roadStripId(data.roadId, side, i);
       const before = working[stripId];
+      if (editing) {
+        const prior = old.get(stripId);
+        if (!prior || prior.side !== side || prior.use !== s.use || prior.alignmentId !== data.alignmentId || prior.levelId !== found.path.levelId) {
+          refuse("invalid_value", "Keep each strip on its original side, in the same order and on the same alignment.", [stripId]);
+        }
+        reader.get(stripId);
+      }
       if (before && !old.has(stripId)) refuse("invalid_value", `${stripId} is already used by something else. Give the road another id.`, [stripId]);
       if (s.materialId !== undefined && !materialIn(working, s.materialId)) refuse("invalid_value", `There's no material ${s.materialId} in this model or its add-ons.`);
-      const innerRiseMm = round(rise + (s.stepMm ?? 0));
-      const riseMm = round((-(s.fallPct ?? 0) / 100) * s.widthMm);
+      const innerRiseMm = roundStripMm(rise + (s.stepMm ?? 0));
+      const riseMm = roundStripMm((-(s.fallPct ?? 0) / 100) * s.widthMm);
       const name = s.name ?? `${ROAD_USE_LABEL[s.use]}, ${side}`;
       const fields = {
         name, levelId: found.path.levelId, roadId: data.roadId, roadName: data.name, alignmentId, use: s.use, side,
-        innerMm: round(edges[side]), widthMm: s.widthMm, innerRiseMm, riseMm,
+        innerMm: roundStripMm(edges[side]), widthMm: s.widthMm, innerRiseMm, riseMm,
         ...(s.depthMm !== undefined ? { depthMm: s.depthMm } : {}), ...(data.fromStationMm !== undefined ? { fromStationMm: data.fromStationMm } : {}), ...(data.toStationMm !== undefined ? { toStationMm: data.toStationMm } : {}),
         classId: roadClassOf(s.use),
       };
@@ -321,6 +341,25 @@ function layoutRoad(model: ModelState, command: PackCommand): ExecuteResult {
   }
   const over = selfCrossing(path, -edges.right, edges.left);
   if (over !== null) refuse("invalid_value", `${data.name} runs over itself near ${civilStationText(over, units)}. Split it by station, or move the centreline.`, [alignmentId]);
+  // The native script command can relayout arms and corners in multiple steps.
+  // A guarded strip edit must leave every affected junction valid in one step.
+  if (editing) {
+    const joins = roadJunctions(model.elements).filter(j => j.throughRoadId === data.roadId || j.sideRoadId === data.roadId);
+    const solvedById = joins.length ? junctionsSolved(working, units) : null;
+    for (const j of joins) {
+      const junctionId = asElementId(j.id);
+      reader.get(junctionId);
+      for (const id of junctionReads(model.elements, j)) reader.get(id);
+      for (const c of roadCorners(model.elements, j.id)) reader.get(asElementId(c.id));
+      const solved = solvedById?.get(j.id);
+      if (!solved || "refused" in solved) {
+        refuse("invalid_value", `${j.name} would no longer fit because ${solved?.refused ?? "its arms are missing"}.`, [junctionId]);
+      }
+      if (!cornersMatch(working, j.id, solved)) {
+        refuse("invalid_value", `${j.name} needs matching corner strips. Change the road and junction together.`, [junctionId]);
+      }
+    }
+  }
   const removedIds = [...old.keys()].map(asElementId);
   for (const gone of removedIds) {
     reader.get(gone);

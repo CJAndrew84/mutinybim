@@ -87,11 +87,17 @@ export function RoadNetworkPanel({ s, show, applied, searching }: {
   const [native, inspect] = useState<{ roadId: string, stationMm: number } | null>(null)
   const junctions = new Set(roads.flatMap(r => [...r.junctions.keys()])).size
   const stretches = roads.reduce((n, r) => n + r.stretches.length, 0)
-  return <LayoutSection surface="rail" id="civil-road-network" title="Road network" defaultCollapsed={!searching}
+  return <LayoutSection surface="rail" id="civil-road-network" title="Road network" defaultCollapsed={!searching && !s.native.target}
     meta={warnings.length ? roads.length + ' · ' + warnings.length + ' warning' + (warnings.length === 1 ? '' : 's') : roads.length}>
     <div className="flex min-w-0 flex-col gap-2 [overflow-wrap:anywhere]">
       <FieldHint>{roads.length} road{roads.length === 1 ? '' : 's'} · {junctions} junction{junctions === 1 ? '' : 's'} · {stretches} stretch{stretches === 1 ? '' : 'es'}</FieldHint>
       <FieldHint>Applied model · Select a stretch for its midpoint or a junction for its chainage.</FieldHint>
+      {Array.from(new Map(roads.filter(r => !r.first.corridorId).flatMap(r => [...r.junctions]))).map(([id, j]) =>
+        <Button key={id} size="sm" variant="outline" className={row} aria-label={'Edit native junction ' + j.name}
+          aria-pressed={s.native.target?.kind === 'junction' && s.native.target.id === id}
+          disabled={!!s.saving || s.native.saving} onClick={() => s.openNative('junction', id)}>
+          <Split />Edit junction · {j.name}
+        </Button>)}
       {warnings.map((message, i) => <span key={i} className="text-(--mutiny-warning)">{message}</span>)}
       {roads.map(({ first, stretches, junctions }) => {
         const { name, roadId, corridorId } = first
@@ -104,16 +110,22 @@ export function RoadNetworkPanel({ s, show, applied, searching }: {
           const design = target.design
           const focus = () => {
             // On a side road the axis begins inside the main pavement, before the first constructed section.
-            show(stationMm < design.startStationMm + (design.tie?.setbackMm ?? 0) ? 'Junction' : 'Sections')
+            const mode = stationMm < design.startStationMm + (design.tie?.setbackMm ?? 0) ? 'Junction' : 'Sections'
+            if (s.native.target) s.modeTo(mode)
+            else show(mode)
             s.seek(stationMm)
           }
-          if (target.id === s.road?.id && !s.dirty && !s.networkDraft) focus()
+          if (!s.native.target && target.id === s.road?.id && !s.dirty && !s.networkDraft) focus()
           else s.choose(target, undefined, focus)
         }
         return <div key={roadId} role="group" aria-label={name} className="flex min-w-0 flex-col border-t border-(--mutiny-border) pt-1">
           <div className="flex flex-wrap justify-between gap-x-2 px-1">
-            <strong>{name}</strong><span className="text-(--mutiny-muted)">{corridorId === undefined ? 'Native · read only' : 'Civil'}</span>
+            <strong>{name}</strong><span className="text-(--mutiny-muted)">{corridorId === undefined ? 'Native' : 'Civil'}</span>
           </div>
+          {corridorId === undefined && <Button size="sm" variant="outline" className={row}
+            aria-label={'Edit native road ' + name} disabled={!!s.saving || s.native.saving}
+            aria-pressed={s.native.target?.kind === 'road' && s.native.target.id === roadId}
+            onClick={() => s.openNative('road', roadId)}><Route />Edit road</Button>}
           {[...junctions].map(([id, j]) => <Button key={id} size="sm" variant="ghost" className={row} disabled={disabled}
             aria-label={name + ' at ' + metres(j.stationMm) + ' m · ' + j.name} onClick={() => visit(j.stationMm)}>
             <Split /><span>{j.name} · {metres(j.stationMm)} m</span>

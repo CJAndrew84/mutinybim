@@ -44,6 +44,7 @@ async function seed() {
 async function run() {
   if (source && (await stat(source)).isDirectory()) directory = source
   const model = await seed()
+  const native = directory && (await readdir(directory, { withFileTypes: true })).some(f => f.isFile() && f.name === 'native.json')
   await rm(site, { recursive: true, force: true })
   await mkdir(site, { recursive: true })
   await buildEditorDemo({ entry: path.join(entryDir, 'entry.tsx'), outDir: dist, plugins: [local], fileWorker: true, cssSources: [entryDir] })
@@ -69,6 +70,7 @@ async function run() {
     writeFile(path.join(site, 'index.html'), `<!doctype html>
 <html lang="en-GB"><head><meta charset="utf-8"><title>Civil infrastructure · MutinyBIM</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
+${native ? '<meta name="civil-native-stage" content="available">' : ''}
 <link rel="icon" type="image/svg+xml" href="/assets/bim-ui/mutiny-icon.svg">
 <link rel="stylesheet" href="/dist/styles.css"></head>
 <body><div id="app"><p role="status">Opening your local civil model…</p></div><script type="module" src="/dist/app.js"></script></body></html>`),
@@ -78,7 +80,7 @@ async function run() {
     for (const file of await readdir(directory, { withFileTypes: true })) {
       if (!file.isFile() || file.name === 'model.json' || !/^[a-z0-9_.-]+\.(json|frag)$/i.test(file.name)) continue
       const src = path.resolve(directory, file.name)
-      if (['existing.json', 'studies.json', 'coordination.json', 'assemblies.json'].includes(file.name)) readModelSnapshot(await readFile(src, 'utf8'), src)
+      if (['existing.json', 'studies.json', 'coordination.json', 'assemblies.json', 'native.json'].includes(file.name)) readModelSnapshot(await readFile(src, 'utf8'), src)
       await copy(src, file.name)
     }
   }

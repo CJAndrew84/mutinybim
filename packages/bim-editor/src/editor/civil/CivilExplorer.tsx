@@ -75,22 +75,22 @@ export function CivilExplorer({ s, layers, hidden, hide, show = s.modeTo }: Laye
   })), [s.roads])
   const roads = alignments.filter(({ road }) => matches(road.id === s.road?.id ? s.design.name : road.design.name))
   const applied = useAppliedRoads(s.model, filter)
-  const strings = s.strings.filter(path => matches(path.name))
-  const assemblies = s.design.assemblies?.filter(p => matches(p.definition.name + ' ' + p.id + ' ' + p.side)) ?? []
-  const assets = s.design.assets?.filter(a => matches(a.id + ' ' + a.kind)) ?? []
+  const strings = s.native.target ? [] : s.strings.filter(path => matches(path.name))
+  const assemblies = s.native.target ? [] : s.design.assemblies?.filter(p => matches(p.definition.name + ' ' + p.id + ' ' + p.side)) ?? []
+  const assets = s.native.target ? [] : s.design.assets?.filter(a => matches(a.id + ' ' + a.kind)) ?? []
   const draftNetwork = s.networkDraft
   const networks = s.networks.filter(n => n.id !== draftNetwork?.id && matches(n.name + ' ' + serviceLabel(n.serviceKind)))
   const showDraft = draftNetwork && matches(draftNetwork.design.name + ' ' + services[draftNetwork.design.service])
   const networkCount = networks.length + (showDraft ? 1 : 0)
   const grounds = s.grounds.filter(g => matches(g.name))
   const references = layers.filter(layer => matches(layer.name))
-  const draft = !s.road && matches(s.design.name)
+  const draft = !s.native.target && !s.road && matches(s.design.name)
   const empty = !draft && !roads.length && !applied && !strings.length && !assemblies.length && !assets.length && !networkCount && !grounds.length && !references.length
   return <section aria-label="Civil project explorer" className="@container/browser flex min-w-0 flex-col gap-2 text-xs">
     <Input type="search" placeholder="Search civil objects" aria-label="Search civil objects" className="h-8 text-xs"
       value={query} onChange={e => search(e.target.value)} />
     {empty && <span role="status" className="py-1 text-(--mutiny-muted)">No matching civil objects.</span>}
-    <LayoutSection surface="rail" id="civil-alignments" title="Alignments" meta={roads.length + Number(draft)}
+    <LayoutSection surface="rail" id="civil-alignments" title={s.native.target ? 'Corridor alignments' : 'Alignments'} meta={roads.length + Number(draft)}
       action={<Button size="icon-sm" variant="ghost" aria-label="New alignment" title="New alignment"
         disabled={!!s.saving} onClick={() => { search(''); s.choose() }}><Plus /></Button>}>
       <div className={list}>
@@ -98,7 +98,7 @@ export function CivilExplorer({ s, layers, hidden, hide, show = s.modeTo }: Laye
           <Spline size={15} /><span className="truncate">{s.design.name}</span><span className="ml-auto">New</span>
         </Button>}
         {roads.map(({ road, length, Icon }) => {
-          const active = s.road?.id === road.id
+          const active = !s.native.target && s.road?.id === road.id
           const d = active ? s.design : road.design
           return <Button key={road.id} variant="ghost" size="sm" aria-pressed={active} title={d.name}
             onClick={() => {
@@ -114,7 +114,7 @@ export function CivilExplorer({ s, layers, hidden, hide, show = s.modeTo }: Laye
             </span>
           </Button>
         })}
-        {!filter && <Button size="sm" variant="ghost" className="h-auto w-full justify-start px-1.5 py-2 text-xs font-normal whitespace-normal"
+        {!filter && !s.native.target && <Button size="sm" variant="ghost" className="h-auto w-full justify-start px-1.5 py-2 text-xs font-normal whitespace-normal"
           title="Duplicate active design" disabled={!!s.saving} onClick={() => s.choose(undefined, {
             ...s.design, junction: undefined, openings: undefined, tie: undefined, name: s.design.name.slice(0, 111) + ' copy',
           })}><Copy /> Duplicate alignment</Button>}

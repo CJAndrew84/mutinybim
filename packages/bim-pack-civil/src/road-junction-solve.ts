@@ -263,6 +263,25 @@ export function roadCorners(elements: Elements, junctionId?: string): RoadCorner
   return recordsOfKinds(elements, [ROAD_CORNER_KIND]).flatMap((el) => { const c = isLiveElement(el) ? readRoadCorner(el) : null; return c && (junctionId === undefined || c.junctionId === junctionId) ? [c] : []; }).sort((a, b) => a.id.localeCompare(b.id));
 }
 
+/** What a corner strip stores: the through road's strip, measured from the lane edge. */
+export function cornerStripSection({ strip, innerMm, innerRiseMm }: OuterStrip) {
+  const round = (n: number): number => Math.round(n * 1000) / 1000 + 0;
+  return {
+    use: strip.use, innerMm: round(innerMm), widthMm: strip.widthMm, innerRiseMm: round(innerRiseMm), riseMm: strip.riseMm,
+    ...(strip.depthMm !== undefined ? { depthMm: strip.depthMm } : {}),
+  };
+}
+
+/** Layout, lint and editing compare the same stored quantities. */
+export function cornersMatch(elements: Elements, junctionId: string, solved: SolvedJunction): boolean {
+  const stored = roadCorners(elements, junctionId);
+  if (stored.length !== solved.outer.length * 2) return false;
+  return (["left", "right"] as const).every((corner) => solved.outer.every((o) => {
+    const want = cornerStripSection(o);
+    return stored.some((c) => c.corner === corner && c.use === want.use && (["innerMm", "widthMm", "innerRiseMm", "riseMm"] as const).every((k) => Math.abs(c[k] - want[k]) <= 1) && c.depthMm === want.depthMm);
+  }));
+}
+
 type Solved = ReadonlyMap<string, SolvedJunction | { readonly refused: string }>;
 type Owner = Pick<RoadJunction, "id" | "name" | "throughRoadId">;
 type Claim = SolvedJunction["opening"] & { readonly owner: Owner };

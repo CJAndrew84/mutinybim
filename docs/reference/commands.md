@@ -639,6 +639,7 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 - depthMm?: number
 - materialId?: string
 - replace?: boolean
+- expectedRevision?: number
 
 ## civil.layout_pool
 
@@ -668,6 +669,7 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 - left: { use: "lane"|"shoulder"|"parking"|"cycle_lane"|"median"|"gutter"|"curb"|"sidewalk"|"verge"; name?: string; widthMm: number; fallPct?: number; stepMm?: number; depthMm?: number; materialId?: string }[]
 - right: { use: "lane"|"shoulder"|"parking"|"cycle_lane"|"median"|"gutter"|"curb"|"sidewalk"|"verge"; name?: string; widthMm: number; fallPct?: number; stepMm?: number; depthMm?: number; materialId?: string }[]
 - replace?: boolean
+- expectedRevision?: number
 
 ## civil.layout_storm
 

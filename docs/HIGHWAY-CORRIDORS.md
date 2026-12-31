@@ -38,11 +38,22 @@ The through alignment is **Dale Road** from Ch. 1080.000 to 1320.000. **Mill Lan
 
 In **Browser → Civil**, expand **Road network**. Proposed has two roads, one junction and three stretches. Select a stretch for its midpoint. Select **Dale Road / Mill Lane** under Dale Road to see the cross section at Ch 1200.000 m. Under Mill Lane the same junction opens the junction editor at Ch 0.000 m because its first 5 m lie inside Dale Road. Apply edits to refresh the network. Cancel a discard prompt to keep your current draft.
 
-Native roads appear alongside corridors. Pick a native stretch and enter a chainage to inspect strip offsets and levels. Native sections are read-only here. Use the native road commands to change the strips. Positive offsets are left looking along increasing chainage. When entering a return radius, the Civil side road faces away from the mainline and the native approach faces towards it.
+Native roads appear alongside corridors. Pick a native stretch and enter a chainage to inspect strip offsets and levels. Positive offsets are left looking along increasing chainage. When entering a return radius, the Civil side road faces away from the mainline and the native approach faces towards it.
 
 **Unjoined** identifies a potential plan crossing without a modelled junction. Check the levels before acting. An omitted junction can indicate a stale opening or tie. Review the affected designs before reapplying. The network does not join crossing geometry automatically or add any material quantities.
 
 In a script, call `civil.roadNetwork(ctx)` with `reads: { all: true }`, or read all components, levels, road strips, junctions, corners and `civil.corridor` records. Use `edge.corridorId` to locate an editable corridor. For a native edge, `edge.roadId` identifies the strip group. Graph ids are opaque. Neither kind of road needs a duplicate in the other format.
+
+### Edit an existing native road
+
+Open [Native roads · practice](https://mutinybim-highways.netlify.app/?stage=native) directly, or choose it from the model stage list under **Files**. This synthetic R08 exercise follows the original axes, with constant lane widths taken at the junction, 1.85 m example footways and grade breaks sampled along the vertical curves. Use Proposed for the original tapers, corridor profiles and linked reference models. Each stage saves separately.
+
+1. In **Road network**, choose **Edit road** for Dale Road. The applied stretch buttons remain available for inspecting saved sections while you work.
+2. Change the first left lane from 5 to 5.2 m, keeping its 2.5% fall and 475 mm depth. At Ch 1140 m, review the surface section. The outer edge is 130 mm below the axis. The lane preview covers 1,248 m² and 592.8 m³ over 240 m. These are native layout quantities before any engineering approval.
+3. Choose **Apply road**. Wait for **Saved locally** in the static editor. **3D** opens the applied model. Return to the Civil tab to continue.
+4. Choose **Edit junction** and change the left return from 6.2 to 7.2 m. Check the through and side tangencies and the unchanged right radius, then choose **Apply junction**. Use **Save JSON** to keep the applied model.
+
+You can edit names, start and end chainages, strip width, fall, step and depth. Blank start and end follow the existing alignment. Positive fall slopes down away from the centreline on either side. A positive step rises from the preceding edge. The native editor keeps the axis, strip order, uses and materials. It does not add or remove strips or edit the alignment geometry. If an edit would invalidate a connection, correct the draft before applying. If another edit changes the saved revision, check the latest model before re-entering your changes.
 
 ### Edit the junction
 
@@ -100,11 +111,18 @@ Use [civil-junction](../packages/bim-script/examples/civil-junction.ts) on a bla
 
 Run `npm ci` and `node --import tsx scripts/build-civil-static.ts` to create a blank metric project under `dist/civil-static`. Serve this directory at the root of an HTTPS site or on localhost. The root Netlify configuration uses this build. To preload a project, pass a model JSON path or a dedicated public data directory as the final argument, or set `CIVIL_MODEL_PATH`. Use the connected data files for this release if rebuilding the hosted example.
 
-The directory requires `model.json`. It can contain `existing.json`, `studies.json`, `coordination.json`, `assemblies.json`, `references.json` and the named Fragments files. Keep unrelated files out of this directory. The build copies JSON and Fragments into the public deployment. Each model ID gets its own browser storage slot. Use a new ID to publish a new baseline without overwriting local work.
+The directory requires `model.json`. It can contain `native.json`, `existing.json`, `studies.json`, `coordination.json`, `assemblies.json`, `references.json` and the named Fragments files. Keep unrelated files out of this directory. The build copies JSON and Fragments into the public deployment. Each model ID gets its own browser storage slot. Use a new ID to publish a new baseline without overwriting local work.
+
+To add the optional native practice stage to a copy of the Mill Lane Proposed data directory, run the following from the repository root. Keep the original source model and its references in the directory. The generator checks the expected synthetic site and both road axes before writing.
+
+```sh
+node --import tsx scripts/build-mill-lane-native.ts /path/to/mill-lane/model.json /path/to/mill-lane/native.json
+node --import tsx scripts/build-civil-static.ts /path/to/mill-lane
+```
 
 The browser build runs the MutinyBIM editor and model synchronisation in one tab. Shared projects, server-backed collaboration and remote MCP connections require a separate model server. The current Civil script kit works through the standard MCP check, preview and apply tools. It is not exposed as a public write endpoint on this site.
 
-The hosted example also includes a plan file for each stage. To add this to another linked project, run `python3 scripts/civil-plan.py linked-context.ifc --output Data/project-id.plan.json` before building the web app. Replace `project-id` with the exact local model ID, with letters, numbers, underscores or hyphens. Register the 3D link in `references.json`. The optional converter uses IfcOpenShell, NumPy and Shapely 2. It projects selected triangulated IFC objects in local axes and skips unsupported geometry. Use only reference objects, excluding native roads. The optional `--study` IFC adds a separate layer. Review all visible layers and the data directory before publishing.
+The hosted example also includes plan files for the Existing, Proposed and Studies stages. To add this to another linked project, run `python3 scripts/civil-plan.py linked-context.ifc --output Data/project-id.plan.json` before building the web app. Replace `project-id` with the exact local model ID, with letters, numbers, underscores or hyphens. Register the 3D link in `references.json`. The optional converter uses IfcOpenShell, NumPy and Shapely 2. It projects selected triangulated IFC objects in local axes and skips unsupported geometry. Use only reference objects, excluding native roads. The optional `--study` IFC adds a separate layer. Review all visible layers and the data directory before publishing.
 
 ## Try the Civil workspace in the Showcase
 
