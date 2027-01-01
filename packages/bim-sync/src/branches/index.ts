@@ -22,3 +22,5 @@ export * from "./option-copies";
 export * from "./saved-stage-at";
 export * from "./saved-version-guard";
 export * from "./coordination-store";
+
+export * from "./saved-scenario-heads";

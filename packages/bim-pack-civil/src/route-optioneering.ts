@@ -4,6 +4,7 @@ import { isLiveElement, type ModelState, type Vec2 } from "@permitzip/bim-kernel
 import { filletedPath } from "./roads";
 import { buildCorridor, corridorLengthMm } from "./corridor-geometry";
 import { corridorDesignSchema, type CorridorDesign, type CorridorGeometry } from "./corridor-types";
+import { optimiseRouteProfile, routeProfileSchema, type CrossingAudit } from "./route-profile";
 import { designChecks } from "./design-checks";
 import { GROUND_KIND } from "./corridor-ground";
 import { GRADING_SURFACE_KIND, gradingSurfaceQuery } from "./surfaces";
@@ -19,12 +20,13 @@ export const routeStudySchema = z.strictObject({
   radiusMm: z.number().min(1000).max(1e6), gradePct: z.number().positive().max(20),
   widthMm: z.number().min(1000).max(30000), depthMm: z.number().min(50).max(2000),
   groundIds: z.array(z.string().min(1)).min(1).max(12),
+  vertical: routeProfileSchema.optional(),
 });
 export type RouteStudy = z.infer<typeof routeStudySchema>;
 export type RouteCandidate = {
   name: string; points: readonly Vec2[]; score: number; lengthM: number;
   issues: readonly string[]; design: CorridorDesign | null;
-  cutM3: number | null; fillM3: number | null; crossings: number;
+  cutM3: number | null; fillM3: number | null; crossings: number; crossingAudit?: readonly CrossingAudit[];
 };
 
 function item<T>(items: ArrayLike<T>, index: number): T {
@@ -190,7 +192,7 @@ export function generateRouteOptions(model: ModelState, input: unknown): readonl
     for(let i=1;i<nodes.length;i++){const leg=search(item(nodes,i-1),item(nodes,i),variant.t,variant.r,variant.d,variant.l,heading);if(!leg){failed=true;break;}points.push(...leg.points);ids.push(...leg.ids);score+=leg.score;heading=leg.heading;}
     if(failed)continue;points=simplify(points);ids.forEach(i=>prior[i]=Math.min(20,item(prior,i)+1));
     if(results.some(r=>JSON.stringify(r.points)===JSON.stringify(points)))continue;
-    const issues:string[]=[];let design:CorridorDesign|null=null,cutM3:number|null=null,fillM3:number|null=null;
+    const issues:string[]=[];let design:CorridorDesign|null=null,cutM3:number|null=null,fillM3:number|null=null,crossingAudit:CrossingAudit[]|undefined;
     let lengthM=points.slice(1).reduce((n,q,i)=>n+dist(q,item(points,i))/1000,0);
     try {
       if(points.length>250)throw new Error("Too many tangent intersections for a native corridor.");
@@ -201,9 +203,10 @@ export function generateRouteOptions(model: ModelState, input: unknown): readonl
       const z0=sample(cfg.start.x,cfg.start.y),z1=sample(cfg.finish.x,cfg.finish.y);
       if(z0===null||z1===null)throw new Error("Endpoint terrain unavailable.");
       const length=corridorLengthMm(alignment);
-      if(Math.abs(z1-z0)/length>cfg.gradePct/100)throw new Error("Endpoint grade cannot satisfy the selected limit.");
-      const candidate=corridorDesignSchema.parse({name:"AlignFinder "+variant.name,startStationMm:0,alignment,profile:[{stationMm:0,elevationMm:z0},{stationMm:length,elevationMm:z1}],intervalMm:Math.min(step/4,2000),template:[{offsetMm:-cfg.widthMm/2,deltaMm:0},{offsetMm:0,deltaMm:0},{offsetMm:cfg.widthMm/2,deltaMm:0}],depthMm:cfg.depthMm});
-      const geometry=buildCorridor(candidate);
+      if(!cfg.vertical&&Math.abs(z1-z0)/length>cfg.gradePct/100)throw new Error("Endpoint grade cannot satisfy the selected limit.");
+      let candidate=corridorDesignSchema.parse({name:"AlignFinder "+variant.name,startStationMm:0,alignment,profile:[{stationMm:0,elevationMm:z0},{stationMm:length,elevationMm:z1}],intervalMm:Math.min(step/4,2000),template:[{offsetMm:-cfg.widthMm/2,deltaMm:0},{offsetMm:0,deltaMm:0},{offsetMm:cfg.widthMm/2,deltaMm:0}],depthMm:cfg.depthMm});
+      let geometry=buildCorridor(candidate);
+      if(cfg.vertical){const solved=optimiseRouteProfile(candidate,sample,cfg.vertical,cfg.gradePct);candidate=solved.design;geometry=solved.geometry;crossingAudit=solved.crossings;}
       // Verify native centreline and entire sampled cross-section against the
       // exclusion envelope and known ground; no candidate writes on failure.
       const axis=geometry.sections.map(s=>s.axis??item(s.points,1));
@@ -213,7 +216,7 @@ export function generateRouteOptions(model: ModelState, input: unknown): readonl
       const findings=designChecks(candidate);issues.push(...findings.map(f=>JSON.stringify(f)));
       design=candidate;lengthM=length/1000;cutM3=cut;fillM3=fill;
     } catch(e){issues.push(e instanceof Error?e.message:"Native geometry fitting failed.");}
-    results.push({name:variant.name,points,score,lengthM,issues,design,cutM3,fillM3,crossings:cfg.constraints.filter(c=>!c.exclude&&points.some((p,i)=>i>0&&intersects(item(points,i-1),p,c.min,c.max))).length});
+    results.push({name:variant.name,points,score,lengthM,issues,design,cutM3,fillM3,crossingAudit,crossings:cfg.constraints.filter(c=>!c.exclude&&points.some((p,i)=>i>0&&intersects(item(points,i-1),p,c.min,c.max))).length});
   }
   return results;
 }

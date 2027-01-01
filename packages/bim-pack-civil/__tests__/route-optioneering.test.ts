@@ -21,3 +21,10 @@ test("blocked endpoint, unmeasured ground and oversized grid refuse safely",()=>
   expect(generateRouteOptions(model,{...study,constraints:[{min:{x:-45000,y:-5000},max:{x:-35000,y:5000},exclude:true,weight:1}]})).toEqual([]);
   expect(()=>generateRouteOptions(model,{...study,stepMm:1000,marginMm:200000})).toThrow(/30,000 cells/);
 });
+test("profile optimiser screens explicit clearances and refuses infeasible vertical constraints",()=>{
+  const vertical={knotSpacingMm:10000,minCurveMm:5000,maxDepartureMm:6000,crossings:[{id:"test-crossing",kind:"utility" as const,min:{x:-3000,y:-15000},max:{x:3000,y:15000},levelMm:1000,clearanceMm:500,deckMm:0,direction:"under" as const}]};
+  const routes=generateRouteOptions(model,{...study,vertical});
+  expect(routes.some(r=>r.design&&r.crossingAudit?.some(a=>a.pass&&a.minimumClearanceMm>=500))).toBe(true);
+  const impossible=generateRouteOptions(model,{...study,vertical:{...vertical,crossings:vertical.crossings.map(c=>({...c,clearanceMm:50000}))}});
+  expect(impossible.every(r=>!r.design)).toBe(true);
+});

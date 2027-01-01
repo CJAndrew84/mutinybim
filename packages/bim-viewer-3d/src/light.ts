@@ -21,3 +21,5 @@ export * from "./wheel-zoom";
 export * from "./walk-keys";
 export * from "./device-profile";
 export * from "./reference-replaced";
+
+export * from "./solid-pose";

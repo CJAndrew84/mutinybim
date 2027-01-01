@@ -18,7 +18,8 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`civil.exchange`](#civilexchange): Serialise the visible civil model slice.
 - [`civil.readAlignments`](#civilreadalignments): Supply local startLevelMm and endLevelMm for horizontal-only CAD alignments.
 - [`civil.roadTracking`](#civilroadtracking): Sweep a vehicle on a saved road.
-- [`civil.routeOptions`](#civilrouteoptions): Search weighted native terrain for concept alignment alternatives, including exclusion rectangles and mandatory nodes.
+- [`civil.routeOptions`](#civilrouteoptions): Search weighted native terrain for concept alignment alternatives, including exclusion rectangles, mandatory nodes, optional grade-limited profile optimisation and crossing clearance screening.
+- [`civil.alignFinderNative`](#civilalignfindernative): Transfer local AlignFinder Geometry JSON with two WGS84/local millimetre controls and independent third check.
 - [`civil.corridors`](#civilcorridors): List the saved civil corridors in the script's model slice.
 - [`civil.corridor`](#civilcorridor): Report chainages, cross sections (mm), gradient, areas (m²) and pavement volume (m³).
 - [`civil.corridorFromLandXml`](#civilcorridorfromlandxml): Read a single continuous LandXML alignment and vertical profile, including supported clothoids and MutinyBIM superelevation controls.
@@ -1209,7 +1210,7 @@ export default defineScript({
 
 ## civil.routeOptions
 
-Search weighted native terrain for concept alignment alternatives, including exclusion rectangles and mandatory nodes. Model millimetres, explicit terrain IDs. Fitted candidates return a native corridor design; refused fits carry issues and no design. Read only; save a shortlisted candidate in a separate native option branch.
+Search weighted native terrain for concept alignment alternatives, including exclusion rectangles, mandatory nodes, optional grade-limited profile optimisation and crossing clearance screening. Model millimetres, explicit terrain IDs. Fitted candidates return a native corridor design; refused fits carry issues and no design. Read only; save a shortlisted candidate in a separate native option branch.
 
 ```ts
 routeOptions(ctx: ScriptContext, study: CivilRouteStudy): readonly CivilRouteCandidate[]
@@ -1228,6 +1229,34 @@ export default defineScript({
   run(ctx) {
     const routes = civil.routeOptions(ctx, { start:{x:-95000,y:-50000}, finish:{x:95000,y:-50000}, via:[], constraints:[], stepMm:5000, marginMm:20000, radiusMm:5000, gradePct:6, widthMm:6000, depthMm:350, groundIds:["r08-TR-S"] });
     ctx.report("Concept routes",routes.map(r=>({name:r.name,lengthM:r.lengthM,issues:r.issues,cutM3:r.cutM3,fillM3:r.fillM3})));
+  },
+});
+```
+
+</details>
+
+## civil.alignFinderNative
+
+Transfer local AlignFinder Geometry JSON with two WGS84/local millimetre controls and independent third check. Explicit vertical datum offset. Rejects strategic/unresolved routes and missing terrain. Returns sampled concept corridor design without altering the model.
+
+```ts
+alignFinderNative(ctx: ScriptContext, study: CivilAlignFinderTransfer): CivilAlignFinderResult
+```
+
+Topics: civil, AlignFinder, coordinate control, concept import, route transfer
+
+<details><summary>Example script</summary>
+
+```ts
+import { defineScript, units, routes, parts, building, equipment, documents, markups, drafting, checks, electrical, plumbing, mechanical, civil, rendering, branches } from "@permitzip/bim-script";
+export default defineScript({
+  kind: "layout",
+  reads: { kinds: ["civil.corridor_ground"] },
+  parameters: {},
+  run(ctx) {
+    const evidenceJson = JSON.stringify({concept_only:true,strategic:false,source:"Synthetic local study",projection:"Local concept controls",alignment:[[-1,53,0],[-0.9999,53,0]],length_m:6.69,grade_feasible:true,issues:[]});
+    const result = civil.alignFinderNative(ctx, {evidenceJson,controls:[{longitude:-1,latitude:53,xMm:0,yMm:0},{longitude:-0.9999,latitude:53,xMm:6692,yMm:0},{longitude:-1,latitude:53.0001,xMm:0,yMm:11120}],datumOffsetMm:0,toleranceMm:100,widthMm:4000,depthMm:300,maxGradePct:6,groundIds:["project-ground"]});
+    ctx.report("Coordinate check (mm)", result.errorMm);
   },
 });
 ```

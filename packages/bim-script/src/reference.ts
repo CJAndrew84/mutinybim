@@ -19818,10 +19818,17 @@ export interface CivilRouteStudy {
   start:{x:number;y:number}; finish:{x:number;y:number}; via:{x:number;y:number}[];
   constraints:{min:{x:number;y:number};max:{x:number;y:number};weight:number;exclude:boolean}[];
   stepMm:number; marginMm:number; radiusMm:number; gradePct:number; widthMm:number; depthMm:number; groundIds:string[];
+  vertical?: {knotSpacingMm:number; minCurveMm:number; maxDepartureMm:number; startLevelMm?:number; finishLevelMm?:number; crossings:{id:string;kind:"road"|"rail"|"water"|"utility"|"other";min:{x:number;y:number};max:{x:number;y:number};levelMm:number;clearanceMm:number;deckMm:number;direction:"over"|"under"|"auto"}[]};
 }
+export interface CivilAlignFinderTransfer {
+  evidenceJson:string; controls:[{longitude:number;latitude:number;xMm:number;yMm:number},{longitude:number;latitude:number;xMm:number;yMm:number},{longitude:number;latitude:number;xMm:number;yMm:number}];
+  datumOffsetMm:number; toleranceMm:number; widthMm:number; depthMm:number; maxGradePct:number; groundIds:string[];
+}
+export interface CivilAlignFinderResult {design:CivilCorridorDesign; errorMm:number;scale:number;lengthM:number;cutM3:number;fillM3:number;sourceLengthM:number;qualification:string;}
 export interface CivilRouteCandidate {
   name:string; points:readonly {x:number;y:number}[]; score:number; lengthM:number;
   issues:readonly string[]; design:CivilCorridorDesign|null; cutM3:number|null; fillM3:number|null; crossings:number;
+  crossingAudit?:readonly {id:string;kind:string;direction:"over"|"under";minimumClearanceMm:number;requiredMm:number;pass:boolean}[];
 }
 
 /** Numeric millimetres throughout. East is +x, north is +y and elevations use project zero. */

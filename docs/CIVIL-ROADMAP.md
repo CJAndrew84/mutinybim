@@ -657,3 +657,35 @@ The pack read is `civil.route_options` and kit wrapper is `civil.routeOptions`.
 No new MCP tool is introduced. WIP deliverables must be uploaded into the
 authenticated MutinyCDE project; its existing API requires same-origin
 authenticated requests, which the public single-user test bed cannot provide.
+
+### Release gate follow-up — constrained profiles and controlled transfer (1 January 2027)
+
+| Gate | Implemented and checked in this iteration | Still outstanding |
+| --- | --- | --- |
+| AlignFinder parity | Native PVI optimisation with terrain departure, terminal levels, grade limits, vertical parabolas and bounded over/under crossing selection; independent three-control local geometry transfer of actual AlignFinder Geometry JSON; launch full existing AlignFinder workspace for strategic research | Native national GIS/AGS/catalogue/strategic multi-section engines, full terminal bearing/transition optimisation, geodetic CRS transformations and complete source parity; external workspace is not a native port |
+| Detailed design | Native corridor creation, frozen versions, exact registered scenario preview; crossing clearances audited at sampled sections | Automated junction tie-in, drainage hydraulic redesign, dimensioned bridges/culverts and detailed assemblies |
+| Hosted scenarios | Generic authenticated-reader exact-head adapter uses existing registered-version and branch-list protocol; missing or wrong readers refused in local R08 protocol test | Hosted UI and historical full-state readers, deployed multi-user/revocation acceptance and durable scenario catalogues |
+| 3D comparison | Existing native model solid registry, common origin/camera and bounded displayed/total solids count | Linked IFC federation in snapshot panels, physical GPU and interactive acceptance |
+| Appraisal | Grade/clearance screening, formation cut/fill, user-sourced cut/fill and carbon rates and indicative workdays alongside pavement subtotals | Detailed batters/overlap/haulage, all discipline clashes, regulatory and hydraulic verification and critical-path programme |
+| CDE | Review schema v3 includes unverified project/activity references, exact saved pins, WIP appraisal and rationale | Authentication and server-side validation/ingestion in MutinyCDE, durable approval and programme-object links. Static test bed must not mint credentials or approve designs. |
+
+R08 synthetic proposed seed revision 1, the previous 5 m search grid, radius and
+width, with 15 m PVI spacing, 8 m vertical curves and 8 m departure envelope.
+Balanced 194.636 m / cut 89.596 m³ / fill 41.478 m³; terrain priority 196.912 m /
+cut 83.567 m³ / fill 37.392 m³; constraint avoidance 198.751 m / cut 88.336 m³ /
+fill 41.461 m³. Synthetic utility footprint at level zero, 250 mm required clearance:
+all three selected under with 368.641 to 370 mm sampled clearance. These are
+screening assumptions, not utility verification or a designed structure.
+Synthetic geographic transfer measured 55.000 m, independent check 0.312 mm;
+corrupted third control and strategic source refused. Native model solid registry
+count changed 72 to 73; linked IFC fragments are not counted. Main canonical
+snapshot unchanged, one native branch corridor added, both IFC4.3 writes parsed
+with zero dangling STEP references and writer warnings, geometry signatures
+different. The authorized exact-head protocol reader preview succeeded and
+missing/wrong readers were refused. Local Chromium was unavailable (wrapper
+without executable), so browser/GPU acceptance remains open. The package-level
+guard/test run has no passing result yet. Reproduce:
+`node --import tsx scripts/check-mill-lane-route.ts /path/to/synthetic-model.json`.
+
+The detached preview now explicitly evaluates schema features supported by its
+installed reader; it does not override a server's write permissions or commit.

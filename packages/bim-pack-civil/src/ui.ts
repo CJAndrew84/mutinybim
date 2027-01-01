@@ -96,3 +96,5 @@ export { proposeDiversions } from "./drainage-diversions";
 export { diversionGeometry } from "./storm-diversion-records";
 export * from "./alignfinder-evidence";
 export * from "./route-optioneering";
+
+export * from "./alignfinder-native";

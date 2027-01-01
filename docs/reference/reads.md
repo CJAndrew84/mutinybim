@@ -10,6 +10,7 @@ What the add-ons let a script read with `ctx.read("<id>", input)`. A read never 
 | `bim_plumbing_catalog` | Pipe types, pipe systems' looks and sizing |
 | `bim_propose_links_from_text` | Circuits proposed from typed circuit numbers |
 | `bim_read_panel` | A panel's slots |
+| `civil.alignfinder_native` | Transfer local AlignFinder geometry using three coordinate controls |
 | `civil.alignment_records` | Read alignment transfer JSON |
 | `civil.assembly_library` | Browse civil components and assemblies |
 | `civil.assembly_schedule` | Measure corridor components |

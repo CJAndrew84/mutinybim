@@ -9564,11 +9564,20 @@ export default defineScript({
   },
   {
     name: "civil.routeOptions",
-    summary: "Search weighted native terrain for concept alignment alternatives, including exclusion rectangles and mandatory nodes. Model millimetres, explicit terrain IDs. Fitted candidates return a native corridor design; refused fits carry issues and no design. Read only; save a shortlisted candidate in a separate native option branch.",
+    summary: "Search weighted native terrain for concept alignment alternatives, including exclusion rectangles, mandatory nodes, optional grade-limited profile optimisation and crossing clearance screening. Model millimetres, explicit terrain IDs. Fitted candidates return a native corridor design; refused fits carry issues and no design. Read only; save a shortlisted candidate in a separate native option branch.",
     signature: "routeOptions(ctx: ScriptContext, study: CivilRouteStudy): readonly CivilRouteCandidate[]",
     example: layout(`    const routes = civil.routeOptions(ctx, { start:{x:-95000,y:-50000}, finish:{x:95000,y:-50000}, via:[], constraints:[], stepMm:5000, marginMm:20000, radiusMm:5000, gradePct:6, widthMm:6000, depthMm:350, groundIds:["r08-TR-S"] });
     ctx.report("Concept routes",routes.map(r=>({name:r.name,lengthM:r.lengthM,issues:r.issues,cutM3:r.cutM3,fillM3:r.fillM3})));`, '{ kinds: ["civil.corridor_ground"] }'),
     topics: ["civil", "route optioneering", "AlignFinder", "alternatives", "constraint weighted route", "concept alignment", "cut fill"],
+  },
+  {
+    name: "civil.alignFinderNative",
+    summary: "Transfer local AlignFinder Geometry JSON with two WGS84/local millimetre controls and independent third check. Explicit vertical datum offset. Rejects strategic/unresolved routes and missing terrain. Returns sampled concept corridor design without altering the model.",
+    signature: "alignFinderNative(ctx: ScriptContext, study: CivilAlignFinderTransfer): CivilAlignFinderResult",
+    example: layout(`    const evidenceJson = JSON.stringify({concept_only:true,strategic:false,source:"Synthetic local study",projection:"Local concept controls",alignment:[[-1,53,0],[-0.9999,53,0]],length_m:6.69,grade_feasible:true,issues:[]});
+    const result = civil.alignFinderNative(ctx, {evidenceJson,controls:[{longitude:-1,latitude:53,xMm:0,yMm:0},{longitude:-0.9999,latitude:53,xMm:6692,yMm:0},{longitude:-1,latitude:53.0001,xMm:0,yMm:11120}],datumOffsetMm:0,toleranceMm:100,widthMm:4000,depthMm:300,maxGradePct:6,groundIds:["project-ground"]});
+    ctx.report("Coordinate check (mm)", result.errorMm);`, '{ kinds: ["civil.corridor_ground"] }'),
+    topics: ["civil","AlignFinder","coordinate control","concept import","route transfer"],
   },
   {
     name: "civil.corridors",
