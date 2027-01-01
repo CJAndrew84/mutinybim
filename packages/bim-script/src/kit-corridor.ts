@@ -38,7 +38,7 @@ export interface CivilExistingStudy {
   objective: "balanced" | "cost" | "carbon" | "excavation" | "reuse";
   rates: { pipeCostM: number; pipeCarbonM: number; trenchCostM3: number; trenchCarbonM3: number; nodeCost: number; nodeCarbon: number };
   decisions: { id: string; action: "Retain" | "Reuse" | "Adjust" | "Extend" | "Divert" | "Replace" | "Abandon" | "Remove"; note: string }[];
-  replaceRoad: boolean; reuseGullies: boolean;
+  replaceRoad: boolean; reuseGullies: boolean; divert?: boolean;
 }
 export interface CivilDrainageSettings {
   existing?: CivilExistingStudy;

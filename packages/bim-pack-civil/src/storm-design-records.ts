@@ -7,7 +7,8 @@ import type { DrainageJob, DrainageSettings, UtilityRoute } from "./drainage-pla
 import { CIVIL_PARAM } from "./ids";
 import { stagePipeNetworks } from "./landxml-networks";
 import { networkMaterials } from "./network-design";
-import { stormLayoutSchema, stormNetwork } from "./storm-layout";
+import { stormLayoutSchema } from "./storm-layout";
+import { diversionMember, diversionNetwork, diversionProjection } from "./storm-diversion-records";
 
 const text = z.string().trim().min(1).max(160);
 const number = z.number().finite();
@@ -49,17 +50,20 @@ const saved = z.strictObject({
     connection: text.optional(), reused: z.array(text).max(200), combined: number.nonnegative(),
     flags: number.int().nonnegative(), unresolvedExits: number.int().nonnegative(),
   }).optional(),
+  diversions: z.array(diversionMember).max(10000).optional(),
   flows: z.array(z.strictObject({ name: text, flow: number.nonnegative(), capacity: number.positive(), outside: number.positive() })).max(5000),
 });
 export type StormRecord = z.infer<typeof saved>;
 
-export function recordFor(job: DrainageJob, levelId: string, utilities: UtilityRoute[], geometry: string): StormRecord {
+export function recordFor(input: DrainageJob, levelId: string, utilities: UtilityRoute[], geometry: string): StormRecord {
+  const { job, diversions } = diversionProjection(input);
   // Grid metres to model millimetres. Match native 0.001 mm precision before
   // comparing coincident sump and pipe inverts.
   const mm = (m: number) => Math.round(m * 1e6) / 1000;
   const height = (z: number) => mm(z - job.Origin.z);
   const kind = { Gully: "catchBasin", Manhole: "manhole", Outfall: "outfall" };
   return saved.parse({
+    diversions,
     assessment: job.Assessment && {
       connection: job.Assessment.connection, reused: job.Assessment.reused.map(n => n.id),
       combined: job.Assessment.hydraulics.combined + job.Assessment.separateLps,
@@ -117,7 +121,8 @@ export function nativeStorm(reader: TrackedReader, record: StormRecord) {
   const level = reader.get(asElementId(layout.levelId ?? ""));
   if (level.kind !== "level") refuse("wrong_kind", "The highway drainage datum is missing.");
   const items: Record<string, BimElement> = { [level.id]: level };
-  const { touched } = stagePipeNetworks(reader, items, layout, [stormNetwork(layout)], []);
+  const diversions = new Map(record.diversions?.map(member => [member.name, member]));
+  const { touched } = stagePipeNetworks(reader, items, layout, [diversionNetwork(layout, diversions)], []);
   const flows = new Map(record.flows.map(p => [p.name, p]));
   const material = settings.material.toLowerCase();
   const pipeMaterial = material === "hdpe" || material === "pvc" || material === "ductile"
@@ -133,9 +138,16 @@ export function nativeStorm(reader: TrackedReader, record: StormRecord) {
     } else if (item.kind === "run_segment" && item.size.shape === "pipe") {
       const info = flows.get(String(item.values?.["civil.pipe_name"]));
       if (!info) refuse("invalid_value", "Missing highway pipe data.", [id]);
+      const diversion = diversions.get(info.name);
       members.set(id, { ...item, size: { ...item.size, ...pipeMaterial }, values: { ...item.values,
-        [CIVIL_PARAM.manningN]: settings.n, [OUTER_DIAMETER_KEY]: info.outside,
+        ...(diversion && { "civil.diversion_role": diversion.role, "civil.diversion_source": diversion.source }),
+        [CIVIL_PARAM.manningN]: diversion?.n ?? settings.n, [OUTER_DIAMETER_KEY]: info.outside,
         "civil.design_flow_lps": info.flow, "civil.design_capacity_lps": info.capacity, "civil.design_material": settings.material } });
+    } else if (item.kind === "part" && item.mark && diversions.has(item.mark)) {
+      const info = diversions.get(item.mark);
+      if (!info) refuse("invalid_value", "Missing diverted structure data.", [id]);
+      members.set(id, { ...item, values: { ...item.values, "civil.diversion_role": info.role,
+        "civil.diversion_source": info.source, "civil.design_flow_lps": info.flow } });
     } else members.set(id, item);
   }
   return members;

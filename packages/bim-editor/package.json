@@ -660,5 +660,8 @@
     "@permitzip/bim-moves": {
       "optional": true
     }
+  },
+  "dependencies": {
+    "@fileops/swmm-wasm-web": "0.0.4"
   }
 }

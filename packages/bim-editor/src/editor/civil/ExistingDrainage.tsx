@@ -151,6 +151,8 @@ function Study({ model, p, job, update, reject, setPreview, demo, study }: Props
     <Button size="sm" variant="outline" aria-pressed={study.replaceRoad}
       onClick={() => change({ replaceRoad: !study.replaceRoad })}>{study.replaceRoad ? 'Replace existing road runoff' : 'Add to existing runoff'}</Button>
     <FieldHint>{study.replaceRoad ? 'All existing local areas are replaced. Off-site flows remain.' : 'All existing areas and off-site flows remain.'}</FieldHint>
+    <Button size="sm" variant="outline" aria-pressed={!!study.divert}
+      onClick={() => change({ divert: !study.divert })}>Automatic diversions · {study.divert ? 'On' : 'Off'}</Button>
     <Button size="sm" variant="outline" aria-pressed={study.reuseGullies}
       onClick={() => change({ reuseGullies: !study.reuseGullies })}>Consider existing gullies · {study.reuseGullies ? 'On' : 'Off'}</Button>
     <details>
@@ -247,7 +249,7 @@ function Study({ model, p, job, update, reject, setPreview, demo, study }: Props
       <Button size="sm" variant="outline" onClick={() => save('existing-survey', network)}>Survey JSON</Button>
       <Button size="sm" variant="outline" onClick={() => save('existing-assessment', {
         status: 'REVIEW ONLY', project: model.modelId, revision: model.revision, settings: p, baseline,
-        option: job?.Search, assessment: a, proposed, reference, matches: isProposed ? millLaneChanges : undefined,
+        option: job?.Search, assessment: a, diversions: job?.Diversions, proposed, reference, matches: isProposed ? millLaneChanges : undefined,
       })}>Assessment JSON</Button>
     </div>
     {clear}
@@ -258,7 +260,7 @@ export function ExistingDrainage(props: Props) {
   const { model, p, demo, update, reject, disabled } = props
   const file = useRef<HTMLInputElement>(null)
   function start(network: ExistingNetwork, replaceRoad = false) {
-    const existing = { ...existingStudy(network), replaceRoad }
+    const existing = { ...existingStudy(network), replaceRoad, divert: true }
     reviewExisting(civilExchange(model), { ...p, existing })
     update({ existing })
   }

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { DiversionPlan } from "./diversion-types";
 import type { ExistingStudy, ExistingAssessment } from "./existing-types";
 import { z } from "zod";
 import type { civilExchange } from "./civil-exchange";
@@ -91,6 +92,7 @@ export interface DrainagePipe {
 }
 export interface DrainageJob {
   Assessment?: ExistingAssessment;
+  Diversions?: DiversionPlan;
   ProjectId: string;
   Revision: number;
   Status: "REVIEW ONLY";

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { fromCanonical, qty, to } from "@permitzip/bim-units";
-import type { DrainageSettings } from "./drainage-planner";
+import type { DrainageJob, DrainageSettings } from "./drainage-planner";
 import type { ExistingNetwork, HydraulicReport, HydraulicRow, LoadCase } from "./existing-types";
 import { manningFullFlow } from "./manning";
 import { rationalRunoff } from "./runoff";
@@ -181,4 +181,15 @@ export function assessHydraulics(network: ExistingNetwork, settings: DrainageSet
     check({ id, kind: "Outfall", ...flow, capacity: limitLps, overload: false, path: [id] });
   }
   return { rows, warnings, blocked, ...totals };
+}
+
+/** Recheck the actual replacement lengths and gradients using identical loads. */
+export function diversionFlows(network: ExistingNetwork, job: DrainageJob) {
+  const { Settings: settings, Assessment: assessment } = job;
+  const study = settings.existing;
+  if (!study || !assessment) throw Error("Missing existing drainage assessment.");
+  const additions = assessment.reused.map(({ id, flowLps }) => ({ id, flowLps }));
+  if (assessment.connection) additions.push({ id: assessment.connection, flowLps: job.Summary.flow });
+  const replaced = study.replaceRoad ? network.nodes.filter(n => n.areaM2 !== undefined).map(n => n.id) : [];
+  return assessHydraulics(network, settings, { additions, replaced });
 }

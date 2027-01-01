@@ -4,6 +4,35 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
+## Dynamic hydraulics and proposed diversions · 1 January 2027
+
+[How to run the study](HIGHWAY-DRAINAGE.md#automatic-diversions) · [Diversion tests](../packages/bim-pack-civil/__tests__/drainage-diversions.test.ts) · [Routing tests](../packages/bim-editor/__tests__/civil-swmm.test.ts)
+
+- [x] Generate alternatives for each **Divert** decision on the selected option. Relocate structures, reconnect incident runs and retain survey inverts, locked decisions and receiving structures. Record source IDs, replacement lengths, flow, capacity, clearance, cover and unresolved checks.
+- [x] Include replacement geometry in the plan, native 3D network, drainage review IFC 4.3 and schedules. Regenerate after changes to the road, preserve the existing reference, and refuse conflicting locks or edits to owned geometry.
+- [x] Run EPA SWMM 5.2.2 dynamic-wave routing in the browser for the original network, new works alone and the combined network. Compare block and triangular events, tailwater and controlled storage. Review hydrographs, levels, surcharge, flooding and continuity. Export inputs, reports, ID mapping and time series.
+
+### Mill Lane R08 diversion review
+
+The synthetic Proposed test locks **Reuse** on SW-S-P07 and connects at SW-S-MH07. All 17 affected assets received proposals. Moving two manholes and two gullies and rerouting 13 pipes also required reconnections at SW-S-P01 and SW-S-GL01. The 32 replacement legs total 266.60 m. The search identified no negative gaps on these proposals. The minimum gap is only 32 mm. Thirteen source runs miss the 300 mm clearance target, nine miss the 950 mm cover target and five have incomplete surface coverage. These counts overlap. Confirm the two relocated grate positions.
+
+On the Existing road a short route for SW-R-GL01 would have overlapped P-MH014 by 69 mm. The extended search takes four legs around the junction. The remaining 23 mm minimum gap and incomplete surface coverage require review.
+
+| Road model | Divert + reconnect | Replacement legs | Native structures / runs | Combined peak at exits | Routing continuity error |
+| --- | --- | --- | --- | --- | --- |
+| Existing | 13 + 1 | 27 | 68 / 66 | 32.57 L/s | +0.065% |
+| Proposed | 17 + 2 | 32 | 69 / 66 | 36.68 L/s | −0.049% |
+
+The 60 mm/h, 30 min block storm at C = 0.90 used free boundaries, replacement of original road areas and no attenuation. Neither combined run reported surcharge or flooding. SWMM identified a local continuity discrepancy on the lightly wetted SW-S-MH06 branch of 7.25% and 5.89% respectively. Global continuity does not resolve this warning. Both onward routes are unverified.
+
+The diverted branches receive no assigned inflow under the replacement assumption. In a separate sensitivity run, a synthetic 0.5 L/s at each of 24 gullies and SW-M-MH04 exercised all 27 and 32 replacement legs. Combined peaks became 44.87 and 49.18 L/s. This test does not estimate actual upstream flows.
+
+After saving and reopening, changing the left return to 15 m regenerated 24 and 34 replacement legs respectively. The Proposed design retained its receiving chamber and reuse lock. Both managed networks could be removed without altering the original survey.
+
+- [ ] Resolve shortfalls, obtain surveyed boundaries, off-site flows and downstream limits, verify network condition and investigate local continuity before detailed design.
+- [ ] Add calibrated inlet capture and bypass, flow splits, connected surface exceedance paths, physical storage design, detailed construction sequencing and cost ranking using fully routed quantities.
+
+
 ## Existing Drainage Assessment · 1 January 2027
 
 [Assessment walkthrough](HIGHWAY-DRAINAGE.md#existing-drainage-assessment) · [Existing](https://mutinybim-highways.netlify.app/?stage=existing) · [Proposed](https://mutinybim-highways.netlify.app/?stage=proposed) · [Tests](../packages/bim-pack-civil/__tests__/existing-drainage.test.ts)
@@ -28,7 +57,7 @@ The browser exercise applied native networks, saved JSON, selected generated ele
 The focused checks passed 55 tests across 12 suites. Changed-file type checking, ESLint, example generation, dependency licences and the separately repeated kernel timing test passed. The wider change check timed out and the full workspace type check exceeded the available memory. Full CI remains outstanding.
 
 - [ ] Verify survey condition, contributing areas, off-site inflows, utility clearances, proposed diversions, discharge consent and downstream capacity. Resolve cover issues before reuse.
-- [ ] Extend to flow splits, dynamic network routing, inlet bypass, tailwater, storage controls and detailed construction sequencing. The current screening assigns no attenuation credit. No physical demolition or connection is automated.
+- [ ] Verify physical demolition and connection sequences separately from the dynamic review cases. The initial steady screen assigns no attenuation credit.
 
 
 ## Highway drainage and utility coordination · 1 January 2027
@@ -42,7 +71,7 @@ The focused checks passed 55 tests across 12 suites. Changed-file type checking,
 - [x] Select the saved network in the combined Mill Lane 3D model. The browser selected 71 elements and reported 498.029 m of sloping runs. The revision 2 whole-model IFC contained 35 pipes, 24 gullies, 12 other structures and three clipped ground products. Applying the 15 m radius in the reopened project changed 3D length to 512.228 m and reduced the affected ground mesh area by 28.71 m². The three ground IDs stayed stable.
 - [x] Check generated and reimported review geometry in two independent IFC readers. Run free and trial-controlled cases in EPA SWMM 5.2.4. A synthetic 60 mm/h, 30-minute block storm with runoff factor 0.90 gave free peaks of 36.68 and 37.28 L/s. Virtual stores of 61 and 62 m³ with an idealised 10 L/s limit produced no simulated flooding. The downstream end of P-MH009 ran full for about 1.2 hours under backwater. These are sensitivity checks.
 - [ ] Resolve off-road cover from surveyed terrain, junction flow paths, gully interception, tailwater and real control sizing. Confirm products, construction details, utility survey, access and approvals before construction use.
-- [ ] Extend beyond single-through-road gravity studies to multiple outfalls, diversions and pressure networks. Retain engineering review for automated layouts.
+- [ ] Extend beyond single-through-road gravity studies to multiple generated outfalls, utility diversions and pressure networks. Retain engineering review for automated layouts.
 
 ## Dependent ground clipping · 31 December 2026
 

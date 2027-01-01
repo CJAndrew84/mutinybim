@@ -81,6 +81,11 @@ function terrain(road: DrainageRoad) {
   return fresh;
 }
 
+export function diversionSurface(road: DrainageRoad) {
+  const surface = terrain(road).surface;
+  return (start: XY, end: XY, crown0 = 0, crown1 = 0) => project(surface, start, end, crown0, crown1);
+}
+
 export function roadLevel(road: DrainageRoad, x: number, y: number): number | undefined {
   return project(terrain(road).surface, { x, y }, { x, y }).level;
 }

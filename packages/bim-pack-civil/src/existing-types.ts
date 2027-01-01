@@ -58,6 +58,7 @@ export const existingStudySchema = z.strictObject({
   decisions: z.array(decisionSchema).max(1000),
   replaceRoad: z.boolean(),
   reuseGullies: z.boolean(),
+  divert: z.boolean().optional(),
 });
 export type ExistingStudy = z.infer<typeof existingStudySchema>;
 export interface ReusedInlet {

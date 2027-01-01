@@ -97,6 +97,7 @@ function apply(reader: TrackedReader, working: Draft, input: StormDesignCommand,
     }
     if (!job) refuse("invalid_value", "This drainage option is no longer available. Refresh the options.");
     if (job.Assessment?.blocked.length) refuse("invalid_value", "Resolve the existing drainage assessment before applying. " + job.Assessment.blocked[0]);
+    if (job.Diversions?.blocked.length) refuse("invalid_value", "Review proposed diversions. " + job.Diversions.blocked[0]);
     next = nativeStorm(reader, recordFor(job, level, input.utilities, geometry(ex)));
     summary = "Highway drainage (review only): option " + job.Search.Rank + ", " + job.Nodes.length + " structures, " +
       job.Pipes.length + " pipes, " + job.Conflicts.length + " clearance issues.";

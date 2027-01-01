@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+import { proposeDiversions } from "./drainage-diversions";
 import { nativeStormSurvey, verifyNativeSurvey } from "./existing-native";
 export { nativeStormSurvey };
 import { checkRoad, generate, roadCatchments, type DrainageRoad, type DrainageSettings, type DrainageJob,
   type DrainageBore, type UtilityRoute } from "./drainage-planner";
 import { existingStudySchema, type ExistingAssessment, type ExistingNetwork, type ExistingStudy,
   type ReusedInlet, type ImpactReport } from "./existing-types";
-import { assessHydraulics, downstreamPath } from "./existing-hydraulics";
+import { assessHydraulics, downstreamPath, diversionFlows } from "./existing-hydraulics";
 import { assessImpact } from "./existing-impact";
 
 export { assessHydraulics, downstreamPath, assessImpact };
@@ -137,6 +138,30 @@ function assess(road: DrainageRoad, p: DrainageSettings, study: ExistingStudy, j
       "Coincident peaks only. No allowance for storage, backwater or flow control."] };
 }
 
+function checkedDiversions(road: DrainageRoad, job: DrainageJob) {
+  const plan = proposeDiversions(road, job);
+  if (plan.blocked.length || !plan.pipes.length) return plan;
+  try {
+    const report = diversionFlows(plan.network, job);
+    plan.blocked.push(...report.blocked);
+    const flows = new Map(report.rows.map(r => [r.id, r]));
+    for (const row of plan.rows) {
+      if (row.kind !== "Pipe") continue;
+      for (const id of row.replacements) {
+        const link = flows.get(id);
+        if (!link) throw Error("Missing hydraulic link " + id);
+        row.flowLps = link.combined;
+        if (link.capacity !== undefined) row.capacityLps = Math.min(row.capacityLps ?? Infinity, link.capacity);
+      }
+    }
+    const dry = plan.rows.filter(r => r.flowLps === 0).length;
+    if (dry) plan.warnings.push(dry + " source runs have zero assigned combined inflow. Confirm upstream loads before judging diversion capacity.");
+  } catch (e) {
+    plan.blocked.push(e instanceof Error ? e.message : "Check the revised network.");
+  }
+  return plan;
+}
+
 /** Compare feasible gravity layouts at several discharge points. Shortlist
  * per interface so an inexpensive new run cannot crowd out all reuse cases. */
 export function generateHighwayDrainage(road: DrainageRoad, p: DrainageSettings,
@@ -185,6 +210,9 @@ export function generateHighwayDrainage(road: DrainageRoad, p: DrainageSettings,
     job.Assessment.compared = options.length;
     job.Assessment.warnings.push(...warnings);
     job.Search = { Method: "Existing drainage · " + study.objective, Trials: trials, Feasible: feasible, Rank: i + 1 };
-    return job;
+    if (!study.divert) return job;
+    // Only route the option being viewed, exported or committed.
+    let plan: DrainageJob["Diversions"];
+    return { ...job, get Diversions() { return plan ??= checkedDiversions(road, job); } };
   });
 }

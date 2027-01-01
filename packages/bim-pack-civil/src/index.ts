@@ -142,3 +142,7 @@ export { writeIfc as drainageIfc } from "./drainage-ifc";
 export { writeSwmm, writeControlled, controlledStudy } from "./drainage-swmm";
 export { readJob as readDrainageJob, schedule as drainageSchedule, utilitySchedule,
   isImportedJob, type ImportedDrainageJob } from "./drainage-exchange";
+export * from "./dynamic-swmm";
+export * from "./diversion-types";
+export { proposeDiversions } from "./drainage-diversions";
+export { diversionGeometry } from "./storm-diversion-records";

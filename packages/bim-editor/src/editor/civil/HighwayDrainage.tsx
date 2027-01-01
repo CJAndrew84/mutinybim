@@ -6,11 +6,13 @@ import { Alert, Button, FieldHint, Input, NativeSelect } from '@permitzip/bim-ui
 import type { ModelState } from '@permitzip/bim-kernel'
 import {
   checkDrainageLibrary, checkDrainageUtilities, civilExchange, civilUtilityRoutes, controlledStudy,
-  drainageExampleSettings, drainageIfc, drainageSchedule, generateHighwayDrainage, isImportedJob,
+  diversionGeometry, drainageExampleSettings, drainageIfc, drainageSchedule, generateHighwayDrainage, isImportedJob,
   readDrainageJob, readStormDesign, utilitySchedule, writeControlled, writeSwmm,
   type DrainageJob, type DrainageSettings, type ImportedDrainageJob, type UtilityRoute,
 } from '@permitzip/bim-pack-civil/ui'
 import { newId } from '../views-sheets/types'
+import { DynamicHydraulics } from './DynamicHydraulics'
+import { DrainageDiversions } from './DrainageDiversions'
 import { ExistingDrainage } from './ExistingDrainage'
 import { CivilConfirmation } from './CivilConfirmation'
 import { Measure } from './CivilMeasure'
@@ -36,6 +38,9 @@ const summary = 'cursor-pointer py-1 font-medium'
 export function StormPreview({ job }: { job: Job }) {
   const x = (m: number) => (m - job.Origin.x) * 1000
   const y = (m: number) => (m - job.Origin.y) * 1000
+  const plan = isImportedJob(job) ? undefined : job.Diversions
+  const moved = new Map(plan?.network.nodes.map(n => [n.id, n]))
+  const links = new Set(plan?.pipes)
   const nodes = new Map(job.Nodes.map(n => [n.Id, n]))
   const issues = new Set(job.Conflicts.flatMap(c => [c.Asset, c.Other]))
   const colour = (id: string) => issues.has(id) ? 'var(--mutiny-danger)' : 'var(--mutiny-selection)'
@@ -47,6 +52,16 @@ export function StormPreview({ job }: { job: Job }) {
       const a = nodes.get(p.USNode), b = nodes.get(p.DSNode)
       return a && b && <line key={p.Id} x1={x(a.Easting)} y1={y(a.Northing)} x2={x(b.Easting)} y2={y(b.Northing)}
         stroke={colour(p.Id)} strokeDasharray="6 3" strokeWidth="2" vectorEffect="non-scaling-stroke" />
+    })}
+    {plan?.network.pipes.filter(p => links.has(p.id)).map(p => {
+      const a = moved.get(p.from), b = moved.get(p.to)
+      return a && b && <line key={p.id} x1={x(a.x)} y1={y(a.y)} x2={x(b.x)} y2={y(b.y)}
+        stroke="var(--mutiny-viewer-axis-z)" strokeDasharray="3 2" strokeWidth="3" vectorEffect="non-scaling-stroke" />
+    })}
+    {plan?.nodes.map(id => {
+      const n = moved.get(id)
+      return n && <circle key={id} cx={x(n.x)} cy={y(n.y)} r={500} stroke="var(--mutiny-viewer-axis-z)"
+        fill="var(--mutiny-panel)" strokeWidth="2" vectorEffect="non-scaling-stroke" />
     })}
     {job.Nodes.map(n => <circle key={n.Id} cx={x(n.Easting)} cy={y(n.Northing)} r={n.Type === 'Gully' ? 420 : 750}
       fill="var(--mutiny-panel)" stroke={colour(n.Id)} strokeWidth="2" vectorEffect="non-scaling-stroke" />)}
@@ -83,6 +98,7 @@ function DesignInputs({ p, update, reject }: { p: DrainageSettings, update: Chan
 function Review({ job, update, reject }: { job: Job, update: Change, reject: CivilSession['fail'] }) {
   const [asset, choose] = useState('')
   const proposal = isImportedJob(job) ? undefined : job
+  const geometry = () => proposal ? diversionGeometry(proposal) : job
   const q = proposal?.Summary
   const eligible = proposal?.Nodes.filter(n => !n.Locked && n.HostId && n.ChainageM !== undefined && n.Type !== 'Outfall')
   const node = eligible?.find(n => n.Id === asset) ?? eligible?.[0]
@@ -103,7 +119,7 @@ function Review({ job, update, reject }: { job: Job, update: Change, reject: Civ
       <span>{q.excavation.toFixed(1)} m³ gross trench · {q.bedding.toFixed(1)} m³ bedding</span>
       <span>{job.Conflicts.length} clearance flags · {q.missing} unverified cover samples</span>
       {proposal.Settings.discharge > 0 && <FieldHint>Trial storage {controlledStudy(proposal).activeVolumeM3} m³ for {proposal.Settings.discharge} L/s.
-        Assumes 125% of block storm excess, 1 m active depth and 0.3 m freeboard. Run the exported scenarios in SWMM.</FieldHint>}
+        Assumes 125% of block storm excess, 1 m active depth and 0.3 m freeboard. Enter the trial volume in Dynamic hydraulics to test it.</FieldHint>}
     </>}
     {job.Constraints.map(c => <FieldHint key={c}>{c}</FieldHint>)}
     <details>
@@ -122,14 +138,14 @@ function Review({ job, update, reject }: { job: Job, update: Change, reject: Civ
     <details>
       <summary className={summary}>Export review model and schedules</summary>
       <div className={pair}>
-        <Button size="sm" variant="outline" onClick={() => save('.ifc', () => drainageIfc(job), 'application/x-step')}><Download /> IFC 4.3</Button>
+        <Button size="sm" variant="outline" onClick={() => save('.ifc', () => drainageIfc(geometry()), 'application/x-step')}><Download /> IFC 4.3</Button>
         <Button size="sm" variant="outline" onClick={() => save('.json', () => JSON.stringify(job, null, 2), 'application/json')}>Job JSON</Button>
-        <Button size="sm" variant="outline" onClick={() => save('-pipes.csv', () => drainageSchedule(job.Pipes), 'text/csv')}>Pipes CSV</Button>
-        <Button size="sm" variant="outline" onClick={() => save('-nodes.csv', () => drainageSchedule(job.Nodes), 'text/csv')}>Nodes CSV</Button>
+        <Button size="sm" variant="outline" onClick={() => save('-pipes.csv', () => drainageSchedule(geometry().Pipes), 'text/csv')}>Pipes CSV</Button>
+        <Button size="sm" variant="outline" onClick={() => save('-nodes.csv', () => drainageSchedule(geometry().Nodes), 'text/csv')}>Nodes CSV</Button>
         {!!job.Utilities.length && <Button size="sm" variant="outline" onClick={() =>
           save('-utilities.csv', () => drainageSchedule(utilitySchedule(job.Utilities)), 'text/csv')}>Utilities CSV</Button>}
         {!!job.Conflicts.length && <Button size="sm" variant="outline" onClick={() =>
-          save('-flags.csv', () => drainageSchedule(job.Conflicts), 'text/csv')}>Flags CSV</Button>}
+          save('-flags.csv', () => drainageSchedule(geometry().Conflicts), 'text/csv')}>Flags CSV</Button>}
         {proposal && <Button size="sm" variant="outline" onClick={() => save('-free.inp', () => writeSwmm(proposal))}>SWMM free</Button>}
         {proposal && proposal.Settings.discharge > 0 && <Button size="sm" variant="outline" onClick={() =>
           save('-trial.inp', () => writeControlled(proposal))}>SWMM trial</Button>}
@@ -184,7 +200,9 @@ export function HighwayDrainage({ s, model, services, disabled }: Props) {
   const file = useRef<HTMLInputElement>(null)
   const purpose = useRef('job')
   const { setStormPreview } = s
-  const job = jobs[rank - 1]
+  // A new model revision invalidates both the preview and its running SWMM study.
+  const candidate = jobs[rank - 1]
+  const job = candidate?.Revision === model.revision ? candidate : undefined
   const imported = job && isImportedJob(job)
   const blocked = disabled || busy
   const conflict = error || saved?.conflict
@@ -313,12 +331,16 @@ export function HighwayDrainage({ s, model, services, disabled }: Props) {
       {job.Assessment && <>
         <strong>{job.Assessment.connection ?? 'Fixed outfall'} · {job.Assessment.reused.length} existing gullies</strong>
         <span>£{job.Assessment.impact.cost.toFixed(0)} · {(job.Assessment.impact.carbon / 1000).toFixed(2)} tCO₂e · {job.Assessment.impact.excavation.toFixed(1)} m³</span>
-        <FieldHint>{job.Assessment.blocked.length ? 'Resolve the assessment conflicts above before applying.' : 'See Existing Drainage Assessment above for combined flows and interventions.'} Exports below cover new works only.</FieldHint>
+        <FieldHint>{job.Assessment.blocked.length ? 'Resolve the assessment conflicts above before applying.' : 'See Existing Drainage Assessment above for combined flows and interventions.'} The IFC and pipe and node schedules include generated diversions. SWMM free and trial cover the highway layout alone.</FieldHint>
+      </>}
+      {!isImportedJob(job) && <>
+        {job.Diversions && <DrainageDiversions plan={job.Diversions} />}
+        <DynamicHydraulics key={rank} job={job} />
       </>}
       <Review job={job} update={update} reject={warn} />
       <div className={pair}>
         <Button size="sm" variant="outline" onClick={() => setJobs([])}>Close preview</Button>
-        <Button size="sm" disabled={blocked || !!job.Assessment?.blocked.length || !s.levelId || !!unchanged || (!!conflict && !imported)} onClick={() => submit(false)}>
+        <Button size="sm" disabled={blocked || !!job.Assessment?.blocked.length || !!job.Diversions?.blocked.length || !s.levelId || !!unchanged || (!!conflict && !imported)} onClick={() => submit(false)}>
           {unchanged ? 'Applied' : imported ? 'Add network' : saved ? 'Replace network' : 'Apply network'}
         </Button>
       </div>
