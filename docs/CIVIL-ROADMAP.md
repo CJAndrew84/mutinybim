@@ -16,7 +16,7 @@ The development target is native MutinyBIM. The static build is a browser-local 
 
 The synthetic Proposed test locks **Reuse** on SW-S-P07 and connects at SW-S-MH07. All 17 affected assets received proposals. Moving two manholes and two gullies and rerouting 13 pipes also required reconnections at SW-S-P01 and SW-S-GL01. The 32 replacement legs total 266.60 m. The search identified no negative gaps on these proposals. The minimum gap is only 32 mm. Thirteen source runs miss the 300 mm clearance target, nine miss the 950 mm cover target and five have incomplete surface coverage. These counts overlap. Confirm the two relocated grate positions.
 
-On the Existing road a short route for SW-R-GL01 would have overlapped P-MH014 by 69 mm. The extended search takes four legs around the junction. The remaining 23 mm minimum gap and incomplete surface coverage require review.
+On the Existing road a short route for SW-R-GL01 would have overlapped P-MH014 by 69 mm. The extended search takes four legs around the junction. The revised SW-R-GL01 route has a 23 mm gap to P-MH013. Across the entire Existing option the smallest gap is 18 mm at SW-M-GL01. The 27 replacement legs total 222.47 m. Eleven source runs fall below the clearance target, six below the cover target and six have incomplete surface coverage.
 
 | Road model | Divert + reconnect | Replacement legs | Native structures / runs | Combined peak at exits | Routing continuity error |
 | --- | --- | --- | --- | --- | --- |
@@ -28,6 +28,14 @@ The 60 mm/h, 30 min block storm at C = 0.90 used free boundaries, replacement of
 The diverted branches receive no assigned inflow under the replacement assumption. In a separate sensitivity run, a synthetic 0.5 L/s at each of 24 gullies and SW-M-MH04 exercised all 27 and 32 replacement legs. Combined peaks became 44.87 and 49.18 L/s. This test does not estimate actual upstream flows.
 
 After saving and reopening, changing the left return to 15 m regenerated 24 and 34 replacement legs respectively. The Proposed design retained its receiving chamber and reuse lock. Both managed networks could be removed without altering the original survey.
+
+### Test bed and independent checks
+
+[Highways build 6b377776](https://6b37777624532408aa2e8e0e--mutinybim-highways.netlify.app/) runs [c971960](https://github.com/CJAndrew84/mutinybim/commit/c971960463ae620acc95f87ca355546ed48e3559). The linked references are unchanged. **Select network in 3D** selected 134 native elements on Existing and 135 on Proposed. IFC 4.3 checks matched both sets of pipes and structures. Independent mesh measurements verified all 59 replacement pipes and 62 associated structures, including interfaces.
+
+Rerunning the browser inputs with EPA SWMM 5.2.4 gave combined block peaks of 32.49 L/s on Existing and 36.68 L/s on Proposed. The table above reports the embedded 5.2.2 results. Treat the model as sensitive to solver choice and downstream assumptions.
+
+The Proposed sensitivity test used an equal-volume triangle, 0.20 m tailwater, 50 m³ trial storage and a 10 L/s ideal control. Three junctions surcharged in the combined browser run, with no reported flooding. The controlled link peaked at 10 L/s. All exits together peaked at 10.60 L/s in 5.2.2 and 10.85 L/s in 5.2.4. The survey-only case with this rainfall and tailwater gave 61.41 and 60.86 L/s respectively. Confirm with a calibrated network before using these values for design.
 
 - [ ] Resolve shortfalls, obtain surveyed boundaries, off-site flows and downstream limits, verify network condition and investigate local continuity before detailed design.
 - [ ] Add calibrated inlet capture and bypass, flow splits, connected surface exceedance paths, physical storage design, detailed construction sequencing and cost ranking using fully routed quantities.
