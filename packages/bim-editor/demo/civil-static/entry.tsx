@@ -153,7 +153,6 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
     ifcState.state === 'updating' ? 'Updating IFC for revision ' + ifcState.revision :
       'Download IFC revision ' + ifcState.revision + ' without linked references'
   const projectActions = <>
-    <DesignOptions session={session} branchId={branch} userId={userId} locked={locked} ifcExport={ifcExport} />
     <Popover>
       <PopoverTrigger asChild>
         <Button size="sm" variant="ghost" aria-label="Project files" title="Project files, examples and references">
@@ -204,7 +203,7 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
   return <EditorHostProvider host={editor}>
     <CivilDockContext.Provider value={dock}>
       <BuildingModelSurface projectId={model.modelId} projectName={title} userId={userId} userName="You"
-        subscribeReferenceChanges={linked?.subscribe} workspaceActions={projectActions} localSave={localSave}
+        subscribeReferenceChanges={linked?.subscribe} workspaceActions={projectActions} workspacePrimaryAction={<DesignOptions session={session} branchId={branch} userId={userId} locked={locked} ifcExport={ifcExport} />} localSave={localSave}
         onBranchChange={value => setBranch(value?.branchId ?? null)}
         initialView={initialMode} />
     </CivilDockContext.Provider>

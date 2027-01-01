@@ -52,7 +52,7 @@ function Masthead() {
   )
 }
 
-export function ProjectBar({ children, status, actions }: { children: ReactNode; status: ReactNode; actions?: ReactNode }) {
+export function ProjectBar({ children, status, actions, primaryAction }: { children: ReactNode; status: ReactNode; actions?: ReactNode; primaryAction?: ReactNode }) {
   const studio = useStudioAppearance()
   const actionId = useId()
   const [expanded, setExpanded] = useState(false)
@@ -69,6 +69,7 @@ export function ProjectBar({ children, status, actions }: { children: ReactNode;
           {status}
           {actions}
         </div>
+        {primaryAction && <div className="shrink-0">{primaryAction}</div>}
         <Button variant="ghost" size="icon-sm" className="sm:hidden" aria-label="Project actions" aria-expanded={expanded} aria-controls={actionId} onClick={() => setExpanded(open => !open)}>
           <Ellipsis />
         </Button>

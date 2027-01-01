@@ -65,6 +65,30 @@ describe('Studio chrome host theming', () => {
     expect(screen.getByRole('button', { name: 'About MutinyBIM' }).querySelector('img')).toBeNull()
   })
 
+  it('keeps the host primary action outside the collapsed mobile project actions', () => {
+    const openOptions = jest.fn()
+    render(
+      <MutinyThemeProvider presentation="standalone" initialStudioPreset="mutiny" colorScheme="light">
+        <ProjectBar status={null} actions={<button>Other action</button>} primaryAction={<button onClick={openOptions}>Design options</button>}>
+          <span>Project</span>
+        </ProjectBar>
+      </MutinyThemeProvider>,
+    )
+    const menu = screen.getByRole('button', {name: 'Project actions'})
+    const overflow = document.getElementById(menu.getAttribute('aria-controls')!)!
+    const options = screen.getByRole('button', {name: 'Design options'})
+    expect(menu).toHaveAttribute('aria-expanded','false')
+    expect(overflow).toHaveClass('max-sm:hidden')
+    expect(overflow).not.toContainElement(options)
+    expect(overflow).toContainElement(screen.getByText('Other action'))
+    fireEvent.click(options)
+    expect(openOptions).toHaveBeenCalledTimes(1)
+    fireEvent.click(menu)
+    expect(menu).toHaveAttribute('aria-expanded','true')
+    expect(overflow).not.toHaveClass('max-sm:hidden')
+    expect(overflow).not.toContainElement(options)
+  })
+
   it('keeps standalone dark Studio chrome and the workspace palette switcher', () => {
     render(
       <MutinyThemeProvider presentation="standalone" initialStudioPreset="mutiny" colorScheme="light">

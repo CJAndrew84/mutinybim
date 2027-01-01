@@ -746,3 +746,11 @@ The strategic HS2 study returned three screening candidates (151,877 /
 All passed the synthetic grade screen; the unresolved strategic bends are
 explicitly retained rather than reported as engineering-compliant. These
 are regression fixtures, not actual proposed routes or terrain results.
+
+### Design Options discoverability — 1 January 2027
+
+The Civil workspace now supplies a labelled **Design options** primary action
+in the project bar, outside the mobile overflow menu. The classic presentation
+also renders the primary action alongside the open documents. Other project
+actions retain their existing overflow behavior; model edit and persistence
+locks are unchanged. Exit focus mode if intentionally hiding workspace chrome.

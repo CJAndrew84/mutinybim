@@ -151,8 +151,8 @@ export function DesignOptions({ session, branchId, userId, locked, ifcExport }: 
     if (!value) setBenchmarkRequest(undefined)
     if (value) void run(refresh)
   }}>
-    <DialogTrigger asChild><Button variant="ghost" size="sm" disabled={locked} aria-label="Design options and scenarios" title="Design options and scenarios">
-      <Layers /><span className="hidden xl:inline">Options</span>
+    <DialogTrigger asChild><Button variant="outline" size="sm" className="shrink-0 gap-1 px-2" disabled={locked} aria-label="Design options and scenarios" title={locked ? "Save or finish current edits before opening design options" : "Design options and scenarios"}>
+      <Layers /><span>Design options</span>
     </Button></DialogTrigger>
     <DialogContent className="flex max-h-[88dvh] w-[min(96vw,76rem)] max-w-none flex-col overflow-y-auto">
       <DialogHeader><DialogTitle>Design options and scenarios</DialogTitle>

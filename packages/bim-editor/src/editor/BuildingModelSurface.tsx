@@ -370,6 +370,8 @@ interface Props {
   initialHubSection?: ProjectHubSection
   /** Navigation and actions supplied by a standalone web host. */
   workspaceActions?: ReactElement
+  /** Host action that stays visible outside the narrow-screen overflow menu. */
+  workspacePrimaryAction?: ReactElement
   localSave?: LocalSave
   /** The standalone native host can end the current tab's session. */
   onSignOut?: () => void
@@ -465,7 +467,7 @@ export function BuildingModelSurface(props: Props) {
   return <ClientOnlyScope><EditorSurfaceContent {...props} /></ClientOnlyScope>
 }
 
-function EditorSurfaceContent({ projectId, projectName, projectNumber, userName, userId, initialView, subscribeReferenceChanges, preferInitial3D, initialSheetNumber, initialHubSection, workspaceActions, localSave, openViewId, sidebarShortcuts, onSignOut, onOpenedNewWindow, onBranchChange, onWalkChangeSuggestion, reviewGuide, branchReview, compareMergeItems, publishedReview, onClosePublishedReview, onPublishedReviewDetails, publishedReviewDetailsLabel }: Props) {
+function EditorSurfaceContent({ projectId, projectName, projectNumber, userName, userId, initialView, subscribeReferenceChanges, preferInitial3D, initialSheetNumber, initialHubSection, workspaceActions, workspacePrimaryAction, localSave, openViewId, sidebarShortcuts, onSignOut, onOpenedNewWindow, onBranchChange, onWalkChangeSuggestion, reviewGuide, branchReview, compareMergeItems, publishedReview, onClosePublishedReview, onPublishedReviewDetails, publishedReviewDetailsLabel }: Props) {
   const host = useEditorHost()
   const { openConfig: openModelConfig, getAccessToken } = host.session
   const referencesPort = host.data.references
@@ -5120,10 +5122,13 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
       )}
       <WorkspaceBand>
         {studio ? (
-          <ProjectBar status={hosted ? null : <><OpenTitle className="sr-only" data-testid="open-title">{openTitle}</OpenTitle>{headerStatus}</>} actions={workspaceActions}>
+          <ProjectBar status={hosted ? null : <><OpenTitle className="sr-only" data-testid="open-title">{openTitle}</OpenTitle>{headerStatus}</>} actions={workspaceActions} primaryAction={workspacePrimaryAction}>
             {documents}
           </ProjectBar>
-        ) : documents}
+        ) : workspacePrimaryAction ? <div className="flex min-w-0 shrink-0 items-center gap-1 border-b bg-(--mutiny-panel) px-1">
+          <div className="min-w-0 flex-1">{documents}</div>
+          <div className="shrink-0">{workspacePrimaryAction}</div>
+        </div> : documents}
       </WorkspaceBand>
 
       {reviewGuide && !publishedReview && !redlineReview && (
