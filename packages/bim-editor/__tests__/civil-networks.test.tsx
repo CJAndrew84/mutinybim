@@ -98,3 +98,40 @@ test('removal confirms the selected network and rejects a changed revision', () 
   expect(submit).toHaveBeenCalledTimes(2)
   expect(listCivilNetworks(model.head)).toHaveLength(1)
 })
+
+test('previews a proposed storm network in Civil and applies only an explicit choice', async () => {
+  const model = twoLevels('highway-drainage')
+  model.ok({ type: 'set_project_origin', mode: 'relocate_project',
+    shared: { eastWest: 425000000, northSouth: 370000000, elevation: 100000 } })
+  model.ok({ type: 'set_site_crs', crs: { crsCode: 'EPSG:27700', verticalDatum: 'Newlyn', gridScaleFactor: 1 } })
+  model.ok(corridorCommand('road', 'L1', {
+    name: 'Study road', startStationMm: 0, depthMm: 350, intervalMm: 3000,
+    alignment: [{ xMm: 0, yMm: 0 }, { xMm: 120000, yMm: 0 }],
+    profile: [{ stationMm: 0, elevationMm: 0 }, { stationMm: 120000, elevationMm: -600 }],
+    template: [{ offsetMm: -3500, deltaMm: -70 }, { offsetMm: 0, deltaMm: 0 }, { offsetMm: 3500, deltaMm: -70 }],
+  }))
+  const submit = jest.fn((command: Command) => {
+    const result = model.submit(command)
+    return result.ok ? null : result.message
+  })
+  const services = { submit, selectedIds: ['road'], select: jest.fn(), levelId: 'L1', modelToolsOff: false, editBlocked: null }
+  const view = () => <Host model={model.head} services={services} />
+  const result = render(view())
+  set('Easting (m)', '425140')
+  set('Northing (m)', '369992')
+  set('Ground (m)', '99.35')
+  set('Invert (m)', '96.65')
+  click('Generate highway drainage')
+  const options = await screen.findByLabelText('Drainage option')
+  expect(submit).not.toHaveBeenCalled()
+  fireEvent.change(options, { target: { value: '2' } })
+  click('Apply network')
+  expect(submit).toHaveBeenCalledWith(expect.objectContaining({ type: 'civil.design_storm', rank: 2, systemVersion: 0 }), expect.any(String))
+  result.rerender(view())
+  expect(screen.getByText(/Linked to applied roads · option 2 · Saved/)).toBeInTheDocument()
+  expect(listCivilNetworks(model.head)).toHaveLength(1)
+  click('Review highway drainage')
+  expect(await screen.findByRole('button', { name: 'Applied' })).toBeDisabled()
+  expect(screen.getByLabelText('Drainage option')).toHaveValue('2')
+  expect(submit).toHaveBeenCalledTimes(1)
+})

@@ -35,6 +35,7 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 | [`civil.create_feature_line`](#civilcreate_feature_line) | add-on |
 | [`civil.create_spot_elevation`](#civilcreate_spot_elevation) | add-on |
 | [`civil.create_terrain_wall_contact`](#civilcreate_terrain_wall_contact) | add-on |
+| [`civil.design_storm`](#civildesign_storm) | add-on |
 | [`civil.edit_alignment`](#civiledit_alignment) | add-on |
 | [`civil.grade_road`](#civilgrade_road) | add-on |
 | [`civil.import_landxml_pipe_networks`](#civilimport_landxml_pipe_networks) | add-on |
@@ -593,6 +594,15 @@ Every single edit a script may send with `ctx.edit`, read from the kernel's own 
 - from: { xMm: number; yMm: number }
 - to: { xMm: number; yMm: number }
 - gradeLineId?: string
+
+## civil.design_storm
+
+- action: "apply"|"remove"
+- systemVersion: number
+- settings?: { rain: number; runoff: number; spacing: number; cover: number; slope: number; maxDepth: number; n: number; clearance: number; utilisation: number; duration: number; discharge: number; bed: number; workingSpace: number; material: string; objective: "balanced"|"length"|"chambers"; outlet: { x: number; y: number; z: number; rim: number }; catalogue?: { diameter: number; suppliedlength?: number; outsideDiameter?: number }[]; overrides: { Type: "Gully"|"Manhole"; HostId: string; ChainageM: number; InvertLevel: number; Side?: string }[] }
+- utilities?: { Id: string; Kind: string; Diameter: number; Points: { x: number; y: number; z: number }[]; Source?: string }[]
+- rank?: number
+- sourceFingerprint?: string
 
 ## civil.edit_alignment
 

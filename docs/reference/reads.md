@@ -53,6 +53,7 @@ What the add-ons let a script read with `ctx.read("<id>", input)`. A read never 
 | `civil.site_yield_massing_plan` | Plan a reviewable block massing directly from a parcel's site yield study (per-storey polygons inside setbacks, coverage, height and FAR) |
 | `civil.site_yield_study` | Work the most floor area and units a parcel's zoning envelope allows from stated controls, unit mix and step-backs |
 | `civil.slope_tie_in` | Find where slopes from a graded edge meet a surface |
+| `civil.storm_basis` | Read highway drainage inputs and current road fingerprint |
 | `civil.storm_hydraulics` | FHWA HEC-22 storm pipe capacity (Tc/IDF/CA) and HGL/EGL backwater results |
 | `civil.storm_network` | Civil storm network (follow the water: structures, catchments, pipes, runoff & findings) |
 | `civil.street_references` | Streets placed from a map extract: their paths, source, date, and whether the site has moved since |

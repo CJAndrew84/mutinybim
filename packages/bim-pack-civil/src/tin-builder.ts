@@ -1,10 +1,10 @@
+import { finishRoadEdit } from "./storm-design";
 import { rebuildTargetConsumers } from "./corridor-model";
 import { qty, to, type UnitFor } from "@permitzip/bim-units";
 import { z } from "zod";
 import {
   asElementId,
   draftElements,
-  finish,
   guard,
   isLiveElement,
   refuse,
@@ -1643,11 +1643,8 @@ function executeBuildGradingSurface(model: ModelState, command: PackCommand): Ex
   working[id] = gradingSurfaceRecord(id, data.sourceNotice ? { ...built, sourceNotice: data.sourceNotice } : built, levelInfo);
 
   const related = existing ? rebuildTargetConsumers(reader, working, id) : [];
-  return finish(reader, working, [id, ...related], [], () => [], {
-    summary: [
-      `${existing ? "Updated" : "Built"} grading surface ${built.name} (${built.role}): ${built.points.length} vertices, ${built.faces.length} triangles.`,
-    ],
-  });
+  return finishRoadEdit(reader, working, [id, ...related],
+    `${existing ? "Updated" : "Built"} grading surface ${built.name} (${built.role}): ${built.points.length} vertices, ${built.faces.length} triangles.`);
 }
 
 /** Command definition for `civil.build_grading_surface`. */

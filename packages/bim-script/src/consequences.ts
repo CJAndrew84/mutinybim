@@ -64,6 +64,7 @@ export const OPERATION_FAMILIES: Readonly<Record<string, OperationFamily>> = {
   "add_field_block": "create", "add_local_rule": "create", "add_question": "create", "add_sheet_markup": "create",
   "add_submittal": "create", "architecture.state_barriers": "create", "civil.build_grading_surface": "create", "civil.create_feature_line": "create",
   "civil.create_alignment": "create", "civil.layout_road": "create", "civil.grade_road": "create", "civil.layout_junction": "create", "civil.layout_pool": "create",
+  "civil.design_storm": "create", "civil.save_network": "create",
   "civil.create_spot_elevation": "create", "civil.create_terrain_wall_contact": "create",
   "civil.add_cad_survey_pipe": "create", "civil.import_landxml_pipe_networks": "create", "civil.import_landxml_surfaces": "create", "civil.import_street_reference": "create", "civil.layout_storm": "create", "civil.save_corridor": "create", "civil.save_string_return": "create",
   "copy_drawing_items": "create", "copy_elements": "create", "copy_to_levels": "create",
@@ -97,7 +98,7 @@ export const OPERATION_FAMILIES: Readonly<Record<string, OperationFamily>> = {
   "remove_viewport": "delete", "struct.delete_pad_calc": "delete", "struct.delete_wood_design": "delete", "unplace_part": "delete",
   // geometry
   "align_elements": "geometry", "attach_run_face": "geometry", "auto_connect_runs": "geometry",
-  "calibrate_underlay": "geometry", "change_elevation": "geometry", "civil.bucket_cut": "geometry", "connect_into": "geometry",
+  "calibrate_underlay": "geometry", "change_elevation": "geometry", "civil.bucket_cut": "geometry", "civil.edit_alignment": "geometry", "connect_into": "geometry",
   "connect_runs": "geometry", "disconnect_run": "geometry", "drag_run": "geometry", "elbow_to_tee": "geometry",
   "join_parts": "geometry", "merge_space_children": "geometry", "move_elements": "geometry",
   "move_equipment": "geometry", "move_line_end": "geometry", "move_load": "geometry", "move_tag": "geometry",

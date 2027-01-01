@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { HighwayDrainage, StormPreview } from './HighwayDrainage'
 import { CivilConfirmation } from './CivilConfirmation'
 import { useEffect, useRef, useState } from 'react'
 import { Check, Download, FileUp, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -44,6 +45,7 @@ export function NetworkOverlay({ s, model }: Omit<Props, 'services'>) {
       {n.nodes.map(p => <circle key={p.id} cx={p.xMm} cy={p.yMm} r={560} fill="var(--mutiny-panel)" strokeWidth="1.6" vectorEffect="non-scaling-stroke">
         <title>{n.name} · {p.name}</title></circle>)}
     </g>)}
+    {s.mode === 'Networks' && !draft && s.stormPreview && <StormPreview job={s.stormPreview} />}
     <ClearanceMarkers s={s} model={model} />
     {draft && <g stroke="var(--mutiny-selection)">
       <polyline points={draft.design.nodes.map(n => n.xMm + ',' + n.yMm).join(' ')} vectorEffect="non-scaling-stroke" strokeDasharray="6 3" strokeWidth="2.5" />
@@ -231,6 +233,7 @@ export function NetworkDesigner({ s, services, model }: Props) {
     {stale && <FieldHint>The model changed. Cancel the draft and reopen the saved network.</FieldHint>}
     {waiting && <strong>Waiting for the model…</strong>}
     {draft ? <Draft s={s} draft={draft} disabled={locked || stale} save={() => commit()} /> : <>
+      <HighwayDrainage key={model.modelId + '/' + model.revision} s={s} model={model} services={services} disabled={locked} />
       <div className={pair}>
         <Button size="sm" onClick={() => open()} disabled={locked || !s.report}><Plus /> New network</Button>
         <Button size="sm" variant="outline" onClick={() => file.current?.click()} disabled={locked}><FileUp /> Pipe XML</Button>

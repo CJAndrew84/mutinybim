@@ -19,6 +19,29 @@ export interface CivilNetworkDesign {
   nodes: { name: string; xMm: number; yMm: number; rimMm: number; invertMm: number }[];
 }
 export interface CivilNetworkSpec { id: string; level: string; design: CivilNetworkDesign | null; expectedRevision?: number }
+/** Grid eastings, northings, absolute levels and distances in metres. */
+export interface CivilDrainagePoint { x: number; y: number; z: number }
+export interface CivilUtilityRoute {
+  Id: string; Kind: string; Diameter: number; Points: CivilDrainagePoint[]; Source?: string;
+}
+export interface CivilDrainageSettings {
+  /** Rain in mm/h, duration in minutes, discharge in L/s, slope in percent. */
+  rain: number; duration: number; runoff: number; discharge: number; slope: number;
+  n: number; utilisation: number; spacing: number; cover: number; clearance: number; maxDepth: number;
+  objective: "balanced" | "length" | "chambers"; material: string; bed: number; workingSpace: number;
+  outlet: CivilDrainagePoint & { rim: number };
+  catalogue?: { diameter: number; suppliedlength?: number; outsideDiameter?: number }[];
+  overrides: { HostId: string; Type: "Gully" | "Manhole"; Side?: string; ChainageM: number; InvertLevel: number }[];
+}
+export interface CivilDrainageBasis {
+  sourceFingerprint: string; systemVersion: number; systemId?: string;
+  stale: boolean; conflict?: string; unsupported?: string;
+  settings?: CivilDrainageSettings; utilities?: CivilUtilityRoute[]; rank?: number;
+}
+export type CivilDrainageSpec =
+  | { action: "apply"; sourceFingerprint: string; systemVersion: number;
+      settings: CivilDrainageSettings; utilities: CivilUtilityRoute[]; rank: number }
+  | { action: "remove"; systemVersion: number };
 export interface CivilSystems {
   revision: number;
   networks: { id: string; name: string; version: number; design?: CivilNetworkDesign; serviceKind: string;
@@ -236,6 +259,10 @@ export interface CivilCorridorReport extends CivilCorridorRecord {
   readonly groundMm?: readonly (readonly (number | null)[])[];
 }
 
+const stormApplyKeys = knownOptionKeys<Extract<CivilDrainageSpec, { action: "apply" }>>({
+  action: true, sourceFingerprint: true, systemVersion: true, settings: true, utilities: true, rank: true,
+});
+const stormRemoveKeys = knownOptionKeys<Extract<CivilDrainageSpec, { action: "remove" }>>({ action: true, systemVersion: true });
 const networkKeys = knownOptionKeys<CivilNetworkSpec>({ id: true, level: true, design: true, expectedRevision: true });
 const specKeys = knownOptionKeys<CivilCorridorSpec>({ id: true, level: true, design: true, expectedVersion: true });
 
@@ -255,6 +282,15 @@ export const corridorKit = {
 
   assemblySchedule(ctx: ScriptContext, id: string): readonly CivilAssemblyItem[] {
     return ctx.read("civil.assembly_schedule", { id });
+  },
+
+  highwayDrainageBasis(ctx: ScriptContext): CivilDrainageBasis {
+    return ctx.read("civil.storm_basis");
+  },
+
+  designHighwayDrainage(ctx: ScriptContext, spec: CivilDrainageSpec): void {
+    assertKnownOptions(spec, spec.action === "remove" ? stormRemoveKeys : stormApplyKeys, "civil.designHighwayDrainage");
+    ctx.edit({ ...spec, type: "civil.design_storm" });
   },
 
   saveNetwork(ctx: ScriptContext, spec: CivilNetworkSpec): string {

@@ -19684,6 +19684,29 @@ export interface CivilNetworkDesign {
   nodes: { name: string; xMm: number; yMm: number; rimMm: number; invertMm: number }[];
 }
 export interface CivilNetworkSpec { id: string; level: string; design: CivilNetworkDesign | null; expectedRevision?: number }
+/** Grid eastings, northings, absolute levels and distances in metres. */
+export interface CivilDrainagePoint { x: number; y: number; z: number }
+export interface CivilUtilityRoute {
+  Id: string; Kind: string; Diameter: number; Points: CivilDrainagePoint[]; Source?: string;
+}
+export interface CivilDrainageSettings {
+  /** Rain in mm/h, duration in minutes, discharge in L/s, slope in percent. */
+  rain: number; duration: number; runoff: number; discharge: number; slope: number;
+  n: number; utilisation: number; spacing: number; cover: number; clearance: number; maxDepth: number;
+  objective: "balanced" | "length" | "chambers"; material: string; bed: number; workingSpace: number;
+  outlet: CivilDrainagePoint & { rim: number };
+  catalogue?: { diameter: number; suppliedlength?: number; outsideDiameter?: number }[];
+  overrides: { HostId: string; Type: "Gully" | "Manhole"; Side?: string; ChainageM: number; InvertLevel: number }[];
+}
+export interface CivilDrainageBasis {
+  sourceFingerprint: string; systemVersion: number; systemId?: string;
+  stale: boolean; conflict?: string; unsupported?: string;
+  settings?: CivilDrainageSettings; utilities?: CivilUtilityRoute[]; rank?: number;
+}
+export type CivilDrainageSpec =
+  | { action: "apply"; sourceFingerprint: string; systemVersion: number;
+      settings: CivilDrainageSettings; utilities: CivilUtilityRoute[]; rank: number }
+  | { action: "remove"; systemVersion: number };
 export interface CivilSystems {
   revision: number;
   networks: { id: string; name: string; version: number; design?: CivilNetworkDesign; serviceKind: string;

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
+import { finishRoadEdit } from "./storm-design";
 import { rebuildTargetConsumers } from "./corridor-model";
 import { z } from "zod";
 import {
-  asElementId, draftElements, executeCommand, finish, guard, pathPieces, refuse, TrackedReader, unitSystemOf,
+  asElementId, draftElements, executeCommand, guard, pathPieces, refuse, TrackedReader, unitSystemOf,
   type ExecuteResult, type ModelState, type PackCommand, type PathPlacement, type Vec2,
 } from "@permitzip/bim-kernel";
 import { pathLength, type PackCommandDef } from "@permitzip/bim-pack/runtime";
@@ -218,7 +219,7 @@ function editAlignment(model: ModelState, command: PackCommand): ExecuteResult {
   working[id] = { ...axis.element, typeName: data.name, placement, position: placement.start };
   checkArms(reader, working, data.alignmentId);
   const related = rebuildTargetConsumers(reader, working, id);
-  return finish(reader, working, [id, ...related], [], () => [], { summary: [`Edited centreline ${data.name}.`] });
+  return finishRoadEdit(reader, working, [id, ...related], `Edited centreline ${data.name}.`);
 }
 
 export const EDIT_ALIGNMENT_COMMAND: PackCommandDef = {

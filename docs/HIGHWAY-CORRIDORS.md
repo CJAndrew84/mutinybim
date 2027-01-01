@@ -9,6 +9,8 @@ Civil opens as a document in the same model as the plans, drawings and 3D view. 
 - Choose **3D** to inspect the last applied design. Switching documents keeps the draft open. Return to the **Civil** document tab to continue. Closing the tab or changing roads prompts you to discard any unfinished edits.
 - In the hosted app, open **Files** (folder icon) on the project bar to switch Mill Lane stages, manage linked references, start a project or open JSON. On a phone, open **Project actions** first. After applying edits, use **Save JSON** beside **Files** to download an editable copy or **IFC 4.3** to export the model for coordination.
 
+To generate drainage for the applied roads, open [Mill Lane Proposed](https://mutinybim-highways.netlify.app/?stage=proposed) and choose **Civil → Drainage & utilities → Generate highway drainage**. Review an option in plan, then choose **Apply network** and **3D**. See [Highway drainage](HIGHWAY-DRAINAGE.md) for inputs, invert locks, v4 job exchange, IFC and SWMM.
+
 For drainage, utilities, street lighting, traffic signals, roadside assets and vehicle tracking, open the [coordination study](https://mutinybim-highways.netlify.app/?stage=coordination). See the [exchange guide](CIVIL-EXCHANGE.md) for the editable JSON contract, LandXML checks and desktop handover.
 Try the [civil component library](CIVIL-ASSEMBLIES.md) in the [Mill Lane assembly study](https://mutinybim-highways.netlify.app/?stage=assemblies). It includes bus stops, a crossing, a dropped kerb and two widths of vehicle access.
 

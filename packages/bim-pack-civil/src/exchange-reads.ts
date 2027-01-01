@@ -6,6 +6,8 @@ import { projectLandXml } from "./project-landxml";
 import { alignmentRecords } from "./alignment-exchange";
 import { readAlignmentRecords } from "./alignment-reader";
 import { civilExchange, finiteJson } from "./civil-exchange";
+import { checkRoad, sourceFingerprint } from "./drainage-planner";
+import { readStormDesign } from "./storm-design";
 import { civilDxf, civilFieldCsv } from "./field-export";
 import { readCorridor } from "./corridor-model";
 import { listCivilNetworks } from "./network-design";
@@ -17,6 +19,24 @@ import { buildCorridor } from "./corridor-geometry";
 import { corridorDesignSchema } from "./corridor-types";
 
 export const EXCHANGE_READS: readonly PackReadDef[] = [
+  { id: "civil.storm_basis", label: "Read highway drainage inputs and current road fingerprint", run(model, input, scope) {
+    z.strictObject({}).parse(input);
+    const kinds = ["level", "site", "civil.corridor", "civil.grading_surface", "mep_system", "part", "part_type", "run_segment", "run_fitting", "zone"];
+    const missing = kinds.filter(kind => !scope?.holdsAll(kind));
+    if (missing.length) return { refused: "Include complete highway and service records in reads: " + missing.join(", ") };
+    const view = civilExchange(model);
+    const current = readStormDesign(model);
+    const basis = {
+      ...current, sourceFingerprint: sourceFingerprint(view),
+      systemVersion: current?.systemVersion ?? 0, stale: current?.stale ?? false,
+    };
+    try {
+      checkRoad(view);
+      return basis;
+    } catch (error) {
+      return { ...basis, unsupported: error instanceof Error ? error.message : "Check the highway geometry and grid." };
+    }
+  } },
   { id: "civil.assembly_library", label: "Browse civil components and assemblies", run(_model, input) {
     const { search } = z.strictObject({ search: z.string().max(120).optional() }).parse(input);
     const term = search?.trim().toLowerCase();

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readModelSnapshot, siteOf, type ModelState } from "@permitzip/bim-kernel";
-import { listCorridors, type CorridorSummary } from "./corridor-model";
+import { listCorridors, type CorridorSummary } from "./corridor-read";
 import { alignmentRecord, civilKey } from "./alignment-exchange";
 import { assemblyRecords } from "./assembly-exchange";
 import { gridFrame } from "./landxml-frame";

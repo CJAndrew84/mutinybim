@@ -4,7 +4,7 @@ import { gridFrame } from "./landxml-frame";
 import { horizontalElements } from "./horizontal-design";
 import { verticalElements, verticalAt } from "./vertical-design";
 import { corridorPieces, pointAlong } from "./corridor-pieces";
-import { listCorridors, type CorridorSummary } from "./corridor-model";
+import { listCorridors, type CorridorSummary } from "./corridor-read";
 import { buildCorridor } from "./corridor-geometry";
 import type { CorridorDesign, CorridorGeometry } from "./corridor-types";
 

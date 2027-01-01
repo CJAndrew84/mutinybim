@@ -110,6 +110,8 @@ export * from "./junction";
 export * from "./offset-alignments";
 export * from "./network-design";
 export * from "./network-design-command";
+export type { StormLayout } from "./storm-layout";
+export { readStormDesign, type StormDesignCommand } from "./storm-design";
 export * from "./project-landxml";
 export * from "./road-assets";
 export * from "./civil-exchange";
@@ -128,3 +130,13 @@ export * from "./bucket-replay";
 export { SITE_SAFETY_ZONE_SERIES_FORM, SITE_SAFETY_ZONES_FORM } from "./site-safety-form";
 export { kerbAssemblyAt, kerbReturnPlan, kerbReturnDesignSchema, kerbLiftAt, type KerbReturnDesign } from "./kerb-return";
 export * from "./string-return";
+
+export { generate as generateHighwayDrainage, sourceFingerprint as drainageFingerprint,
+  exampleSettings as drainageExampleSettings, checkUtilities as checkDrainageUtilities,
+  checkLibrary as checkDrainageLibrary, nativeRoutes as civilUtilityRoutes,
+  type DrainageRoad, type DrainageJob, type DrainageSettings, type DrainageLock,
+  type DrainageBore, type UtilityRoute } from "./drainage-planner";
+export { writeIfc as drainageIfc } from "./drainage-ifc";
+export { writeSwmm, writeControlled, controlledStudy } from "./drainage-swmm";
+export { readJob as readDrainageJob, schedule as drainageSchedule, utilitySchedule,
+  isImportedJob, type ImportedDrainageJob } from "./drainage-exchange";

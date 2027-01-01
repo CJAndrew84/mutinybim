@@ -7,7 +7,7 @@ import { writePipeNetworks, type LandXmlPipeNetwork, type LandXmlPipeInvert } fr
 const name = z.string().trim().min(1).max(64);
 const mm = z.number().finite();
 const dimension = mm.positive().max(100_000);
-const layout = z.object({
+export const stormLayoutSchema = z.object({
   type: z.literal("civil.layout_storm"),
   name,
   levelId: z.string().trim().min(1).max(120).optional(),
@@ -22,7 +22,12 @@ const layout = z.object({
   }).strict()).min(1).max(5000),
 }).strict();
 
-function design(data: z.output<typeof layout>): LandXmlPipeNetwork {
+export type StormLayout = z.output<typeof stormLayoutSchema>;
+declare module "@permitzip/bim-kernel/commands" {
+  interface PackCommandTypes { "civil.layout_storm": StormLayout }
+}
+
+export function stormNetwork(data: StormLayout): LandXmlPipeNetwork {
   const structures = new Map(data.structures.map(s => [s.name, s]));
   if (structures.size !== data.structures.length || new Set(data.pipes.map(p => p.name)).size !== data.pipes.length) {
     refuse("invalid_value", "Structure names must be unique and pipe names must be unique.");
@@ -76,12 +81,12 @@ function design(data: z.output<typeof layout>): LandXmlPipeNetwork {
 
 export const LAYOUT_STORM_COMMAND: PackCommandDef = {
   type: "civil.layout_storm",
-  schema: layout,
+  schema: stormLayoutSchema,
   execute(model, command: PackCommand) {
     return guard(() => {
-      const result = layout.safeParse(command);
+      const result = stormLayoutSchema.safeParse(command);
       if (!result.success) refuse("invalid_value", result.error.message);
-      return writePipeNetworks(model, result.data, [design(result.data)], []);
+      return writePipeNetworks(model, result.data, [stormNetwork(result.data)], []);
     });
   },
 };

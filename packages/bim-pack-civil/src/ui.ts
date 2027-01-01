@@ -52,6 +52,8 @@ export * from "./offset-alignments";
 export { kerbStrips } from "./kerb-solids";
 export * from "./network-design";
 export * from "./network-design-command";
+export type { StormLayout } from "./storm-layout";
+export { readStormDesign, type StormDesignCommand } from "./storm-design";
 export * from "./project-landxml";
 export * from "./road-assets";
 export * from "./civil-exchange";
@@ -76,3 +78,13 @@ export * from "./string-return";
 export { attachExampleDetails, corridorDetailPlan } from "./corridor-details";
 
 export { attachExampleGround } from "./corridor-ground";
+
+export { generate as generateHighwayDrainage, sourceFingerprint as drainageFingerprint,
+  exampleSettings as drainageExampleSettings, checkUtilities as checkDrainageUtilities,
+  checkLibrary as checkDrainageLibrary, nativeRoutes as civilUtilityRoutes,
+  type DrainageRoad, type DrainageJob, type DrainageSettings, type DrainageLock,
+  type DrainageBore, type UtilityRoute } from "./drainage-planner";
+export { writeIfc as drainageIfc } from "./drainage-ifc";
+export { writeSwmm, writeControlled, controlledStudy } from "./drainage-swmm";
+export { readJob as readDrainageJob, schedule as drainageSchedule, utilitySchedule,
+  isImportedJob, type ImportedDrainageJob } from "./drainage-exchange";

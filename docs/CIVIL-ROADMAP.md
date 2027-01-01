@@ -1,8 +1,21 @@
 # Civil contribution roadmap
 
-31 December 2026 · Integration branch · [Highways guide](HIGHWAY-CORRIDORS.md)
+1 January 2027 · Both Civil branches · [Highways guide](HIGHWAY-CORRIDORS.md)
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
+
+## Highway drainage and utility coordination · 1 January 2027
+
+[Walkthrough and limits](HIGHWAY-DRAINAGE.md) · [Proposed test bed](https://mutinybim-highways.netlify.app/?stage=proposed) · [Script example](../packages/bim-script/examples/civil-highway-drainage.ts)
+
+- [x] Add a generator inside **Civil → Drainage & utilities**. Preview ranked alternatives in plan and apply the chosen option as native structures, runs and a linked system. Keep manual networks, Pipe XML, the coordination study and the existing rainfall calculation.
+- [x] Rebuild managed drainage alongside applied corridor, alignment and terrain changes, including dependent Template targets. Preserve protected members and retain the previous solution if a road change makes regeneration infeasible. Cover undo, stale proposals and save/reopen in regression tests.
+- [x] Add fixed outfall inputs, invert locks, bore catalogues, reference utilities, clearance screening, review schedules, IFC 4.3 and SWMM exports. Import compatible CoDe.Drain v4 gravity geometry through JSON. The browser uses native Civil calculations and contains no proprietary source or product catalogue.
+- [x] Test Mill Lane R08 with 19 synthetic service routes and a 0.30 m screening limit. At 6.2 m and 15 m left return radius the first options have 24 gullies, 11 manholes, one outfall and 35 pipes. Plan length changes from 497.992 m to 512.191 m. Both have zero flagged pairs and five unverified cover samples. Check runoff allocation at 96 m² and 140 m² of junction openings respectively.
+- [x] Select the saved network in the combined Mill Lane 3D model. The browser selected 71 elements and reported 498.029 m of sloping runs. The revision 2 whole-model IFC contained 35 pipes, 24 gullies, 12 other structures and three clipped ground products. Applying the 15 m radius in the reopened project changed 3D length to 512.228 m and reduced the affected ground mesh area by 28.71 m². The three ground IDs stayed stable.
+- [x] Check generated and reimported review geometry in two independent IFC readers. Run free and trial-controlled cases in EPA SWMM 5.2.4. A synthetic 60 mm/h, 30-minute block storm with runoff factor 0.90 gave free peaks of 36.68 and 37.28 L/s. Virtual stores of 61 and 62 m³ with an idealised 10 L/s limit produced no simulated flooding. The downstream end of P-MH009 ran full for about 1.2 hours under backwater. These are sensitivity checks.
+- [ ] Resolve off-road cover from surveyed terrain, junction flow paths, gully interception, tailwater and real control sizing. Confirm products, construction details, utility survey, access and approvals before construction use.
+- [ ] Extend beyond single-through-road gravity studies to multiple outfalls, diversions and pressure networks. Retain engineering review for automated layouts.
 
 ## Dependent ground clipping · 31 December 2026
 

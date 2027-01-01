@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+import { finishRoadEdit } from "./storm-design";
 import { z } from "zod";
 import {
-  asElementId, draftElements, finish, guard, recordsOfKinds, refuse, TrackedReader,
-  type BimElement, type ModelState,
+  asElementId, draftElements, guard, refuse, TrackedReader,
+  type BimElement,
 } from "@permitzip/bim-kernel";
 import type { PackCommandDef } from "@permitzip/bim-pack/runtime";
-import { buildCorridor } from "./corridor-geometry";
-import { corridorDesignSchema, type CorridorDesign, type CorridorGeometry } from "./corridor-types";
-import { kerbStrips } from "./kerb-solids";
+import { corridorDesignSchema, type CorridorDesign } from "./corridor-types";
 import { resolveJunctions } from "./junction";
 import { sourceLinks } from "./target-sources";
 import { decodeFeatureLineRecord } from "./feature-lines";
-import { CIVIL_CLASS } from "./ids";
+import { CORRIDOR_KIND, corridorKey as key, decodeCorridor, listCorridors, readCorridor } from "./corridor-read";
 
-export const CORRIDOR_KIND = CIVIL_CLASS.corridor;
+export { CORRIDOR_KIND, decodeCorridor, listCorridors, readCorridor, type CorridorSummary } from "./corridor-read";
 export const SAVE_CORRIDOR = "civil.save_corridor";
-const key = z.string().trim().min(1).max(120).refine(k => !(k in Object.prototype), "Choose a different model ID.");
 const saveSchema = z.strictObject({
   type: z.literal(SAVE_CORRIDOR), id: key, levelId: key,
   design: corridorDesignSchema, expectedVersion: z.number().int().nonnegative().optional(),
@@ -28,49 +26,6 @@ declare module "@permitzip/bim-kernel/commands" {
 
 export function corridorCommand(id: string, levelId: string, design: CorridorDesign, expectedVersion?: number): SaveCorridor {
   return { type: SAVE_CORRIDOR, id, levelId, design, ...(expectedVersion === undefined ? {} : { expectedVersion }) };
-}
-
-const stored = z.looseObject({
-  kind: z.literal(CORRIDOR_KIND), id: key, levelId: key, version: z.number().int().nonnegative(),
-  corridor: corridorDesignSchema,
-});
-export interface CorridorSummary {
-  readonly id: string;
-  readonly version: number;
-  readonly levelId: string;
-  readonly design: CorridorDesign;
-}
-
-type Decoded = { readonly ok: true; readonly item: CorridorSummary; readonly geometry: CorridorGeometry }
-  | { readonly ok: false; readonly reason: string };
-const decoded = new WeakMap<object, Decoded>();
-
-/** Records are immutable. All consumers of a revision share the same triangulation. */
-export function decodeCorridor(record: object): Decoded {
-  const hit = decoded.get(record);
-  if (hit) return hit;
-  const raw = stored.safeParse(record);
-  if (!raw.success) return { ok: false, reason: "Unreadable corridor: " + raw.error.issues[0]?.path.join(".") };
-  const { id, version, levelId, corridor: design } = raw.data;
-  try {
-    const result = { ok: true, item: { id, version, levelId, design }, geometry: buildCorridor(design) } as const;
-    kerbStrips(design, result.geometry);
-    decoded.set(record, result);
-    return result;
-  } catch (error) {
-    return { ok: false, reason: error instanceof Error ? error.message : "Invalid corridor geometry." };
-  }
-}
-
-export function readCorridor(record: BimElement | undefined): CorridorSummary {
-  if (!record || String(record.kind) !== CORRIDOR_KIND) throw new Error("Choose an existing civil corridor.");
-  const result = decodeCorridor(record);
-  if (!result.ok) throw new Error(record.id + ": " + result.reason);
-  return result.item;
-}
-
-export function listCorridors(model: ModelState): readonly CorridorSummary[] {
-  return recordsOfKinds(model.elements, [CORRIDOR_KIND]).map(readCorridor);
 }
 
 export const SAVE_CORRIDOR_COMMAND: PackCommandDef = {
@@ -127,7 +82,7 @@ export const SAVE_CORRIDOR_COMMAND: PackCommandDef = {
         touched.push(target);
       }
       const summary = (current ? "Updated " : "Created ") + design.name + " (" + count + " sections).";
-      return finish(reader, working, touched, [], () => [], { summary: [summary] });
+      return finishRoadEdit(reader, working, touched, summary);
     });
   },
 };

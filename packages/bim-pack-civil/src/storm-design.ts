@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: Apache-2.0
+import { z } from "zod";
+import {
+  asElementId, draftElements, finish, guard, recordsOfKinds, refuse, TrackedReader,
+  type BimElement, type ElementId, type ModelState,
+} from "@permitzip/bim-kernel";
+import type { PackCommandDef } from "@permitzip/bim-pack/runtime";
+import { civilExchange, type CivilExchange } from "./civil-exchange";
+import { generate, sourceFingerprint } from "./drainage-planner";
+import { nativeStorm, ownedStorm, recordFor, storedStorm, stormId, stormInputs } from "./storm-design-records";
+
+const type = z.literal("civil.design_storm");
+const version = z.number().int();
+const command = z.discriminatedUnion("action", [
+  z.strictObject({ type, action: z.literal("apply"), systemVersion: version.nonnegative(), ...stormInputs }),
+  z.strictObject({ type, action: z.literal("remove"), systemVersion: version.positive() }),
+]);
+// The command registry uses an object schema discriminated by command type.
+// The nested action still has a strict, separately typed payload.
+const schema = z.strictObject({
+  type, action: z.enum(["apply", "remove"]), systemVersion: version.nonnegative(),
+  ...z.strictObject(stormInputs).partial().shape,
+}).refine(input => command.safeParse(input).success, "Check the highway drainage action and design inputs.");
+export type StormDesignCommand = z.infer<typeof command>;
+declare module "@permitzip/bim-kernel/commands" {
+  interface PackCommandTypes { "civil.design_storm": StormDesignCommand }
+}
+
+// Compare solved geometry separately from optimistic concurrency versions:
+// the kernel gives a restored corridor a fresh version when an edit is undone.
+function geometry(ex: CivilExchange) {
+  return sourceFingerprint({ ...ex, corridors: ex.corridors.map(c => ({ ...c, revision: 0 })) });
+}
+
+function problem(error: unknown) {
+  if (error instanceof z.ZodError) return "Invalid drainage data at " + error.issues[0]?.path.join(".");
+  return error instanceof Error ? error.message : "Check the highway drainage design.";
+}
+
+export function readStormDesign(model: ModelState) {
+  const prior = storedStorm(model);
+  if (!prior) return;
+  const { record, systemVersion } = prior;
+  const { settings, utilities, rank, sourceFingerprint } = record;
+  let stale = true;
+  let conflict: string | undefined;
+  try {
+    stale = geometry(civilExchange(model)) !== record.geometry;
+    ownedStorm(new TrackedReader(model), record);
+  } catch (error) { conflict = problem(error); }
+  return { systemId: stormId, systemVersion, settings, utilities, rank, sourceFingerprint, stale, conflict };
+}
+
+type Draft = ReturnType<typeof draftElements>;
+type Update = { touched: ElementId[]; removedIds: ElementId[]; summary: string[] };
+
+function apply(reader: TrackedReader, working: Draft, input: StormDesignCommand, changedRoads?: readonly ElementId[]): Update {
+  const prior = storedStorm(reader.model);
+  if ((prior?.systemVersion ?? 0) !== input.systemVersion)
+    refuse("invalid_value", "The highway drainage has changed. Refresh the design before applying.");
+  const old = prior ? ownedStorm(reader, prior.record) : new Map<ElementId, BimElement>();
+  let next = new Map<ElementId, BimElement>();
+  let summary = "Removed highway drainage.";
+  if (input.action === "apply") {
+    // Exchange and clearance reports cache by element collection. Never warm
+    // those caches on a draft that still needs the new network written to it.
+    const model = changedRoads ? { ...reader.model, elements: draftElements(working) } : reader.model;
+    const ex = civilExchange(model);
+    for (const el of recordsOfKinds(working, ["site", "civil.corridor"])) reader.find(el.id);
+    for (const net of ex.networks) {
+      reader.find(asElementId(net.id));
+      for (const part of [...net.pipes, ...net.nodes]) reader.find(asElementId(part.id));
+    }
+    const level = ex.corridors[0]?.levelId;
+    if (!level || ex.corridors.some(c => c.levelId !== level))
+      refuse("invalid_value", "Place the connected highway corridors on a shared site level.");
+    if (changedRoads) {
+      // finish() publishes new versions only after all dependants have been staged.
+      for (const c of ex.corridors) if (changedRoads.includes(asElementId(c.id))) c.revision++;
+    } else if (input.sourceFingerprint !== sourceFingerprint(ex)) {
+      refuse("invalid_value", "The roads or utility routes have changed. Refresh the drainage options.");
+    }
+    const jobs = generate(ex, input.settings, input.utilities);
+    const job = jobs[input.rank - 1] ?? (changedRoads ? jobs[0] : undefined);
+    if (!job) refuse("invalid_value", "This drainage option is no longer available. Refresh the options.");
+    next = nativeStorm(reader, recordFor(job, level, input.utilities, geometry(ex)));
+    summary = "Highway drainage (review only): option " + job.Search.Rank + ", " + job.Nodes.length + " structures, " +
+      job.Pipes.length + " pipes, " + job.Conflicts.length + " clearance issues.";
+  }
+  // Refuse every collision before changing the caller's corridor draft.
+  for (const id of next.keys()) {
+    if (!old.has(id) && reader.find(id)) refuse("already_exists", "A drainage ID belongs to another element.", [id]);
+  }
+  const removedIds = [...old.keys()].filter(id => !next.has(id));
+  for (const id of removedIds) delete working[id];
+  for (const [id, item] of next) working[id] = item;
+  return { touched: [...next.keys()], removedIds, summary: [summary] };
+}
+
+/** One transaction for the edited road, every dependent corridor and the
+ * managed network. An unsolved option leaves the last good geometry intact
+ * and the comparison in readStormDesign exposes it as stale. */
+export function finishRoadEdit(reader: TrackedReader, working: Draft, touched: ElementId[], message: string) {
+  let update: Update = { touched: [], removedIds: [], summary: [] };
+  if (reader.find(stormId) && touched.some(id => String(working[id]?.kind) === "civil.corridor")) {
+    try {
+      const prior = storedStorm(reader.model);
+      if (prior) {
+        const { settings, utilities, rank, sourceFingerprint } = prior.record;
+        update = apply(reader, working, { type: "civil.design_storm", action: "apply", systemVersion: prior.systemVersion,
+          settings, utilities, rank, sourceFingerprint }, touched);
+      }
+    } catch (error) {
+      update.summary.push("Highway drainage retained without regeneration. " + problem(error));
+    }
+  }
+  return finish(reader, working, [...touched, ...update.touched], [], () => [], {
+    removedIds: update.removedIds, summary: [message, ...update.summary],
+  });
+}
+
+export const DESIGN_STORM_NETWORK: PackCommandDef = {
+  type: "civil.design_storm", schema,
+  execute(model, raw) {
+    return guard(() => {
+      const parsed = command.safeParse(raw);
+      if (!parsed.success) refuse("invalid_value", problem(parsed.error));
+      const reader = new TrackedReader(model);
+      const working = draftElements(model.elements);
+      let update: Update;
+      try { update = apply(reader, working, parsed.data); }
+      catch (error) { refuse("invalid_value", problem(error), [stormId]); }
+      return finish(reader, working, update.touched, [], () => [], { removedIds: update.removedIds, summary: update.summary });
+    });
+  },
+};

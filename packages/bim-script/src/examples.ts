@@ -2637,6 +2637,12 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
     topics: ["civil.saveNetwork", "civil.networks", "civil.exchange", "civil.saveCorridor", "civil.roadTracking", "civil.readAlignments", "coordination", "street lighting"],
   },
   {
+    name: "civil-highway-drainage",
+    title: "Mill Lane highway drainage",
+    builds: "Generate a review network from the solved Mill Lane junction. Reports incompatible sites and existing designs without editing them.",
+    topics: ["civil.designHighwayDrainage", "civil.highwayDrainageBasis", "surface water", "gullies", "highway drainage", "gravity pipes"],
+  },
+  {
     name: "civil-junction",
     title: "Mill Lane R08 · continuous road junction",
     builds: "Connects Mill Lane to Dale Road at chainage 1200 m. Generates two 6.2 m kerb returns, pavement and station-controlled tapers on both roads.",

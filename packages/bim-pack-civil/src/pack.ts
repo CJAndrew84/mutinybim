@@ -62,6 +62,7 @@ import {
 } from "./utility-calcs";
 import { UTILITY_LINT_RULES } from "./utility-checks";
 import { LAYOUT_STORM_COMMAND } from "./storm-layout";
+import { DESIGN_STORM_NETWORK } from "./storm-design";
 import { IMPORT_LANDXML_PIPE_NETWORKS_COMMAND } from "./landxml-networks";
 import { CIVIL_EXISTING_CONDITIONS, CIVIL_SITE_LAYOUT_CLASSES, CIVIL_SITE_LAYOUT_PARAMETER_SETS, CIVIL_SITE_ZONE_PURPOSES } from "./site-layout";
 import { SITE_STATISTICS_CALC, SITE_ZONING_LINT_RULES } from "./site-zoning";
@@ -277,6 +278,7 @@ export const CIVIL_PACK: Pack = definePack(CIVIL_MANIFEST, [
     ADD_CAD_SURVEY_PIPE_COMMAND,
     IMPORT_LANDXML_PIPE_NETWORKS_COMMAND,
     LAYOUT_STORM_COMMAND,
+    DESIGN_STORM_NETWORK,
     CREATE_FEATURE_LINE_COMMAND,
     CREATE_SPOT_ELEVATION_COMMAND,
     BUILD_GRADING_SURFACE_COMMAND,

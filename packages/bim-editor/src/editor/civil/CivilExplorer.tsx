@@ -87,15 +87,19 @@ export function CivilExplorer({ s, layers, hidden, hide, show = s.modeTo }: Laye
   const grounds = s.grounds.filter(g => matches(g.name))
   const references = layers.filter(layer => matches(layer.name))
   const returns = s.construction.rows.filter(r => matches('construction strings kerb ' + r.design.name))
+  const drainage = matches('drainage & utilities highway storm networks pipes gullies manholes')
   const kerbs = matches('kerb return alignment designer curb fillet radius junction construction strings')
   const draft = s.mode !== 'Kerb' && !s.native.target && !s.road && matches(s.design.name)
-  const empty = !draft && !kerbs && !returns.length && !axes.length && !roads.length && !applied && !strings.length && !assemblies.length && !assets.length && !networkCount && !grounds.length && !references.length
+  const empty = !draft && !kerbs && !drainage && !returns.length && !axes.length && !roads.length && !applied && !strings.length && !assemblies.length && !assets.length && !networkCount && !grounds.length && !references.length
   return <section aria-label="Civil project explorer" className="@container/browser flex min-w-0 flex-col gap-2 text-xs">
     <Input type="search" placeholder="Search civil objects" aria-label="Search civil objects" className="h-8 text-xs"
       value={query} onChange={e => search(e.target.value)} />
     {kerbs && <Button size="sm" variant="outline" className={row} aria-label="Kerb returns"
       aria-pressed={s.mode === 'Kerb'} title={civilModes.Kerb.label} disabled={!!s.saving || s.native.saving}
       onClick={() => show('Kerb')}><KerbIcon />Kerb returns</Button>}
+    {drainage && <Button size="sm" variant="outline" className={row} aria-pressed={s.mode === 'Networks'}
+      title={civilModes.Networks.description} disabled={!!s.saving || s.native.saving}
+      onClick={() => show('Networks')}><NetworkIcon />{civilModes.Networks.label}</Button>}
     {!!returns.length && <LayoutSection surface="rail" id="civil-string-returns" title="String returns" meta={returns.length}>
       {returns.map(r => <Button key={r.id} size="sm" variant="ghost" className={row}
         aria-pressed={r.id === s.construction.id} disabled={s.kerb.saving} onClick={() => s.kerb.construction(r.id)}>

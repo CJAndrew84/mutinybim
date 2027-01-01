@@ -11,6 +11,8 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`civil.assemblyLibrary`](#civilassemblylibrary): Browse starter components and assemblies by id, name or category.
 - [`civil.placeAssembly`](#civilplaceassembly): Return a design with a pinned assembly revision at absolute chainage in mm.
 - [`civil.assemblySchedule`](#civilassemblyschedule): Measure applied component runs, areas and volumes in ground metres.
+- [`civil.highwayDrainageBasis`](#civilhighwaydrainagebasis): Read the solved highway fingerprint, managed network version (zero if absent), saved settings, utility routes and selected rank.
+- [`civil.designHighwayDrainage`](#civildesignhighwaydrainage): Stage a native gravity drainage network for solved highway corridors.
 - [`civil.saveNetwork`](#civilsavenetwork): Create a native pipe network in local mm with invert levels.
 - [`civil.networks`](#civilnetworks): Read the script model slice for mep_system, run_segment, part, run_fitting and part_type.
 - [`civil.exchange`](#civilexchange): Serialise the visible civil model slice.
@@ -633,6 +635,114 @@ export default defineScript({
 
 </details>
 
+## civil.highwayDrainageBasis
+
+Read the solved highway fingerprint, managed network version (zero if absent), saved settings, utility routes and selected rank. Check unsupported, stale and conflict before editing. Include site, levels, civil.corridor, civil.grading_surface, mep_system, part, part_type, run_segment, run_fitting and zone in reads.
+
+```ts
+highwayDrainageBasis(ctx: ScriptContext): CivilDrainageBasis
+```
+
+Topics: civil, stale drainage, check highway drainage, highway fingerprint, controlled network
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// Run after civil-junction or on a copy of Mill Lane R08 Proposed.
+import { civil, defineScript } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["site", "civil.corridor", "civil.grading_surface", "mep_system", "part", "part_type", "run_segment", "run_fitting", "zone"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Mill Lane highway drainage");
+    const basis = civil.highwayDrainageBasis(ctx);
+    const roads = civil.corridors(ctx);
+    if (basis.unsupported || !roads.some(r => r.id === "r08-dale") ||
+        !roads.some(r => r.id === "r08-mill" && r.design.junction?.mainId === "r08-dale")) {
+      ctx.report("No edits", basis.unsupported ?? "Run civil-junction on a fresh training model first.");
+      return;
+    }
+    if (basis.systemId || basis.conflict) {
+      ctx.report("Existing drainage retained", { stale: basis.stale, conflict: basis.conflict ?? null });
+      return;
+    }
+    ctx.note({ publicNote: "Synthetic runoff and outfall for review. This example adds no external utility routes." });
+    civil.designHighwayDrainage(ctx, {
+      action: "apply", sourceFingerprint: basis.sourceFingerprint, systemVersion: 0, rank: 1, utilities: [],
+      settings: {
+        rain: 60, runoff: 0.9, duration: 30, discharge: 10, spacing: 28, cover: 0.95, slope: 0.5,
+        n: 0.013, maxDepth: 4.5, clearance: 0.3, utilisation: 0.85, bed: 0.15, workingSpace: 0.3,
+        objective: "balanced", material: "Generic", overrides: [],
+        outlet: { x: 425118, y: 369992, z: 96.65, rim: 99.35 },
+      },
+    });
+    const saved = civil.highwayDrainageBasis(ctx);
+    const system = civil.networks(ctx).networks.find(r => r.id === saved.systemId);
+    ctx.report("Review drainage", { systemId: saved.systemId, nodes: system?.nodes.length, pipes: system?.pipes.length });
+  },
+});
+```
+
+</details>
+
+## civil.designHighwayDrainage
+
+Stage a native gravity drainage network for solved highway corridors. Use action apply, the current sourceFingerprint and systemVersion from civil.highwayDrainageBasis, settings, utilities and a one-based alternative rank. Grid distances and levels are metres on an unrotated EPSG:27700 site. Give rain in mm/h, duration in minutes, discharge in L/s and slope in percent. Utility Diameter is the outside envelope. Native networks are screened separately using nominal diameters. Supply additional utility routes in grid metres. Recheck after corridor edits. Action remove needs the current systemVersion. Review all generated assets, hydraulic assumptions and conflicts.
+
+```ts
+designHighwayDrainage(ctx: ScriptContext, spec: CivilDrainageSpec): void
+```
+
+Topics: civil, generate highway drainage, surface water, automatic drainage network, gullies, manholes, storm sewer, utility crossings
+
+Search phrases: design highway drainage, generate highway drainage, automate road drainage, generate a drainage network for a proposed highway
+
+<details><summary>Example script</summary>
+
+```ts
+// SPDX-License-Identifier: Apache-2.0
+// Run after civil-junction or on a copy of Mill Lane R08 Proposed.
+import { civil, defineScript } from "@permitzip/bim-script";
+
+export default defineScript({
+  kind: "layout",
+  reads: { levels: true, kinds: ["site", "civil.corridor", "civil.grading_surface", "mep_system", "part", "part_type", "run_segment", "run_fitting", "zone"] },
+  parameters: {},
+  run(ctx) {
+    ctx.label("Mill Lane highway drainage");
+    const basis = civil.highwayDrainageBasis(ctx);
+    const roads = civil.corridors(ctx);
+    if (basis.unsupported || !roads.some(r => r.id === "r08-dale") ||
+        !roads.some(r => r.id === "r08-mill" && r.design.junction?.mainId === "r08-dale")) {
+      ctx.report("No edits", basis.unsupported ?? "Run civil-junction on a fresh training model first.");
+      return;
+    }
+    if (basis.systemId || basis.conflict) {
+      ctx.report("Existing drainage retained", { stale: basis.stale, conflict: basis.conflict ?? null });
+      return;
+    }
+    ctx.note({ publicNote: "Synthetic runoff and outfall for review. This example adds no external utility routes." });
+    civil.designHighwayDrainage(ctx, {
+      action: "apply", sourceFingerprint: basis.sourceFingerprint, systemVersion: 0, rank: 1, utilities: [],
+      settings: {
+        rain: 60, runoff: 0.9, duration: 30, discharge: 10, spacing: 28, cover: 0.95, slope: 0.5,
+        n: 0.013, maxDepth: 4.5, clearance: 0.3, utilisation: 0.85, bed: 0.15, workingSpace: 0.3,
+        objective: "balanced", material: "Generic", overrides: [],
+        outlet: { x: 425118, y: 369992, z: 96.65, rim: 99.35 },
+      },
+    });
+    const saved = civil.highwayDrainageBasis(ctx);
+    const system = civil.networks(ctx).networks.find(r => r.id === saved.systemId);
+    ctx.report("Review drainage", { systemId: saved.systemId, nodes: system?.nodes.length, pipes: system?.pipes.length });
+  },
+});
+```
+
+</details>
+
 ## civil.saveNetwork
 
 Create a native pipe network in local mm with invert levels. Edit by id with expectedRevision from civil.networks. Explicit null design with the current revision removes the chain.
@@ -1094,7 +1204,7 @@ corridor(ctx: ScriptContext, id: string, groundId?: string): CivilCorridorReport
 
 Topics: civil, road quantities, road cross sections, corridor sections, pavement volume, chainage, road profile, long section, road earthworks, cut and fill, existing ground, terrain, setting out, kerb edge, return arc, offset alignment points, setting out kerb returns
 
-Search phrases: road cross sections, calculate road quantities, corridor cut and fill, pavement quantities, report offset alignments, kerb return chainage
+Search phrases: road cross sections, calculate road quantities, corridor cut and fill, road cut and fill, pavement quantities, report offset alignments, kerb return chainage
 
 <details><summary>Example script</summary>
 

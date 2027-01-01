@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { elementsOfKind, type ModelState } from '@permitzip/bim-kernel'
 import {
-  corridorTargetOptions, corridorCommand, corridorDesignSchema, corridorGrounds, corridorLengthMm, corridorSectionAt, horizontalElements, listCivilNetworks, listCorridors, previewCorridor, roadJunctions, type NativeJunctionEdit,
+  type DrainageJob, type ImportedDrainageJob, corridorTargetOptions, corridorCommand, corridorDesignSchema, corridorGrounds, corridorLengthMm, corridorSectionAt, horizontalElements, listCivilNetworks, listCorridors, previewCorridor, roadJunctions, type NativeJunctionEdit,
   updateAlignment, resolveJunctions, offsetAlignments, buildCorridor, kerbStrips, type CorridorDesign, type CorridorSummary,
 } from '@permitzip/bim-pack-civil/ui'
 import type { NetworkDraft } from './NetworkDesigner'
@@ -14,7 +14,7 @@ import { useNativeSession } from './native-session'
 import { connectedSide, useKerbSession } from './kerb-session'
 import { toDesign, toDraft } from './corridor-draft'
 
-export type CivilServices = Pick<WorkflowServices, 'selectedIds' | 'editBlocked' | 'modelToolsOff' | 'submit' | 'select' | 'levelId' | 'serverFeatures'>
+export type CivilServices = Pick<WorkflowServices, 'openModel' | 'selectedIds' | 'editBlocked' | 'modelToolsOff' | 'submit' | 'select' | 'levelId' | 'serverFeatures'>
 export type Mode = 'Horizontal' | 'Vertical' | 'Corridor' | 'Sections' | 'Quantities' | 'Terrain' | 'Site' | 'Junction' | 'Kerb' | 'Targets' | 'Offsets' | 'Checks' | 'Networks' | 'Assets' | 'Exchange' | 'Tracking' | 'Library'
 export type Change = (patch: Partial<CorridorDesign>) => void
 export const metres = (n: number) => (n / 1000).toFixed(3)
@@ -64,6 +64,7 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
   const draftId = road?.id ?? '__civil_draft__'
   const [networkLimits, setNetworkLimits] = useState({ vertical: 300, horizontal: 500, selection: '' })
   const [pending, request] = useState<{ run: () => void } | null>(null)
+  const [stormPreview, setStormPreview] = useState<DrainageJob | ImportedDrainageJob | null>(null)
   const [networkDraft, setNetworkDraft] = useState<NetworkDraft | null>(null)
   const [signalSeconds, setSignalSeconds] = useState(0)
   const [initialPlacement] = useState(() => state.design.assemblies?.find(p =>
@@ -247,7 +248,7 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
     } catch (e) { fail(reason(e)) }
   }
   return {
-    model, native, axis, construction, strips, openNative, junctions, editBlocked: services.editBlocked, serverFeatures: services.serverFeatures, signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
+    stormPreview, setStormPreview, model, native, axis, construction, strips, openNative, junctions, editBlocked: services.editBlocked, serverFeatures: services.serverFeatures, signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
     targetOptions, vertex, selectVertex, networkLimits, setNetworkLimits, networkDraft, setNetworkDraft, strings, highlight, selectOffset, labelled, roads, grounds, ground, setGround, road, current, design, report, section, stationMm, seek, end,
     dirty, saving, blocked, notice, problem, fail, notify, issue, reset, levelId,
     mode, modeTo, others, otherDesigns, change, record, choose, withDiscard, pending, confirmDiscard, cancelDiscard: () => request(null), apply, undo, redo, past, future,

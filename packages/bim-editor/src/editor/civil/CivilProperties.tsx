@@ -111,6 +111,13 @@ export function CivilProperties({ s, services, model, review, actions, exit }: {
         {mode === 'Terrain' && <Terrain s={s} services={services} />}
         {mode === 'Quantities' && <><Quantities s={s} /><AssemblyQuantities s={s} /></>}
         {mode === 'Site' && <SiteTools actions={actions} exit={exit} />}
+        {mode === 'Networks' && s.network && !s.networkDraft && services.openModel && <Button size="sm" variant="outline"
+          disabled={s.dirty || !!s.saving || !s.network.pipes.length} onClick={() => {
+            const network = s.network
+            if (!network || !exit()) return
+            services.openModel?.('3d')
+            services.select([...network.nodes, ...network.pipes].map(item => item.id))
+          }}>Select network in 3D</Button>}
         {mode === 'Networks' && <NetworkDesigner s={s} services={services} model={model} />}
         {mode === 'Assets' && <RoadAssets s={s} />}
         {mode === 'Tracking' && <RoadReview review={review} />}

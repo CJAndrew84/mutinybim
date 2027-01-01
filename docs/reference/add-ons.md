@@ -293,7 +293,7 @@ Storm catchments, inlets, manholes, outfalls and alignments; rational-method run
 | Built-in part types | 17 |
 | Calculation sheets | 14 |
 | Calculations | 19 |
-| Commands | 19 |
+| Commands | 20 |
 | Element classes | 62 |
 | Element kinds | 14 |
 | Existing conditions | 2 |
@@ -305,7 +305,7 @@ Storm catchments, inlets, manholes, outfalls and alignments; rational-method run
 | Materials | 40 |
 | Measure rules | 8 |
 | Network adapters | 1 |
-| Pack reads | 49 |
+| Pack reads | 50 |
 | Parameter sets | 11 |
 | Pipe materials | 7 |
 | Plan graphics by class | 3 |

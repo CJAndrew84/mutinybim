@@ -9513,6 +9513,21 @@ export default defineScript({
     topics: ["civil", "quantity takeoff", "component schedule", "civil components"],
   },
   {
+    name: "civil.highwayDrainageBasis",
+    summary: "Read the solved highway fingerprint, managed network version (zero if absent), saved settings, utility routes and selected rank. Check unsupported, stale and conflict before editing. Include site, levels, civil.corridor, civil.grading_surface, mep_system, part, part_type, run_segment, run_fitting and zone in reads.",
+    signature: "highwayDrainageBasis(ctx: ScriptContext): CivilDrainageBasis",
+    example: kitExampleSource("civil-highway-drainage"),
+    topics: ["civil", "stale drainage", "check highway drainage", "highway fingerprint", "controlled network"],
+  },
+  {
+    name: "civil.designHighwayDrainage",
+    summary: "Stage a native gravity drainage network for solved highway corridors. Use action apply, the current sourceFingerprint and systemVersion from civil.highwayDrainageBasis, settings, utilities and a one-based alternative rank. Grid distances and levels are metres on an unrotated EPSG:27700 site. Give rain in mm/h, duration in minutes, discharge in L/s and slope in percent. Utility Diameter is the outside envelope. Native networks are screened separately using nominal diameters. Supply additional utility routes in grid metres. Recheck after corridor edits. Action remove needs the current systemVersion. Review all generated assets, hydraulic assumptions and conflicts.",
+    signature: "designHighwayDrainage(ctx: ScriptContext, spec: CivilDrainageSpec): void",
+    example: kitExampleSource("civil-highway-drainage"),
+    topics: ["civil", "generate highway drainage", "surface water", "automatic drainage network", "gullies", "manholes", "storm sewer", "utility crossings"],
+    searchPhrases: ["design highway drainage", "generate highway drainage", "automate road drainage", "generate a drainage network for a proposed highway"],
+  },
+  {
     name: "civil.saveNetwork",
     summary: "Create a native pipe network in local mm with invert levels. Edit by id with expectedRevision from civil.networks. Explicit null design with the current revision removes the chain.",
     signature: "saveNetwork(ctx: ScriptContext, spec: CivilNetworkSpec): string",
@@ -9564,7 +9579,7 @@ export default defineScript({
       return { name: r.design.name, lengthM: r.lengthMm / 1000, pavementM3: r.volumeM3, offsets: r.offsetAlignments.map(a => a.name), firstSection: r.sections[0] };
     }));`, '{ kinds: ["civil.corridor"] }'),
     topics: ["civil", "road quantities", "road cross sections", "corridor sections", "pavement volume", "chainage", "road profile", "long section", "road earthworks", "cut and fill", "existing ground", "terrain", "setting out", "kerb edge", "return arc", "offset alignment points", "setting out kerb returns"],
-    searchPhrases: ["road cross sections", "calculate road quantities", "corridor cut and fill", "pavement quantities", "report offset alignments", "kerb return chainage"],
+    searchPhrases: ["road cross sections", "calculate road quantities", "corridor cut and fill", "road cut and fill", "pavement quantities", "report offset alignments", "kerb return chainage"],
   },
   {
     name: "civil.corridorFromLandXml",

@@ -2373,6 +2373,18 @@ export function writePipeNetworks(
 ): ExecuteResult {
   const reader = new TrackedReader(model);
   const working = draftElements(model.elements);
+  const { touched, summary } = stagePipeNetworks(reader, working, data, networks, notes);
+  return finish(reader, working, touched, [], () => [], { summary });
+}
+
+/** Build native records without committing. A dependent network and its roads
+ * must be validated, authorised and undone as one edit. */
+export function stagePipeNetworks(
+  reader: TrackedReader, working: Record<string, BimElement>,
+  data: { levelId?: string; idPrefix?: string; includeAlignments?: boolean; landXml?: string },
+  networks: readonly LandXmlPipeNetwork[], notes: readonly string[],
+) {
+  const model = reader.model;
   const touched: ElementId[] = [];
   const prefix = data.idPrefix ? `${slug(data.idPrefix)}-` : "";
 
@@ -2730,9 +2742,7 @@ export function writePipeNetworks(
   }
   summaryNotes.push(...notes);
 
-  return finish(reader, working, touched, [], () => [], {
-    summary: summaryNotes,
-  });
+  return { touched, summary: summaryNotes };
 }
 
 /** Pack command definition for `civil.import_landxml_pipe_networks`. */
