@@ -100,3 +100,9 @@ AlignFinder consolidation now uses the existing owner's original concept
 engine for native Civil search and the integrated specialist workbench.
 See [architecture, provenance and limits](docs/ALIGNFINDER-CONSOLIDATION.md)
 and the [Civil consolidation release gate](docs/CIVIL-ROADMAP.md#alignfinder-source-consolidation--1-january-2027).
+
+- **Civil geographic optioneering (2027-01-01):** Native Design Options study
+  selection, real-data benchmark snapshots, shared solver, plan/3D comparison and
+  direct evidence/checked local-road transfer replace the embedded AlignFinder UI.
+  Full specialist controls, arbitrary geographic studies, rail promotion and
+  mobile hardware verification remain open; see [Civil roadmap](docs/CIVIL-ROADMAP.md).

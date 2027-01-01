@@ -4,7 +4,7 @@ import { Layers } from 'lucide-react'
 import { z } from 'zod'
 import { Button, Input, NativeSelect } from '@permitzip/bim-ui'
 import { type BranchRef, type SavedVersion, type ModelState } from '@permitzip/bim-kernel'
-import { alignFinderBenchmarks, readAlignFinderEvidence, readAlignFinderEstimate, type AlignFinderEvidence, type AlignFinderEstimate } from '@permitzip/bim-pack-civil/ui'
+import { readAlignFinderEvidence, readAlignFinderEstimate, type AlignFinderEvidence, type AlignFinderEstimate } from '@permitzip/bim-pack-civil/ui'
 import { previewRegisteredScenario as previewDesignScenario } from '@permitzip/bim-sync'
 import type { EditorIfcExportPort } from '@permitzip/bim-editor-host'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../../src/ui/dialog'
@@ -12,7 +12,8 @@ import { withBranch } from '../../src/contracts/building-model/branch-href'
 import type { openLocal } from './store'
 import { exactLocalVersion, localScenarioOption } from './scenario-history'
 import { scenarioMetrics } from './scenario-metrics'
-import { RouteOptions, type RouteBenchmarkRequest } from './RouteOptions'
+import { RouteOptions } from './RouteOptions'
+import { GeographicOptions } from './GeographicOptions'
 import { ScenarioMeshes } from './ScenarioMeshes'
 import { ScenarioPlans } from './ScenarioPlans'
 import { bindPinnedPacks } from '@permitzip/bim-editor/contracts/building-model/installed-packs'
@@ -63,7 +64,7 @@ function DesignOptionsPanel({ session, branchId, userId, locked, ifcExport }: De
   const { host, model } = session
   const baseId = model.modelId
   const [open, setOpen] = useState(false)
-  const [benchmarkRequest,setBenchmarkRequest]=useState<RouteBenchmarkRequest>()
+  const [geographicTransfer,setGeographicTransfer]=useState<{json:string;sequence:number}>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [branches, setBranches] = useState<readonly BranchRef[]>([])
@@ -167,7 +168,7 @@ function DesignOptionsPanel({ session, branchId, userId, locked, ifcExport }: De
   return <Dialog open={open} onOpenChange={value => {
     if (busy) return
     setOpen(value)
-    if (!value) setBenchmarkRequest(undefined)
+    if (!value) setGeographicTransfer(undefined)
     if (value) void run(refresh)
   }}>
     <DialogTrigger asChild><Button variant="outline" size="sm" className="shrink-0 gap-1 px-2" disabled={locked} aria-label="Design options and scenarios" title={locked ? "Save or finish current edits before opening design options" : "Design options and scenarios"}>
@@ -177,14 +178,7 @@ function DesignOptionsPanel({ session, branchId, userId, locked, ifcExport }: De
       <DialogHeader><DialogTitle>Design options and scenarios</DialogTitle>
         <DialogDescription>Use native branches for isolated design edits. Compare exact saved versions; scenario previews never change Main.</DialogDescription>
       </DialogHeader>
-      <section className="grid gap-2 rounded-md border border-(--mutiny-border) p-3 text-sm">
-        <h3 className="font-semibold">AlignFinder test studies</h3>
-        <div className="grid gap-2 sm:grid-cols-2">{alignFinderBenchmarks.studies.map(study=><div key={study.id} className="grid gap-1 rounded border border-(--mutiny-border) p-2">
-          <Button variant="outline" disabled={busy} onClick={()=>setBenchmarkRequest(old=>({id:study.id,sequence:(old?.sequence??0)+1}))}>{study.label}</Button>
-          <p className="text-xs text-muted-foreground">{study.description}</p>
-        </div>)}</div>
-        <p className="text-xs text-muted-foreground">Loads the original geographic study without changing the active Civil model. Export unsaved study results before switching. Generate to run with the selected data provider.</p>
-      </section>
+      <GeographicOptions busy={busy} onEvidence={json=>setGeographicTransfer(old=>({json,sequence:(old?.sequence??0)+1}))} onCompare={json=>void run(async()=>setEvidence(old=>[...old,readAlignFinderEvidence(json)].slice(-12)))}/>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <section className="grid gap-2 rounded-md border border-(--mutiny-border) p-3 text-sm">
         <h3 className="font-semibold">Active model · {activeName}</h3>
@@ -259,10 +253,10 @@ function DesignOptionsPanel({ session, branchId, userId, locked, ifcExport }: De
         }}>Export decision record (not approval)</Button>
         <p className="text-xs text-muted-foreground">For controlled delivery, upload the review JSON and separately exported IFCs into your authenticated MutinyCDE project as WIP. Project and programme identifiers are unverified references for the recipient. Approval and actual links are managed in the CDE; this preview does not approve or publish there.</p>
       </section>}
-      <RouteOptions benchmarkRequest={benchmarkRequest} session={session} pin={bases.find(v=>v.versionId===base)} userId={userId} busy={busy} run={run} refresh={refresh} />
+      <RouteOptions geographicTransfer={geographicTransfer} session={session} pin={bases.find(v=>v.versionId===base)} userId={userId} busy={busy} run={run} refresh={refresh} />
       <section className="grid gap-2 rounded-md border border-(--mutiny-border) p-3 text-sm">
-        <h3 className="font-semibold">AlignFinder · concept candidates</h3>
-        <p className="text-xs text-muted-foreground">Import AlignFinder Geometry JSON to compare route length, grade feasibility and outstanding findings. Approximate WGS84 concept geometry is not inserted into the engineering model.</p>
+        <h3 className="font-semibold">Geographic concept evidence</h3>
+        <p className="text-xs text-muted-foreground">Add native geographic options or import Geometry JSON to compare route length, grade feasibility and outstanding findings. Approximate WGS84 concept geometry is not inserted into the engineering model.</p>
         <Input type="file" accept=".json,application/json" aria-label="Import AlignFinder Geometry JSON" disabled={busy} onChange={e => {
           const file = e.target.files?.[0]; e.target.value = ''
           if (file) void run(async () => { const data = readAlignFinderEvidence(await file.text()); setEvidence(old => [...old, data].slice(-12)) })

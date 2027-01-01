@@ -77,6 +77,7 @@ ${native ? '<meta name="civil-native-stage" content="available">' : ''}
   ])
   // Both Civil's native search and the original workbench/worker use the same engine source.
   await copy('packages/bim-editor/demo/civil-static/alignfinder-workbench', 'alignfinder')
+  await copy('packages/bim-editor/demo/civil-static/geographic-data', 'geographic-data')
   for (const name of await readdir(path.resolve(REPO_ROOT, 'packages/bim-pack-civil/src/alignfinder-shared'))) {
     if (name.endsWith('.js')) await copy('packages/bim-pack-civil/src/alignfinder-shared/' + name, 'alignfinder/' + name)
   }

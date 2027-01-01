@@ -764,3 +764,35 @@ control so a future panel error does not blank the model workspace. A new
 component integration regression clicks the real dialog, both named studies,
 closes and reopens the dialog, checks the Main snapshot remains unchanged, and
 tests isolation and retry after a deliberate panel fault.
+
+### Native geographic route options — 1 January 2027
+
+The primary Civil Design Options workflow no longer embeds the AlignFinder application.
+It now hosts a native React study selector, geographic results, plan and Three.js
+terrain comparison, candidate visibility, touch-sized camera controls, evidence
+export and direct scenario evidence / checked local-road transfer. The original
+shared optioneering engine still runs in a same-origin background worker; the
+specialist legacy UI is available only as a separate link.
+
+Both original benchmark extents have reproducible, date-labelled geographic
+snapshots: AWS Open Data Terrarium elevation tiles (tile identifiers in each
+snapshot) and ESA WorldCover 2021 v200 N51W003 (CC BY 4.0). Local cells sample
+native land cover; the strategic grid uses sampled overview pixels and a 25%
+classification threshold. Development is weighted by default and can be excluded
+explicitly; exclusion may block terminal approaches. No synthetic fallback.
+Sources are approximate and not surveyed engineering control. No mapped
+individual buildings, crossings, protected areas, flood risk, geotechnical data
+or definitive environmental/standards compliance are implied.
+
+| Benchmark | Real grid | Candidate lengths | Qualification |
+| --- | --- | --- | --- |
+| Chesterfield–Staveley | 19,965 cells; elevations 45.43–201.02 m | 5.549 / 5.471 / 5.494 km | All three grade screens feasible; no unfitted horizontal bends; check remaining vertical findings and independent controls before any native road transfer. |
+| HS2 Birmingham–Leeds | 47,498 cells; elevations 4–632 m | 162.402 / 159.365 / 164.200 km | Illustrative strategic corridor only; environment-led candidate has two unfitted bends. No official alignment or railway feasibility assertion. |
+
+Remaining native consolidation: editable geographic extent and live GIS provider
+configuration; mapped crossings/national constraints and full AGS, structure,
+cost/carbon, catalogue and strategic section refinement controls; geodetic CRS
+and surveyed datum; native rail corridor promotion and mainstream 3D viewer
+integration. Mobile hardware/WebGL, touch performance and full model/IFC
+regeneration require separate end-to-end verification. The geographically
+referenced studies must not be inserted into Mill Lane's unrelated local CRS.

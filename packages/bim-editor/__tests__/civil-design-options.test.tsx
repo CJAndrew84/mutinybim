@@ -27,7 +27,7 @@ async function sessionForTest(): Promise<Awaited<ReturnType<typeof openLocal>>> 
   }
 }
 const ifcExport: EditorIfcExportPort = { list: jest.fn(), start: jest.fn(), download: jest.fn() }
-it('opens the real Design Options dialog, launches both original studies, and closes and reopens without changing Main', async () => {
+it('opens the real Design Options dialog, selects both native geographic studies, and closes and reopens without changing Main', async () => {
   const session = await sessionForTest()
   const before = JSON.stringify(await session.host.main.store.head())
   render(<MutinyThemeProvider presentation="standalone" initialStudioPreset="mutiny">
@@ -37,14 +37,16 @@ it('opens the real Design Options dialog, launches both original studies, and cl
   const trigger = () => screen.getByRole('button', { name:'Design options and scenarios' })
   fireEvent.click(trigger())
   const dialog = await screen.findByRole('dialog', { name:'Design options and scenarios' })
-  expect(within(dialog).getByText('AlignFinder · native route optioneering')).toBeInTheDocument()
+  expect(within(dialog).getByText('Native model route optioneering')).toBeInTheDocument()
   const local = within(dialog).getByRole('button', { name:'Chesterfield–Staveley bypass' })
   const rail = within(dialog).getByRole('button', { name:'HS2 · Birmingham–Leeds' })
   await waitFor(() => expect(local).toBeEnabled())
   fireEvent.click(local)
-  await waitFor(() => expect(within(dialog).getByTitle('Integrated AlignFinder optioneering workbench')).toHaveAttribute('src','/alignfinder/index.html?embedded=1&benchmark=chesterfield-staveley'))
+  expect(within(dialog).getByText(/Local road · 50 m search grid/)).toBeInTheDocument()
+  expect(dialog.querySelector('iframe')).toBeNull()
   fireEvent.click(rail)
-  await waitFor(() => expect(within(dialog).getByTitle('Integrated AlignFinder optioneering workbench')).toHaveAttribute('src','/alignfinder/index.html?embedded=1&benchmark=hs2-birmingham-leeds'))
+  expect(within(dialog).getByText(/Strategic rail · 500 m search grid/)).toBeInTheDocument()
+  expect(dialog.querySelector('iframe')).toBeNull()
   fireEvent.click(within(dialog).getByRole('button', { name:'Close' }))
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   expect(screen.getByTestId('model-surface')).toBeInTheDocument()

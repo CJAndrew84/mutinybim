@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useRef, useState } from "react";
 import { Button, Input, NativeSelect, Textarea } from "@permitzip/bim-ui";
-import { alignFinderBenchmarks, type AlignFinderBenchmark, alignFinderNative, readAlignFinderEvidence, corridorCommand, generateRouteOptions, routeGroundOptions, type RouteCandidate } from "@permitzip/bim-pack-civil/ui";
+import { alignFinderNative, readAlignFinderEvidence, corridorCommand, generateRouteOptions, routeGroundOptions, type RouteCandidate } from "@permitzip/bim-pack-civil/ui";
 import { executeCommand, withUpgradePolicy, type ModelState, type SavedVersion } from "@permitzip/bim-kernel";
 import { serverProtocol, peerHas } from "@permitzip/bim-sync";
 import { exactLocalVersion } from "./scenario-history";
@@ -20,13 +20,12 @@ function RoutePlan({candidates}:{candidates:readonly RouteCandidate[]}) {
       {candidates.map((c,i)=><polyline key={c.name} points={c.points.map(p=>p.x+","+(-p.y)).join(" ")} stroke={i===0?"var(--mutiny-accent)":i===1?"var(--mutiny-muted)":"var(--mutiny-fg)"} strokeDasharray={i===1?"6 3":i===2?"2 3":undefined} strokeWidth="2" vectorEffect="non-scaling-stroke" fill="none"/>)}
     </svg><div className="flex flex-wrap gap-4 text-xs">{candidates.map((c,i)=><span key={c.name}>{i===0?"━━━━":i===1?"– – –":"·····"} {c.name}</span>)}</div></figure>;
 }
-export type RouteBenchmarkRequest = {id:AlignFinderBenchmark["id"];sequence:number};
 type RouteOptionsProps = {
   session:Session; pin:SavedVersion|undefined; userId:string; busy:boolean;
   run:(task:()=>Promise<void>)=>Promise<void>; refresh:()=>Promise<void>;
-  benchmarkRequest?:RouteBenchmarkRequest|undefined;
+  geographicTransfer?:{json:string;sequence:number}|undefined;
 };
-export function RouteOptions({session,pin,userId,busy,run,refresh,benchmarkRequest}:RouteOptionsProps) {
+export function RouteOptions({session,pin,userId,busy,run,refresh,geographicTransfer}:RouteOptionsProps) {
   const isR08=session.model.modelId==="mill-lane-proposed";
   const [start,setStart]=useState(isR08?"-95, -50":"");
   const [finish,setFinish]=useState(isR08?"95, -50":"");
@@ -51,32 +50,17 @@ export function RouteOptions({session,pin,userId,busy,run,refresh,benchmarkReque
   const [notice,setNotice]=useState("");
   const [external,setExternal]=useState(""),[controls,setControls]=useState(""),[datum,setDatum]=useState(""),[tolerance,setTolerance]=useState("0.1");
   const [fileName,setFileName]=useState("");
-  const [workbench,setWorkbench]=useState(false);
-  const frame=useRef<HTMLIFrameElement>(null);
   const details=useRef<HTMLDetailsElement>(null);
-  const [study,setStudy]=useState<RouteBenchmarkRequest>();
   useEffect(()=>{
-    if(!benchmarkRequest)return;
-    setStudy(benchmarkRequest);setWorkbench(true);
-    if(details.current){details.current.open=true;details.current.scrollIntoView({block:"start"});}
-  },[benchmarkRequest]);
-  const selectedStudy=study?alignFinderBenchmarks.get(study.id):undefined;
-  useEffect(()=>{
-    const receive=(event:MessageEvent<unknown>)=>{
-      if(busy||event.origin!==window.location.origin||event.source!==frame.current?.contentWindow)return;
-      const data=event.data;
-      if(!data||typeof data!=="object"||!("type" in data)||data.type!=="mutinybim.alignfinder.candidate.v1"||!("evidenceJson" in data)||typeof data.evidenceJson!=="string")return;
-      try {
-        const evidence=readAlignFinderEvidence(data.evidenceJson);
-        if(evidence.strategic||!evidence.grade_feasible)throw Error("Select a grade-feasible local option, not a strategic envelope.");
-        if(evidence.preset==="rail"||evidence.preset==="hsr")throw Error("Railway studies remain concept evidence; native road transfer is not supported.");
-        setExternal(data.evidenceJson);setFileName("Selected in the integrated AlignFinder workbench");
-        setCandidates([]);setResultBase("");setCreated([]);
-        setNotice("Concept received. Enter independent coordinate controls and elevation datum, then preview the native transfer.");
-      } catch(error) {setNotice(error instanceof Error?error.message:"Invalid concept evidence.");}
-    };
-    window.addEventListener("message",receive);return()=>window.removeEventListener("message",receive);
-  },[busy]);
+    if(!geographicTransfer)return;
+    try {
+      const evidence=readAlignFinderEvidence(geographicTransfer.json);
+      if(evidence.strategic||!evidence.grade_feasible||evidence.preset==="rail"||evidence.preset==="hsr"||evidence.issues.length)throw Error("Only a geometry-screened local road concept can enter native transfer.");
+      setExternal(geographicTransfer.json);setFileName("Selected geographic route option");setCandidates([]);setResultBase("");setCreated([]);
+      setNotice("Concept received. Enter independent coordinate controls and elevation datum, then preview the native transfer.");
+      if(details.current){details.current.open=true;details.current.scrollIntoView({block:"start"});}
+    }catch(e){setNotice(e instanceof Error?e.message:"Invalid geographic concept.");}
+  },[geographicTransfer]);
   const available=routeGroundOptions(source??session.model);
   const clear=()=>{setCandidates([]);setResultBase("");setNotice("");setCreated([]);};
   async function generate(){
@@ -132,7 +116,7 @@ export function RouteOptions({session,pin,userId,busy,run,refresh,benchmarkReque
   }
   const fields:[string,string,(s:string)=>void][]=[["Start E, N (m)",start,setStart],["Finish E, N (m)",finish,setFinish],["Grid step (m)",step,setStep],["Search margin (m)",margin,setMargin],["Minimum radius (m)",radius,setRadius],["Maximum grade (%)",grade,setGrade],["Pavement width (m)",width,setWidth],["Formation depth (m)",depth,setDepth]];
   return <section className="grid gap-2 rounded-md border border-(--mutiny-border) p-3 text-sm">
-    <h3 className="font-semibold">AlignFinder · native route optioneering</h3>
+    <h3 className="font-semibold">Native model route optioneering</h3>
     <p className="text-xs text-muted-foreground">Search existing model terrain in local engineering coordinates. Three weighted searches screen alternate routes; fitted candidates use the native corridor geometry engine. Concept only, not surveyed tie-ins or verified highway standards.</p>
     <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">{fields.map(([label,value,set])=><label key={label} className="grid gap-1 text-xs">{label}<Input disabled={busy} value={value} onChange={e=>{set(e.target.value);clear();}}/></label>)}</div>
     <label className="grid gap-1">Mandatory nodes (E, N metres; one per line)<Textarea disabled={busy} value={via} onChange={e=>{setVia(e.target.value);clear();}}/></label>
@@ -142,12 +126,8 @@ export function RouteOptions({session,pin,userId,busy,run,refresh,benchmarkReque
     <label className="grid gap-1 text-xs">Crossing footprints: kind (road/rail/water/utility/other), min E, min N, max E, max N, feature level, clearance, deck depth (m), over/under/auto<Textarea disabled={busy} value={crossings} onChange={e=>{setCrossings(e.target.value);clear();}}/></label></>}
     <fieldset><legend>Source ground TINs (all if none specifically selected)</legend><div className="flex flex-wrap gap-2">{available.map(g=><label key={g.id} className="flex items-center gap-1 text-xs"><input type="checkbox" checked={ground.includes(g.id)} disabled={busy} onChange={e=>{setGround(old=>e.target.checked?[...old,g.id]:old.filter(id=>id!==g.id));clear();}}/>{g.name}</label>)}</div></fieldset>
     <Button disabled={busy||!pin||!available.length} onClick={()=>void run(generate)}>Generate route alternatives</Button>
-    <details ref={details} className="border border-(--mutiny-border) rounded p-2"><summary>Integrated AlignFinder workbench and native transfer</summary>
-      <p className="my-2 text-xs">The complete AlignFinder specialist interface runs here using the same shared routing engine as Civil. Use geographic data, crossing assessment, AGS, ground intelligence, cost and carbon catalogues, and strategic staging. Send a selected local concept directly to Civil; independent control points and datum are required before native promotion.</p>
-      <Button onClick={()=>{setWorkbench(open=>!open);setStudy(undefined);}}>{workbench?"Close AlignFinder workbench":"Open AlignFinder workbench"}</Button>
-      {workbench&&selectedStudy&&<p className="my-2 font-medium">{selectedStudy.label} · {selectedStudy.description}</p>}
-      {workbench&&<iframe key={study?study.id+":"+study.sequence:"general"} ref={frame} src={"/alignfinder/index.html?embedded=1"+(study?"&benchmark="+study.id:"")} title="Integrated AlignFinder optioneering workbench" className="my-2 h-[75vh] min-h-[480px] w-full rounded border border-(--mutiny-border)" allow="fullscreen"/>}
-      <p className="text-xs">Alternatively import an existing Geometry JSON file.</p>
+    <details ref={details} className="border border-(--mutiny-border) rounded p-2"><summary>Geographic concept transfer</summary>
+      <p className="my-2 text-xs">Validate a local road option from the geographic study above, or import existing Geometry JSON. Independent coordinate controls and elevation datum are required before native branch creation. For advanced legacy specialist analysis, <a href="/alignfinder/" target="_blank" rel="noopener noreferrer" className="underline">open the separate AlignFinder tools</a>.</p>
       <Input type="file" accept=".json,application/json" disabled={busy} aria-label="AlignFinder geometry JSON" onChange={e=>{const file=e.target.files?.[0];if(file)void run(async()=>{if(file.size>20000000)throw Error("Geometry exceeds 20 MB.");setExternal(await file.text());setFileName(file.name);clear();});}}/>
       {fileName&&<p className="text-xs">{fileName}</p>}
       <label className="grid gap-1 text-xs">Three control points: longitude, latitude, local E, local N (metres); two fit and third checks<Textarea value={controls} disabled={busy} onChange={e=>{setControls(e.target.value);clear();}}/></label>
