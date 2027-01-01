@@ -113,11 +113,16 @@ and the [Civil consolidation release gate](docs/CIVIL-ROADMAP.md#alignfinder-sou
 - **Civil native geographic projects (2027-01-01):** open selected results in
   a separate native workspace as isolated editable alignment options on sampled
   existing terrain. Evidence-only comparison no longer implies model insertion.
-  Road/rail corridors, surveyed CRS, and primary viewer centreline 3D remain
-  follow-up gates.
+  Native road and rail formations now support a linked 3D comparison.
+  Survey control and engineering verification remain open.
 
 - **Civil upstream integration and OSM context (1 January 2027).** The Civil
   branches incorporate upstream through `2f99c8fa`. Geographic previews and
   live comparisons can show a terrain-draped OSM street map, local 3D buildings,
   explicit height assumptions and a mobile focus view. See the
   [Civil review and coverage notes](docs/CIVIL-ROADMAP.md#upstream-integration-and-osm-building-review-1-january-2027).
+
+- **Regional OSM import and option screening (1 January 2027).** Civil accepts
+  OSM PBF, XML, JSON and GeoJSON. The two examples default to classified
+  regional data. Review local buildings by option and chainage in 3D.
+  [Coverage, supported formats and limits](docs/CIVIL-ROADMAP.md#regional-osm-import-and-route-review).

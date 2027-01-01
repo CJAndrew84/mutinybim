@@ -8,7 +8,8 @@ type Route = { name: string; color: string; points: readonly MapPoint[] }
 
 /** Browser-display-only OSM raster map. Source data for routing remains separate.
  * Mount only after a user explicitly chooses Street map. */
-export function GeographicStreetMap({ study, routes, filter, overlay, heat = true, onBuildings }: {
+export function GeographicStreetMap({ study, routes, filter, overlay, heat = true, onBuildings, onSection }: {
+  onSection?: (focus:[number,number])=>void;
   onBuildings?: (focus: [number, number]) => void;
   study: GeographicStudy; routes: readonly Route[]; filter: number; overlay?: readonly number[]; heat?: boolean
 }) {
@@ -54,6 +55,7 @@ export function GeographicStreetMap({ study, routes, filter, overlay, heat = tru
       <Button size="sm" variant="outline" aria-label="Pan south" onClick={() => pan(0, 256)}>↓</Button>
       {heat && <label className="flex items-center gap-1">Heatmap opacity <input type="range" min="0" max=".8" step=".04" aria-label="Heatmap opacity" value={opacity} onChange={e => setOpacity(+e.target.value)} /></label>}
       <span>Zoom {view.z}</span>
+      {onSection&&<Button size="sm" onClick={()=>onSection(study.p.xy(mapCentre(view)))}>View section at centre</Button>}
       {onBuildings&&<Button size="sm" variant="outline" onClick={()=>onBuildings(study.p.xy(mapCentre(view)))}>Load 3D buildings at centre</Button>}
     </div>
     <svg role="img" aria-label="OpenStreetMap street context and proposed routes" viewBox={`0 0 ${mapWidth} ${mapHeight}`} className="w-full shrink-0 rounded bg-[#d8e0d7]" style={{ touchAction: 'none', aspectRatio:'3 / 2', minHeight:'150px', maxHeight: 'min(58dvh, 640px)' }}

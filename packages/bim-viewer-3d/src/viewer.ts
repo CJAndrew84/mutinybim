@@ -2607,6 +2607,10 @@ export class ModelViewer3D {
         material.forceSinglePass = true
         const buildings = new THREE.Mesh(geometry, material)
         buildings.renderOrder = 92
+        // The opaque model may contain a much coarser LandXML surface than
+        // the review drape. Start the review buildings' own depth pass so
+        // they occlude one another without disappearing below that surface.
+        buildings.onBeforeRender = renderer => renderer.clearDepth()
         this.geographicReviewRoot.add(buildings)
       }
       for(const option of review.options){

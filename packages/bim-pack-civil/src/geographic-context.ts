@@ -22,13 +22,13 @@ const collection=z.object({type:z.literal("FeatureCollection"),features:z.array(
 export function geographicContextCategory(t:Record<string,unknown>):number|null{
   const explicit=contextCategories.indexOf(t.category as ContextCategory);
   if(explicit>=0)return explicit;
-  const land=String(t.landuse??""),building=String(t.building??""),natural=String(t.natural??"");
-  if(t.power||t.man_made==="pipeline"||t.utility||t.pipeline||t.waterway==="pipeline")return 12;
+  const land=String(t.landuse??""),building=String(t.building??t["building:part"]??""),natural=String(t.natural??"");
+  if(t.telecom||t.cable||t.power||t.man_made==="pipeline"||t.utility||t.pipeline||t.waterway==="pipeline")return 12;
   if(t.railway&&t.railway!=="no")return 11;
   if(t.highway&&t.highway!=="no")return 10;
   if(["industrial","warehouse","manufacture"].includes(land)||["industrial","warehouse","factory"].includes(building))return 8;
   if(["commercial","retail","office"].includes(land)||["commercial","retail","office","supermarket"].includes(building))return 9;
-  if(land==="residential"||["house","apartments","residential","terrace","detached","semidetached_house"].includes(building))return 7;
+  if(land==="residential"||["house","apartments","residential","terrace","detached","semidetached_house","bungalow","dormitory","flats","cabin"].includes(building))return 7;
   if(t.boundary==="protected_area"||t.boundary==="national_park"||t.leisure==="nature_reserve"||t.leisure==="park"||t.protection_title)return 5;
   if(t.water||t.waterway||["water","wetland"].includes(natural))return 4;
   if(natural==="wood"||land==="forest")return 2;

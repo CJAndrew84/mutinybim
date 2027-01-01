@@ -921,31 +921,52 @@ documents and draft state alongside upstream PDF drag-and-drop, scan references,
 branch reconciliation and branch selection. The upstream release remains independently
 available on the fork's main branch.
 
-In Design options, select either geographic example, generate alternatives and open
-**3D comparison** or transfer the selected options into the Civil workspace.
-**3D buildings** shows a local extract around the start by default. **Focus buildings**
-frames the extract. **OSM terrain** requests visible raster tiles on demand and
-drapes them over the example's elevation grid. **Fit corridor** restores the study.
-On phones, minimise the comparison controls to expose the model.
+### Regional OSM import and route review
 
-- In the native comparison, pan **Street map (OSM)** to another area and choose
-  **Load 3D buildings at centre**. Alternatively, **Building sources** can load
-  the area around a point on the straight study axis, restore the starting
-  sample, or import tagged WGS84 GeoJSON. A live request sends a 750 m
-  query to OSM Overpass. Service limits, incomplete ways, or a connection
-  failure can prevent loading. A failed request retains the preceding sample.
-- The [attributed OSM samples](../packages/bim-editor/demo/civil-static/geographic-data/BUILDINGS.md)
-  contain 159 Chesterfield and 147 Birmingham footprints. The model uses
-  26 tagged heights, estimates 17 from levels at 3 m per level and assumes
-  6 m for the remaining 263. Terrain comes from the existing DEM. Heights,
-  footprints and ground levels need survey verification. Live queries return
-  closed building ways. Tagged GeoJSON supports polygon holes and multipolygons.
-- Context is read-only and independent of proposed corridor meshes, IFC,
-  quantities, clash checks and option edits. Building visibility does not
-  change routing weights. For development constraints, use the existing
-  environment source or import the GIS polygons before generation.
-- The 3D layer limits a request to 1,500 footprints and 36,000 vertices.
-  The bounded software fallback uses up to 24,000 triangles. Attribution,
-  source, height assumptions and truncation are visible in the controls.
-  Streaming complete strategic corridors, engineered building clearances and
-  physical handset performance remain open.
+**Design options** defaults to the regional OpenStreetMap extract with the
+existing terrain and WorldCover data. Use **Import OSM / GIS** before generation
+to add one or more local files. The same features supply screening weights,
+exclusions and exposure metrics. The local bypass also uses mapped transport
+and water crossing geometry. HS2 screening is strategic at 500 m resolution.
+OSM raster tiles remain optional visual context only.
+
+- Open either example and select **Load existing environment** to inspect
+  the layers before generation. Tagged buildings, land use, water, environmental
+  features, roads, rail and mapped utilities contribute to the heatmap.
+- Select **Generate geographic options**, then transfer the selected routes
+  into Civil. Imported footprints follow the study into browser storage.
+  **Context layers & evidence** also accepts additional review files in Civil.
+  Review changes do not rewrite design geometry, IFC or original route scores.
+- In **Building sources**, use **Follow option**, chainage, radius and
+  **View section** to inspect the selected alignment. **Street map (OSM)**
+  also lets you pan to **View section at centre**. The requested area uses
+  the published OSM extracts. No live Overpass service is required for these.
+- **Load nearby buildings** requests the chosen point and radius from
+  Overpass. Select 250 m to 3 km. Live queries stop at 12,000 source objects,
+  24 MiB or a 36 second timeout. Failed requests retain the previous layer.
+  Keep existing buildings is enabled by default. Repeated OSM IDs merge.
+  A further live request or building-only file is temporary review context.
+- Supported input includes OSM XML, JSON, Overpass geometry, clipped OSM
+  PBF snapshots (raw or zlib), WGS84 GeoJSON and gzip-compressed text.
+  Use complete ways and relation members. The file limit is 64 MiB, also
+  enforced on expansion. A batch can include 24 files totalling 128 MiB
+  with at most 150,000 distinct features. Use smaller extracts on phones.
+  Country files, change files, history and unsupported codecs are excluded.
+- The regional bypass data contains 14,907 buildings and 9,544 context
+  features. The rail screening grid counts 2,628,392 buildings. The 125
+  indexed rail files cover 204,104 distinct building features along the axis
+  and default options. **View section** requests nearby files as needed.
+  The loaded 3D layer has a 75,000-building limit. Drawing budgets of 90,000
+  triangles on WebGL and 24,000 on software keep local inspection practical.
+  Use a smaller radius for a denser area. The controls distinguish loaded
+  buildings from those currently drawn.
+- Heights use OSM tags, 3 m per recorded level or an assumed 6 m. Supported
+  rectangular footprints with explicit roof shape and rise can show gabled,
+  hipped and pyramidal roofs. Building bases follow displayed ground. The
+  geometry is illustrative. Missing data offers no assurance of clearance.
+
+See [OSM coverage and sources](../packages/bim-editor/demo/civil-static/geographic-data/OSM-COVERAGE.md)
+and the [mobile regression](../scripts/check-osm-civil-mobile.py). Remaining
+checks include physical handset performance, independently verified heights,
+asset records and survey control. Additional areas can require a live request
+or a separate local extract.

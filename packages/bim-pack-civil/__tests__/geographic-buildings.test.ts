@@ -72,7 +72,7 @@ test('requests a bounded focus once, observes cancellation and surfaces service 
   const cancelled = new AbortController()
   cancelled.abort()
   await expect(fetchGeographicBuildings(s, s.a, cancelled.signal)).rejects.toThrow()
-  await expect(fetchGeographicBuildings(s, s.a, undefined, 1001)).rejects.toThrow('radius')
+  await expect(fetchGeographicBuildings(s, s.a, undefined, 3001)).rejects.toThrow('radius')
   await expect(fetchGeographicBuildings(s, [NaN, 0])).rejects.toThrow('inside')
   expect(spy).not.toHaveBeenCalled()
   const result = await fetchGeographicBuildings(s, s.a)

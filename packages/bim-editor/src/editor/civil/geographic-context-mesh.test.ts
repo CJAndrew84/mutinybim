@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { alignFinderBenchmarks, geographicStudy, type GeographicBuilding } from '@permitzip/bim-pack-civil/ui'
+import { alignFinderBenchmarks, geographicBuildings, geographicStudy, type GeographicBuilding } from '@permitzip/bim-pack-civil/ui'
 import { buildingMesh, terrainTiles } from './geographic-context-mesh'
 import { worldPixel } from './geographic-map'
 
@@ -29,6 +29,61 @@ test('roof keeps its courtyard, walls extend from ground and the budget only adm
   expect(new Set(mesh.positions.filter((_, i) => i % 3 === 1))).toEqual(new Set([23, 32]))
   expect(b.rings[0]).toHaveLength(5)
   expect(buildingMesh([{ ...b, height: NaN }]).count).toBe(0)
+})
+
+test('each wall foot follows the displayed triangle, including the short last grid cell', () => {
+  // At stride two only the corners are sampled. The central point (1,1)
+  // falls at 10 m on the SW-NE diagonal and 0 m on the opposite diagonal.
+  const terrain = { g: { w: 4, h: 4, step: 1, minX: 0, minY: 0, z: Float32Array.of(
+    0, 1, 0, 0,  1, -100, 1, 1,  0, 1, 20, 30,  0, 1, 40, 50) } }
+  const b: GeographicBuilding = {
+    id: 'building', ground: -100, height: 6, heightSource: 'height',
+    rings: [[[1, 1], [3, 1], [3, 3], [1, 3], [1, 1]]],
+  }
+  const heights = (diagonal: 'sw-ne' | 'se-nw') => {
+    const { positions } = buildingMesh([b], 90_000, terrain, 2, diagonal)
+    return new Set(positions.filter((_, i) => i % 3 === 1))
+  }
+  expect(heights('sw-ne')).toEqual(new Set([10, 15, 50, 20, 56]))
+  expect(heights('se-nw')).toEqual(new Set([0, 15, 50, 20, 56]))
+  expect(b.ground).toBe(-100)
+})
+
+test('tagged rectangles have ridges or an apex and respect minimum and total heights', () => {
+  const b: GeographicBuilding = {
+    id: 'part', ground: 10, height: 12, heightSource: 'height', minHeight: 3, roofHeight: 4, kind: 'house',
+    rings: [[[0, 0], [12, 0], [12, 6], [0, 6], [0, 0]]],
+  }
+  for (const [roofShape, peaks, triangles] of [
+    ['gabled', [0, 12], 16], ['hipped', [3, 9], 16], ['pyramidal', [6], 14],
+  ] as const) {
+    const { positions, colors, count } = buildingMesh([{ ...b, roofShape }], triangles)
+    expect(count).toBe(1)
+    expect(positions.length).toBe(triangles * 9)
+    expect(colors.length).toBe(positions.length)
+    expect(projectedArea(positions)).toBe(0) // roof above a reversed suspended soffit
+    expect(new Set(positions.filter((_, i) => i % 3 === 1))).toEqual(new Set([13, 18, 22]))
+    expect(new Set(positions.filter((_, i) => i % 3 === 0 && positions[i + 1] === 22))).toEqual(new Set(peaks))
+    expect(buildingMesh([{ ...b, roofShape }], triangles - 1).count).toBe(0)
+  }
+  expect(buildingMesh([b]).colors).not.toEqual(buildingMesh([{ ...b, kind: 'industrial' }]).colors)
+  for (const record of [{ ...b, roofShape: 'unknown' }, { ...b, roofShape: 'gabled', roofHeight: 0 },
+    { ...b, roofShape: 'hipped', rings: [...b.rings, [[1, 1], [3, 1], [3, 3], [1, 3], [1, 1]] as [number, number][]] }]) {
+    const mesh = buildingMesh([record])
+    expect(new Set(mesh.positions.filter((_, i) => i % 3 === 1))).toEqual(new Set([13, 22]))
+  }
+})
+
+test.each(alignFinderBenchmarks.studies)('OSM buildings survive both review meshes for $id', benchmark => {
+  const path = join(__dirname, '../../../demo/civil-static/geographic-data', benchmark.id)
+  const study = geographicStudy(benchmark, JSON.parse(readFileSync(path + '.json', 'utf8')), false)
+  const result = geographicBuildings(study, JSON.parse(readFileSync(path + '-buildings.geojson', 'utf8')))
+  for (const maxSide of [45, 120]) {
+    const mesh = buildingMesh(result.buildings, maxSide === 45 ? 24_000 : 90_000, study, maxSide)
+    expect(mesh.count).toBe(study.strategic ? 147 : 159)
+    expect(mesh.positions.every(Number.isFinite)).toBe(true)
+    expect(mesh.positions).not.toEqual(buildingMesh(result.buildings).positions)
+  }
 })
 
 test.each(alignFinderBenchmarks.studies)('OSM drape fits the $id terrain without gaps or reversed UVs', benchmark => {

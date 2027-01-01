@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createContext,useContext,useEffect,useMemo,useRef,useState } from "react";
 import { modelSolids, nativeAlignmentPaths, conceptColor, type Vec3Tuple, type ModelViewer3D } from "@permitzip/bim-viewer-3d";
-import { contextCategories, geographicPalette, geographicPriority, type GeographicStudy } from "@permitzip/bim-pack-civil/ui";
+import { osmImportTypes, contextCategories, geographicPalette, geographicPriority, type GeographicStudy } from "@permitzip/bim-pack-civil/ui";
 import type { ModelSelector, ModelStore } from "../model-store";
 import { useModelSelector } from "../use-model-selector";
 import type { ModelState } from "@permitzip/bim-kernel";
@@ -15,7 +15,7 @@ const selectConcept: ModelSelector<ModelState|null> = s => s.model?.modelId.incl
 export interface GeographicReviewData {
   comparisonId?:string; sources:readonly {name:string;model:ModelState}[];
   study?:GeographicStudy;overlay?:{mask:readonly number[];source:string};
-  status:string;busy:boolean;loadMapped:()=>void;importMapped:(f:File)=>void;clearMapped:()=>void;
+  status:string;busy:boolean;loadMapped:()=>void;loadRegional:()=>void;importMapped:(f:File[])=>void;clearMapped:()=>void;
 }
 export const GeographicReviewContext=createContext<GeographicReviewData|undefined>(undefined);
 const palette=geographicPalette,priority=geographicPriority;
@@ -56,7 +56,8 @@ export function NativeConceptView({store,fallback,viewer}:{store:ModelStore;fall
   },[comparison,model,isSource,data?.sources]);
   const shown=useMemo(()=>options.filter(o=>!hidden.includes(o.name)),[options,hidden]);
   const study=data?.study;
-  const env=useGeographicEnvironment(study,!street,fallback);
+  const paths=useMemo(()=>shown.map(o=>({name:o.name,points:o.paths.flatMap(p=>p.points.map(v=>[v[0],-v[2]] as const))})).filter(o=>o.points.length),[shown]);
+  const env=useGeographicEnvironment(study,!street,fallback,false,paths,heat);
   const focus=env.focus;
   const focused=useRef(false);
   useEffect(()=>{
@@ -135,23 +136,23 @@ export function NativeConceptView({store,fallback,viewer}:{store:ModelStore;fall
       <div className="mt-2 grid grid-cols-2 gap-1 max-h-32 overflow-auto">{contextCategories.map((c,i)=><span key={c} className="flex gap-1 items-center"><span className="inline-block size-3 shrink-0 rounded-sm" style={{background:palette[i]}}/>{c}{counts[i]?"":" · no mapped data"}</span>)}</div>
       <p className="mt-2">{study?.data.landSource??"Land-cover snapshot loading"} · {study?.data.landSampling}. Mapped cells are screening proxies, not surveyed boundaries.</p>
       {data?.overlay&&<p className="mt-1">Mapped source: {data.overlay.source} · © OpenStreetMap contributors / Overture where applicable.</p>}
-      {data&&<div className="mt-2 flex flex-wrap gap-1"><Button size="sm" variant="outline" disabled={data.busy||!study} onClick={data.loadMapped}>Load mapped context</Button><Button size="sm" variant="outline" disabled={data.busy||!study} onClick={()=>file.current?.click()}>Import GIS GeoJSON</Button>{data.overlay&&<Button size="sm" variant="ghost" onClick={data.clearMapped}>Clear mapped layers</Button>}<input ref={file} type="file" className="hidden" accept=".json,.geojson,application/geo+json" onChange={e=>{const f=e.target.files?.[0];if(f)data.importMapped(f);e.target.value="";}}/></div>}
+      {data&&<div className="mt-2 flex flex-wrap gap-1"><Button size="sm" variant="outline" disabled={data.busy||!study} onClick={data.loadRegional}>Load regional OSM</Button><Button size="sm" variant="outline" disabled={data.busy||!study} onClick={data.loadMapped}>Load Overture</Button><Button size="sm" variant="outline" disabled={data.busy||!study} onClick={()=>file.current?.click()}>Import OSM / GIS</Button>{data.overlay&&<Button size="sm" variant="ghost" onClick={data.clearMapped}>Clear mapped layers</Button>}<input ref={file} type="file" className="hidden" multiple accept={osmImportTypes} onChange={e=>{const f=Array.from(e.target.files??[]);if(f.length)data.importMapped(f);e.target.value="";}}/></div>}
       {study?.screen&&<div className="mt-2"><strong>Generation rules · {study.screen.blockedCells} excluded cells</strong><div className="grid grid-cols-2 gap-1 max-h-28 overflow-auto">{contextCategories.map((c,i)=><span key={c}>{c}: {study.screen!.policy[i]!.exclude?"Excluded":study.screen!.policy[i]!.weight+"×"}</span>)}</div><p>Original generation constraints; additional loaded data is review-only until a new study is generated.</p></div>}
-      <p role="status" className="mt-1">{data?.status}</p><p className="mt-1">Residential, industrial, commercial, roads and rail need vector mapping. Utilities require imported records; absence is unknown. Strategic downloads may exceed mobile limits.</p>
+      <p role="status" className="mt-1">{data?.status}</p><p className="mt-1">Residential, industrial, commercial, roads and rail need vector mapping. Check mapped utilities against service records. Missing coverage is unknown. Strategic downloads may exceed mobile limits.</p>
     </details>
     <div className="mt-1 text-muted-foreground">{fallback?"Software 3D · ":""}{options.reduce((n,o)=>n+o.solids.length,0)} native corridor mesh bodies · {comparison?"live branch heads · read-only":"edit within individual branch"} · concept formations / visibility through terrain</div>
   </div>;
-  if(street&&study)return <div className="absolute inset-0 z-10 overflow-auto bg-background p-2 flex flex-col gap-2" data-testid="native-concept-map">
-    {panel}<GeographicStreetMap key={study.study.id} study={study} filter={filter} overlay={data?.overlay?.mask??study.screen?.overlay?.mask} heat={heat} onBuildings={xy=>{setStreet(false);env.atCentre(xy)}} routes={lines?shown.flatMap(o=>o.paths.map(p=>({name:o.name,color:o.color,points:p.points.map(v=>[v[0],-v[2]] as const)}))):[]}/>
+  if(street&&study)return <div className="absolute inset-0 z-30 overflow-auto bg-background p-2 flex flex-col gap-2" data-testid="native-concept-map">
+    {panel}<GeographicStreetMap key={study.study.id} study={study} filter={filter} overlay={data?.overlay?.mask??study.screen?.overlay?.mask} heat={heat} onSection={xy=>{setStreet(false);env.setOsm(true);env.inspect(xy)}} onBuildings={xy=>{setStreet(false);env.atCentre(xy)}} routes={lines?shown.flatMap(o=>o.paths.map(p=>({name:o.name,color:o.color,points:p.points.map(v=>[v[0],-v[2]] as const)}))):[]}/>
   </div>;
-  return <div className={fallback?"absolute inset-0 z-10 flex flex-col bg-[#17252c] text-white":"pointer-events-none absolute inset-0 z-10"} data-testid="native-concept-3d">
+  return <div className={fallback?"absolute inset-0 z-30 flex flex-col bg-[#17252c] text-white":"pointer-events-none absolute inset-0 z-30"} data-testid="native-concept-3d">
     {fallback&&<><svg viewBox="0 0 1000 600" role="img" aria-label="Native 3D concept corridors and classified context" className="min-h-0 flex-1 w-full">
       {drawing?.polygon.map((p,i)=><polygon key={i} points={p.points} fill={p.shade} stroke="#344838" strokeWidth=".25"/>)}
       {drawing&&<SoftwareContext tiles={env.tiles} buildings={env.mesh} project={drawing.project} opacity={env.opacity}/>}
       {drawing?.corridors.map(o=><path key={o.name} data-corridor-option={o.name} d={o.path} fill={o.color}/>)}
       {lines&&drawing?.lines.map((p,i)=><polyline key={p.id+"-"+i} data-option={p.option} points={p.projected} stroke={p.color} strokeWidth="2.5" vectorEffect="non-scaling-stroke" fill="none"/>)}
     </svg><div className="flex flex-wrap gap-2 p-2 pr-24 text-xs"><label>Rotate <input type="range" min="0" max="360" value={yaw} onChange={e=>setYaw(+e.target.value)}/></label><label>Tilt <input type="range" min="15" max="85" value={pitch} onChange={e=>setPitch(+e.target.value)}/></label><label>Zoom <input type="range" min=".5" max="6" step=".1" value={zoom} onChange={e=>setZoom(+e.target.value)}/></label></div></>}
-    <div className={fallback?"absolute top-2 left-2 right-2 flex justify-start pointer-events-none":"absolute top-2 left-2 pointer-events-none"}><div className="pointer-events-auto">{minimised?<div data-testid="geographic-context-compact" className="flex flex-wrap items-center gap-1 rounded border bg-background/95 p-1 text-xs text-foreground shadow-sm">
+    <div className={fallback?"absolute top-2 left-2 right-2 flex justify-start pointer-events-none":"absolute max-md:top-36 md:top-2 left-2 right-2 flex justify-start pointer-events-none"}><div className="pointer-events-auto">{minimised?<div data-testid="geographic-context-compact" className="flex flex-wrap items-center gap-1 rounded border bg-background/95 p-1 text-xs text-foreground shadow-sm">
       <Button size="sm" variant="outline" onClick={()=>setMinimised(false)}>Show controls</Button>
       <a className="underline" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a>
     </div>:panel}</div></div>

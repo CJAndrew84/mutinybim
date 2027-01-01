@@ -106,3 +106,5 @@ export * from "./geographic-context";
 
 export * from "./geographic-policy";
 export * from "./geographic-buildings";
+export * from "./geographic-osm";
+export * from "./geographic-import";

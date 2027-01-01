@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from 'zod'
+import { osmFeatureCollection } from './geographic-osm'
 import type { GeographicGrid, GeographicStudy } from './geographic-optioneering'
 
 type XY = [number, number]
@@ -10,6 +11,10 @@ export interface GeographicBuilding {
   rings: XY[][]
   ground: number
   height: number
+  minHeight?: number
+  roofShape?: string
+  roofHeight?: number
+  kind?: string
   heightSource: 'height' | 'levels' | 'assumed'
 }
 export interface GeographicBuildingResult {
@@ -18,7 +23,7 @@ export interface GeographicBuildingResult {
   skipped: number
 }
 
-const limit = 1500, maxVertices = 36000, maxBytes = 8 * 1024 * 1024
+const liveLimit = 12000, maxBytes = 24 * 1024 * 1024
 const lat = z.number().min(-90).max(90), lon = z.number().min(-180).max(180)
 const tags = z.looseObject({
   building: z.union([z.string(), z.boolean(), z.number()]).optional(),
@@ -29,7 +34,7 @@ const way = z.object({
   type: z.literal('way'), id: identifier, tags,
   geometry: z.array(z.object({ lat, lon })).min(4).max(1024),
 })
-const polygon = z.array(z.array(z.tuple([lon, lat]).rest(z.number())).min(4).max(1024)).min(1).max(24)
+const polygon = z.array(z.array(z.tuple([lon, lat]).rest(z.number())).min(4).max(1024)).min(1).max(128)
 const feature = z.object({
   type: z.literal('Feature'), id: identifier.optional(), properties: tags,
   geometry: z.discriminatedUnion('type', [
@@ -92,7 +97,8 @@ function footprint(study: GeographicStudy, coordinates: readonly (readonly (read
 
 /** Accept tagged building polygons only. Skip broken/out-of-grid features
  * individually, but never interpret a damaged file or failed query as an empty study. */
-export function geographicBuildings(study: GeographicStudy, raw: unknown): GeographicBuildingResult {
+export function geographicBuildings(study: GeographicStudy, raw: unknown, expanded = false): GeographicBuildingResult {
+  const limit = expanded ? 75000 : 1500, maxVertices = expanded ? 1200000 : 36000
   const parsed = collection.safeParse(raw)
   if (!parsed.success) throw Error('Expected a WGS84 GeoJSON FeatureCollection or Overpass building response.')
   const data = parsed.data
@@ -105,7 +111,8 @@ export function geographicBuildings(study: GeographicStudy, raw: unknown): Geogr
     const record = 'elements' in data ? way.safeParse(row) : feature.safeParse(row)
     if (!record.success) { skipped++; continue }
     const f = record.data, props = f.type === 'way' ? f.tags : f.properties
-    if (!props.building || ['no', 'false', '0', 'demolished', 'razed'].includes(String(props.building).trim().toLowerCase())) {
+    const kind = props.building ?? props['building:part']
+    if (!kind || ['no', 'false', '0', 'demolished', 'razed', 'roof', 'construction'].includes(String(kind).trim().toLowerCase())) {
       skipped++; continue
     }
     const polygons = f.type === 'way' ? [[f.geometry.map(q => [q.lon, q.lat])]]
@@ -116,7 +123,17 @@ export function geographicBuildings(study: GeographicStudy, raw: unknown): Geogr
       if (vertices + shape.vertices > maxVertices || buildings.length >= limit) { truncated = true; break outer }
       vertices += shape.vertices
       const id = (f.type === 'way' ? 'way/' : 'feature/') + (f.id ?? i) + (polygons.length > 1 ? '/' + part : '')
-      buildings.push({ id, rings: shape.rings, ground: shape.ground, ...heightOf(props) })
+      const measured = heightOf(props)
+      const metres = (value: unknown) => {
+        const raw = String(value ?? '').trim()
+        return /^\d+(?:\.\d+)?\s*m?$/.test(raw) ? parseFloat(raw) : 0
+      }
+      const bottom = metres(props.min_height) || 3 * metres(props['building:min_level'])
+      const roof = metres(props['roof:height']) || 3 * metres(props['roof:levels'])
+      buildings.push({ id, rings: shape.rings, ground: shape.ground, ...measured, kind:String(kind),
+        minHeight:bottom < measured.height ? bottom : 0,
+        roofShape: typeof props['roof:shape'] === 'string' ? props['roof:shape'] : undefined,
+        roofHeight: roof + bottom < measured.height ? roof : 0 })
     }
   }
   return { buildings, truncated, skipped }
@@ -134,7 +151,7 @@ async function readBuildings(response: Response): Promise<unknown> {
     bytes += value.byteLength
     if (bytes > maxBytes) {
       await reader.cancel()
-      throw Error('Building download exceeds 8 MiB. Try a smaller area.')
+      throw Error('Building download exceeds 24 MiB. Try a smaller area.')
     }
     json += decoder.decode(value, { stream: true })
   }
@@ -145,21 +162,25 @@ async function readBuildings(response: Response): Promise<unknown> {
 /** Explicit user request only. Send one study point, never route geometry or model IDs. */
 export async function fetchGeographicBuildings(study: GeographicStudy, focus: readonly [number, number], signal?: AbortSignal, radiusM = 750): Promise<GeographicBuildingResult> {
   if (!focus.every(Number.isFinite) || study.g.index([focus[0], focus[1]]) < 0) throw Error('Choose a point inside this study.')
-  if (!Number.isFinite(radiusM) || radiusM < 1 || radiusM > 1000) throw Error('Choose a radius from 1 to 1000 metres.')
+  if (!Number.isFinite(radiusM) || radiusM < 1 || radiusM > 3000) throw Error('Choose a radius from 1 to 3000 metres.')
   const [latitude, longitude] = study.p.ll([focus[0], focus[1]])
-  const query = '[out:json][timeout:20];way["building"]["building"!="no"](around:' + Math.round(radiusM) + ',' + latitude.toFixed(7) + ',' + longitude.toFixed(7) + ');out geom ' + (limit + 1) + ';'
+  const near = '(around:' + Math.round(radiusM) + ',' + latitude.toFixed(7) + ',' + longitude.toFixed(7) + ')'
+  const query = '[out:json][timeout:30];(way["building"]["building"!="no"]' + near +
+    ';relation["type"="multipolygon"]["building"]' + near + ';);out geom ' + (liveLimit + 1) + ';'
   const controller = new AbortController()
   const cancel = () => controller.abort()
   signal?.throwIfAborted()
   signal?.addEventListener('abort', cancel, { once: true })
-  const timeout = setTimeout(cancel, 26000)
+  const timeout = setTimeout(cancel, 36000)
   try {
     const response = await fetch('https://overpass-api.de/api/interpreter', {
       method: 'POST', body: new URLSearchParams({ data: query }), signal: controller.signal, credentials: 'omit',
     })
     const raw = await readBuildings(response)
-    const result = geographicBuildings(study, raw)
-    if (z.object({ elements: z.array(z.unknown()).min(limit + 1) }).safeParse(raw).success) result.truncated = true
+    const collection = osmFeatureCollection(raw)
+    const result = geographicBuildings(study, collection, true)
+    result.skipped += collection.skipped
+    if (z.object({ elements: z.array(z.unknown()).min(liveLimit + 1) }).safeParse(raw).success) result.truncated = true
     return result
   } catch (error) {
     signal?.throwIfAborted()

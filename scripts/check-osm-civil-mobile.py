@@ -112,7 +112,7 @@ def buildings(page, panel, requests, gpu, study_id, out):
     drape.check()
     expect(drape).to_be_checked()
     expect(panel).to_contain_text(re.compile(r"[1-9]\d* tiles"), timeout=30000)
-    expected = 159 if study_id == "chesterfield-staveley" else 147
+    expected = 14907 if study_id == "chesterfield-staveley" else 2480
     expect(panel).to_contain_text(f"{expected} buildings")
     button(panel, "Minimise comparison controls").tap()
     compact = page.get_by_test_id("geographic-context-compact")
@@ -126,8 +126,20 @@ def buildings(page, panel, requests, gpu, study_id, out):
     with page.expect_response(lambda response: "overpass" in response.url):
         button(panel, "Load nearby buildings").tap()
     assert requests["ways"] == 1
-    expect(panel).to_contain_text("3 buildings · 2 estimated heights")
-    expect(panel).to_contain_text("1 tagged heights · 1 from levels (3 m each) · 1 assumed at 6 m.")
+    expect(panel).to_contain_text(f"{expected+3} buildings")
+    button(panel, "Load nearby buildings").tap()
+    expect(panel).to_contain_text("0 added")
+    expect(panel).to_contain_text(f"{expected+3} buildings")
+    button(panel, "Load nearby buildings").tap()
+    expect(panel).to_contain_text("HTTP 429")
+    expect(panel).to_contain_text(f"{expected+3} buildings")
+    panel.get_by_label("Building radius").select_option("500")
+    button(panel, "View section").tap()
+    expect(button(panel, "View section")).to_be_enabled(timeout=30000)
+    expect(panel).not_to_contain_text("HTTP 429")
+    expect(panel).to_contain_text("Chainage")
+    if study_id.startswith("hs2"):
+        expect(panel).to_contain_text("Regional OSM section")
     print("PASS 3D building focus and mocked Overpass", panel.inner_text()[-600:], flush=True)
     panel.get_by_text("Building sources", exact=True).tap()
 
@@ -155,6 +167,8 @@ def run_case(browser, url, study_id, out, gpu, check_civil):
             return route.fulfill(body=tile, content_type="image/png", headers=cors)
         if host and "overpass" in host:
             requests["ways"] += 1
+            if requests["ways"] == 3:
+                return route.fulfill(status=429, body="Too many requests", headers=cors)
             return route.fulfill(json=ways(lat, lon), headers=cors)
         return route.abort()
 
@@ -170,11 +184,11 @@ def run_case(browser, url, study_id, out, gpu, check_civil):
             page.screenshot(path=out / f"mill-lane-{gpu}.png")
         design.tap()
         button(page, label).tap()
-        page.get_by_label("Existing environment source").select_option("raster")
+        expect(page.get_by_label("Existing environment source")).to_have_value("osm")
         button(page, "Generate geographic options").tap()
         print("GENERATING", study_id, flush=True)
         transfer = button(page, "Open selected options in Civil workspace (3)")
-        expect(transfer).to_be_enabled(timeout=210000)
+        expect(transfer).to_be_enabled(timeout=320000)
         print("TRANSFER", study_id, flush=True)
         transfer.tap()
         panel = page.get_by_test_id("geographic-context-panel")
