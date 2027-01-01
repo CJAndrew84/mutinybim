@@ -323,7 +323,7 @@ import { groupSelectionKeys } from './selection-keys'
 import { deleteKeyTarget } from './delete-key'
 import { heightAfterChoosingPart, type TypedPlaceHeight } from './place-height'
 import { sharedValue, useAddonWorkflows } from './contributions/host-slots'
-import type { RailSectionProps, WorkflowDocument, WorkflowServices } from './contributions/types'
+import type { RailSectionProps, ReviewMask, WorkflowDocument, WorkflowServices } from './contributions/types'
 import { documentKey } from './contributions/document-keys'
 import { useAutoSize, useRoutePipeTypes } from './plumbing/surface'
 import { createDiagramCommand, diagramViews } from './diagrams/diagram-commands'
@@ -510,6 +510,11 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
   /** Print dialog: the saved revision and how many of your unsaved edits touch the sheet, taken when it opened. */
   const [printing, setPrinting] = useState<{ savedRevision: number; pendingOnSheet: number } | null>(null)
   const [viewer, setViewer] = useState<ModelViewer3D | null>(null)
+  const [reviewMask, setReviewMask] = useState<ReviewMask | null>(null)
+  const maskIn3d = useCallback((mask: ReviewMask) => {
+    setReviewMask(mask)
+    return () => setReviewMask(current => current === mask ? null : current)
+  }, [])
   const [renderQuality, setRenderQualityState] = useState<'draft' | 'standard' | 'high'>('standard')
   const [exportingGlb, setExportingGlb] = useState(false)
   const [librarySection, setLibrarySection] = useState<LibrarySection>('parts')
@@ -1447,8 +1452,12 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
   }, [viewer, displayContext])
   // …and by the open view's Visibility/Graphics switches (or free 3D view's right-click hides), the same answer its printed drawing reads.
   useEffect(() => {
-    sessionRef.current?.setCategoryView(openView ?? (hasFreeCategoryHide ? { props: freeCategoryProps } : null))
-  }, [viewer, openView, hasFreeCategoryHide, freeCategoryProps])
+    const view = openView ?? (hasFreeCategoryHide ? { props: freeCategoryProps } : null)
+    const ids = live3dOpen && reviewMask?.elementIds
+    sessionRef.current?.setCategoryView(ids && ids.length ? { ...view, props: { ...view?.props,
+      hiddenElementIds: [...new Set([...(view?.props?.hiddenElementIds ?? []), ...ids])],
+    } } : view)
+  }, [viewer, openView, hasFreeCategoryHide, freeCategoryProps, live3dOpen, reviewMask?.elementIds])
 
   // The level filter applies to the free 3D model; an open view isolates its own level.
   const modelOpen = open.kind === 'model'
@@ -2134,6 +2143,7 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
   }, [])
   const linkedDisplay = useLinkedDisplay({
     scopeKey: openScopeKey,
+    reviewLink: live3dOpen ? reviewMask?.link : undefined,
     viewer,
     references: currentReferences,
     openView: openView ?? null,
@@ -3913,7 +3923,7 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
     choosePlace: () => chooseTool('place'),
     routeAs,
     previewParts: previewProposal,
-    ...(live3dOpen && viewer && !scheduleGridOpen ? { view3d: viewer } : {}),
+    ...(live3dOpen && viewer && !scheduleGridOpen ? { view3d: viewer, maskIn3d } : {}),
     setScalarHeatmap: setViewerScalarHeatmap,
     setLightingPreset: viewLight.setPreset,
     lightingPreset: viewLight.value.preset,

@@ -4,6 +4,18 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
+## Existing drainage removals and chamber treatment · 1 January 2027
+
+- [x] Derive original assets from applied diversion members, reconnections and explicit interventions. Preserve retained tie-ins and active reuse paths. Support earlier saved studies and suppress stale markings.
+- [x] Record full excavation, concrete fill or suitable backfill separately from the hydraulic intervention. Keep the cut level optional and record surface reinstatement and notes per chamber.
+- [x] Compare removal marks, the proposed finished view and originals in the live 3D model. Use temporary element visibility and export **Removals CSV**.
+
+Mill Lane R08 Existing has 11 affected pipes and 3 structures, including one reconnection. Proposed has 15 pipes and 4 structures, including two reconnections. Eight of the 19 Proposed reference matches use inferred A-suffix correspondences. The survey remains the source of the original position.
+
+[Chamber treatment workflow](HIGHWAY-DRAINAGE.md#chamber-treatment-and-proposed-removals) · [Saved records](../packages/bim-pack-civil/__tests__/storm-diversion.test.ts) · [Editor tests](../packages/bim-editor/__tests__/civil-removals.test.tsx)
+
+Still open for construction detailing are verified wall and slab dimensions, excavation and reinstatement extents, material specifications, quantities and phased demolition or fill solids in IFC.
+
 ## Generating highway drainage after assessment · 1 January 2027
 
 - [x] Keep **Generate highway drainage** beside the survey summary in Properties. Move focus to the options or explain a failed search. Show the action needed when generation or saving is unavailable.

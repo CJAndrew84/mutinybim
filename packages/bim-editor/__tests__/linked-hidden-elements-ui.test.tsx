@@ -152,3 +152,22 @@ it('blocks invalid element IDs and full lists before attempting the edit', () =>
   }
   expect(sent).toHaveLength(0)
 })
+
+it('combines a temporary review with saved per-link hides and restores them without a command', () => {
+  const submit = jest.fn(() => null)
+  const setReferenceTone = jest.fn(async () => {})
+  const viewer = { setReferenceTone } as unknown as Parameters<typeof useLinkedDisplay>[0]['viewer']
+  const openView = plan('review')
+  const { result, rerender } = renderHook(({ review }: { review: boolean }) => useLinkedDisplay({
+    viewer, openView, canEdit: true, submit, views: [], userId: 'user', userName: 'User', notify: jest.fn(), blockedReason: '',
+    references: [{ id: LINK, discipline: 'architecture' }, { id: 'other', discipline: 'mep' }],
+    reviewLink: review ? { referenceId: LINK, globalIds: [WALL, OTHER] } : undefined,
+  }), { initialProps: { review: true } })
+  expect(setReferenceTone).toHaveBeenCalledWith(LINK, expect.objectContaining({ hiddenGlobalIds: [WALL, OTHER] }))
+  expect(setReferenceTone).toHaveBeenCalledWith('other', expect.objectContaining({ hiddenGlobalIds: [] }))
+  expect(result.current.entry(LINK).resolved.hiddenElements).toEqual([OTHER])
+  setReferenceTone.mockClear()
+  rerender({ review: false })
+  expect(setReferenceTone).toHaveBeenCalledWith(LINK, expect.objectContaining({ hiddenGlobalIds: [OTHER] }))
+  expect(submit).not.toHaveBeenCalled()
+})

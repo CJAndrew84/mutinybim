@@ -22,6 +22,16 @@ export const actionSchema = z.enum(["Retain","Reuse","Adjust","Extend","Divert",
 export type Intervention = z.infer<typeof actionSchema>;
 export const decisionSchema = z.strictObject({ id, action: actionSchema, note: z.string().max(256) });
 export type Decision = z.infer<typeof decisionSchema>;
+/** A cut level is the top of the retained chamber in survey grid metres.
+ * An omitted treatment or cut level remains unconfirmed. */
+export const chamberTreatmentSchema = z.strictObject({
+  id, method: z.enum(["Excavate", "Concrete", "Backfill"]), cutLevel: level.optional(),
+  surface: z.string().trim().min(1, "Enter a reinstatement surface or mark it to confirm.").max(128),
+  note: z.string().max(256).optional(),
+}).refine(t => t.method !== "Excavate" || t.cutLevel === undefined, {
+  path: ["cutLevel"], message: "Full excavation leaves no retained chamber. Clear the cut level.",
+});
+export type ChamberTreatment = z.infer<typeof chamberTreatmentSchema>;
 export const ratesSchema = z.strictObject({
   pipeCostM: z.number().nonnegative(), pipeCarbonM: z.number().nonnegative(),
   trenchCostM3: z.number().nonnegative(), trenchCarbonM3: z.number().nonnegative(),
@@ -59,6 +69,24 @@ export const existingStudySchema = z.strictObject({
   replaceRoad: z.boolean(),
   reuseGullies: z.boolean(),
   divert: z.boolean().optional(),
+  chamberTreatments: z.array(chamberTreatmentSchema).max(500).optional(),
+}).superRefine(({ network, chamberTreatments }, ctx) => {
+  if (!chamberTreatments?.length) return;
+  const nodes = new Map(network.nodes.map(n => [n.id, n]));
+  const seen = new Set<string>();
+  for (const [index, treatment] of chamberTreatments.entries()) {
+    const { id, cutLevel } = treatment;
+    const issue = (field: string, message: string) =>
+      ctx.addIssue({ code: "custom", path: ["chamberTreatments", index, field], message: id + " · " + message });
+    if (seen.has(id)) issue("id", "Record only one treatment per chamber.");
+    seen.add(id);
+    const node = nodes.get(id);
+    if (!node || (node.kind !== "Manhole" && node.kind !== "Gully")) {
+      issue("id", "Choose a surveyed manhole or gully for chamber treatment.");
+    } else if (cutLevel !== undefined && (cutLevel <= node.invert || cutLevel >= node.rim)) {
+      issue("cutLevel", "Set the cut level above the surveyed invert (" + node.invert + " m) and below the rim (" + node.rim + " m).");
+    }
+  }
 });
 export type ExistingStudy = z.infer<typeof existingStudySchema>;
 export interface ReusedInlet {

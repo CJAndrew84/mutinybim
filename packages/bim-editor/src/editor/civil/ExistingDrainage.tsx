@@ -8,6 +8,7 @@ import {
   type DrainageJob, type DrainageSettings, type ExistingNetwork, type ExistingStudy, type Intervention,
 } from '@permitzip/bim-pack-civil/ui'
 import { Measure } from './CivilMeasure'
+import { ChamberTreatmentEditor } from './ChamberTreatment'
 import { download } from './CivilTools'
 import { cell, group, pair } from './NetworkReport'
 import { reason, type CivilSession } from './civil-session'
@@ -79,6 +80,8 @@ function Study({ model, p, job, update, reject, setPreview, demo, study, action 
   const row = impact?.rows.find(r => r.id === id)
   const current = decisions.find(d => d.id === id)
   const change = (v: Partial<ExistingStudy>) => update({ existing: { ...study, ...v } })
+  const treatments = study.chamberTreatments ?? []
+  const withoutTreatment = (asset: string) => treatments.filter(t => t.id !== asset)
   const junctions = network.nodes.filter(n => n.kind !== 'Gully')
   const tie = junctions.find(n => n.id === study.connection) ?? junctions[0]
   const flags = useMemo(() => impact?.rows.filter(r => r.conflict).map(r => r.id) ?? [], [impact])
@@ -109,6 +112,8 @@ function Study({ model, p, job, update, reject, setPreview, demo, study, action 
     }}>Refresh native survey</Button>}
     {decisions.map(d => <Button size="sm" key={d.id} variant="outline"
       onClick={() => change({ decisions: decisions.filter(q => q !== d) })}>Release {d.id} · {d.action}</Button>)}
+    {treatments.map(t => <Button size="sm" key={t.id} variant="outline"
+      onClick={() => change({ chamberTreatments: withoutTreatment(t.id) })}>Clear treatment · {t.id}</Button>)}
     {clear}
   </>
   const delta = baseline.proposedArea - baseline.area
@@ -215,6 +220,13 @@ function Study({ model, p, job, update, reject, setPreview, demo, study, action 
         <Button size="sm" variant="outline" onClick={() => approve(chosen)}>Lock decision</Button>
         {current && <Button size="sm" variant="outline" onClick={() => approve()}>Release decision</Button>}
         <FieldHint>Locks persist when you apply the network. Release locks before closing the assessment.</FieldHint>
+        {'kind' in selected && selected.kind !== 'Outfall' &&
+          <ChamberTreatmentEditor key={id} node={selected} treatment={treatments.find(t => t.id === id)}
+            change={value => {
+              const next = withoutTreatment(id)
+              if (value) next.push(value)
+              change({ chamberTreatments: next.length ? next : undefined })
+            }} />}
       </div>
     </details>
     {a && <>

@@ -9,6 +9,7 @@ import { CivilLibraryPage } from './CivilLibraryPage'
 import { CivilWorkspace, type CivilStart } from './CivilWorkspace'
 import { CivilDockContext } from './civil-dock'
 import { CorridorDialog } from './CorridorDialog'
+import { DrainageRemovals } from './DrainageRemovals'
 import type { CivilAction, CivilRibbon } from './civil-tab'
 
 function Idle({ outlet, value }: Pick<WorkflowHostProps, 'outlet'> & { value: WorkflowView }) {
@@ -82,6 +83,8 @@ function ProjectWorkflow({ services, outlet }: WorkflowHostProps) {
         active={active} setActive={setActive} start={start} onClose={() => { setActive(false); dock?.setDirty(false); open(null) }} /> :
       <Idle outlet={outlet} value={{ data: { ribbon: launch, autoTab: null,
         shared: { componentLibrary: library(assembly => begin({ assembly })) } } }} />}
+    {!active && model && services.view3d && <DrainageRemovals key={services.modelCopy?.scope} model={model}
+      viewer={services.view3d} maskIn3d={services.maskIn3d} placement={dock?.layers.find(layer => layer.name === 'Drainage')?.placement} />}
     {corridorOpen && model && <CorridorDialog key={model.modelId} model={model} services={services} onClose={() => setCorridorOpen(false)} />}
   </>
 }

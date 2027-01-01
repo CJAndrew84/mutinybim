@@ -32,8 +32,8 @@ export function placedLayers(links: readonly PlacedLink[], base: readonly CivilL
     const link = links.find(r => r.planLayers?.includes(layer.name)) ??
       (layer.name === 'Studies' ? links[1] : undefined) ?? links[0]
     const move = link?.adjustment
-    return move && (move.x || move.y || move.rotationDeg) ? {
-      ...layer, placement: { xMm: 1000 * move.x, yMm: 1000 * move.y, rotationDeg: move.rotationDeg },
+    return move && (move.x || move.y || move.z || move.rotationDeg) ? {
+      ...layer, placement: { xMm: 1000 * move.x, yMm: 1000 * move.y, rotationDeg: move.rotationDeg, ...(move.z ? { zMm: 1000 * move.z } : {}) },
     } : layer
   })
 }

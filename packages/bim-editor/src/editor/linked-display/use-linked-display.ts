@@ -29,6 +29,7 @@ import {
   type ViewElement,
 } from '@permitzip/bim-kernel'
 import type { ModelViewer3D } from '@permitzip/bim-viewer-3d'
+import type { ReviewMask } from '../contributions/types'
 import { referenceTone } from '@permitzip/bim-viewer-3d/startup'
 import { linkedCategoryNoun } from './linked-category-names'
 import { workingViewName } from '../views-sheets/use-crop-3d'
@@ -76,6 +77,7 @@ export interface LinkedDisplayReference {
 }
 
 interface Args {
+  readonly reviewLink?: ReviewMask['link']
   /** Project and branch hosting the canvas. The same view and link IDs may exist on another branch. */
   readonly scopeKey?: string
   readonly viewer: ModelViewer3D | null
@@ -164,7 +166,13 @@ export function useLinkedDisplay(args: Args): LinkedDisplay {
   }, [targetKey, rawStored, surface, discipline])
 
   // The canvas follows the view's display, resolved for the canvas (a drawing view's display applies when its live model is in the canvas).
-  const tones = useMemo(() => references.map((r) => ({ id: r.id, tone: referenceTone(resolveCanvasDisplay(stored(r.id), surface, discipline(r.id))) })), [references, stored, surface, discipline])
+  const { reviewLink } = args
+  const tones = useMemo(() => references.map(({ id }) => {
+    const tone = referenceTone(resolveCanvasDisplay(stored(id), surface, discipline(id)))
+    if (reviewLink?.referenceId !== id) return { id, tone }
+    const hiddenGlobalIds = [...new Set([...tone.hiddenGlobalIds, ...reviewLink.globalIds])].sort()
+    return { id, tone: { ...tone, hiddenGlobalIds } }
+  }), [references, stored, surface, discipline, reviewLink])
   const notifyRef = useRef(notify)
   const onVisibilityChangeRef = useRef(onVisibilityChange)
   useEffect(() => {

@@ -327,6 +327,10 @@ export function HighwayDrainage({ s, model, services, saveBlock }: Props) {
   return <div className={group}>
     <strong>Highway drainage</strong>
     {saved && <span>Linked to applied roads · option {saved.rank} · {conflict ? 'Review edits' : saved.stale ? 'Update required' : 'Saved'}</span>}
+    {!!saved?.removals.length && <FieldHint>
+      {saved.removals.length} existing assets marked for removal in 3D, including any replaced connections.
+      Use the removals control in the 3D model to compare the original pipework and the proposed works.
+    </FieldHint>}
     {saved?.assessment && !changed && !job && <FieldHint>
       Saved interface · {saved.assessment.connection ?? 'Fixed outfall'} · {saved.assessment.reused.length} reused gullies · {saved.assessment.combined.toFixed(2)} L/s combined.
       {' '}{saved.assessment.flags} clearance or intervention flags · {saved.assessment.unresolvedExits} exits with unknown limits.

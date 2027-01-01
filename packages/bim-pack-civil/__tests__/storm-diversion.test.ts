@@ -6,7 +6,7 @@ import { corridorCommand } from "../src/corridor-model";
 import { exampleSettings, sourceFingerprint, type DrainageJob } from "../src/drainage-planner";
 import { writeIfc } from "../src/drainage-ifc";
 import { generateHighwayDrainage } from "../src/existing-drainage";
-import { existingStudy, type ExistingNetwork } from "../src/existing-types";
+import { existingStudy, existingStudySchema, type ExistingNetwork, type ExistingStudy } from "../src/existing-types";
 import { CIVIL_CLASS, CIVIL_PARAM } from "../src/ids";
 import { readStormDesign } from "../src/storm-design";
 import { nativeStorm, ownedStorm, recordFor, storedStorm, stormId } from "../src/storm-design-records";
@@ -133,6 +133,16 @@ test("applying a separate diversion through the Civil command preserves the surv
   expect(current?.conflict).toBeUndefined();
   expect(current?.settings.existing?.decisions).toEqual(study.decisions);
   expect(current?.settings.existing?.network).toEqual(study.network);
+  expect(current?.settings.existing).not.toHaveProperty("chamberTreatments");
+  expect(current?.abandoned).toEqual([]);
+  expect(current?.removals).toEqual(["P"]);
+  const structure = Object.values(saved.elements).find(el => el.kind === "part" && el.values["civil.diversion_role"] === "Interface");
+  if (!structure) throw Error("Missing interface.");
+  const edited = commit(saved, { type: "set_element_values", elementIds: [structure.id], values: { "civil.rim_elevation": -500 } });
+  expect(readStormDesign(edited)).toMatchObject({ conflict: expect.stringMatching(/edited/), removals: [], abandoned: [] });
+  const shifted = commit(saved, { type: "set_project_origin", mode: "relocate_project",
+    shared: { eastWest: 425001000, northSouth: 370000000, elevation: 100000 } });
+  expect(readStormDesign(shifted)).toMatchObject({ stale: true, removals: [], abandoned: [] });
   const metadata = storedStorm(saved)?.record.diversions;
   expect(metadata?.filter(m => m.role === "Pipe" && m.source === "P").length).toBeGreaterThan(1);
   const result = civilExchange(saved).networks;
@@ -142,4 +152,77 @@ test("applying a separate diversion through the Civil command preserves the surv
   expect(storedStorm(repeat)?.record.diversions).toEqual(metadata);
   const clean = commit(repeat, { type: "civil.design_storm", action: "remove", systemVersion: 2 });
   expect(Object.keys(clean.elements).sort()).toEqual(Object.keys(model.elements).sort());
+});
+
+test("the removal view protects reuse paths and interfaces, and leaves abandoned assets in place", () => {
+  const { model, job } = fixture();
+  const road = civilExchange(model);
+  const geometry = sourceFingerprint({ ...road, corridors: road.corridors.map(c => ({ ...c, revision: 0 })) });
+  const record = recordFor(job, "lvl-site", [], geometry);
+  function view() {
+    const members = nativeStorm(new TrackedReader(model), record);
+    const elements = { ...model.elements,
+      ...Object.fromEntries([...members].map(([id, item]) => [id, { ...item, version: 1 }])) };
+    return readStormDesign({ ...model, elements });
+  }
+  const study = record.settings.existing;
+  const moved = record.diversions?.find(m => m.source === "T" && m.role === "Interface");
+  if (!study || !record.assessment || !moved) throw Error("Missing survey.");
+  // The pinned fixture puts a replacement on the receiving path H → P → T → Q → O.
+  expect(view()).toMatchObject({ stale: false, removals: [] });
+  record.assessment.connection = undefined;
+  moved.role = "Moved";
+  study.decisions = [
+    { id: "H", action: "Remove", note: "Protected interface" },
+    { id: "Q", action: "Replace", note: "Renew" },
+    { id: "O", action: "Abandon", note: "Leave in place" },
+    { id: "missing", action: "Remove", note: "Unknown survey ID" },
+  ];
+  expect(view()).toMatchObject({ removals: ["P", "Q", "T"], abandoned: ["O"] });
+  study.decisions[0] = { id: "H", action: "Abandon", note: "Protected interface" };
+  expect(view()?.abandoned).toEqual(["O"]);
+  study.decisions[2] = { id: "O", action: "Remove", note: "Lift out" };
+  expect(view()?.removals).toEqual(["O", "P", "Q", "T"]);
+  record.assessment.reused = ["H"];
+  study.decisions[1] = { id: "Q", action: "Abandon", note: "Active path" };
+  expect(view()).toMatchObject({ removals: [], abandoned: [] });
+});
+
+test("chamber treatment follows a saved decision and never retires an unaffected asset", () => {
+  const { model, settings } = fixture();
+  const study: ExistingStudy = { ...settings.existing, strategy: "separate", connection: undefined,
+    decisions: [
+      { id: "H", action: "Remove", note: "Lift out" }, { id: "P", action: "Remove", note: "Lift out" },
+      { id: "G", action: "Abandon", note: "Leave in place" }, { id: "L", action: "Abandon", note: "Isolate" },
+    ],
+    chamberTreatments: [
+      { id: "H", method: "Excavate", surface: "Tarmac" },
+      { id: "G", method: "Concrete", cutLevel: 98.4, surface: "Footway", note: "Check utilities" },
+      { id: "T", method: "Backfill", surface: "To confirm" },
+    ],
+  };
+  study.network.nodes = study.network.nodes.map(n => ({ ...n, offsiteLps: 0 }));
+  study.network.nodes.push({ id: "G", kind: "Gully", x: 425200, y: 370030, invert: 97, rim: 99, areaM2: 0 });
+  study.network.pipes.push({ id: "L", from: "G", to: "O", us: 97, ds: 96, diameter: .225 });
+  const design = { ...settings, outlet: { ...settings.outlet, x: 425140 }, existing: study };
+  const command = { type: "civil.design_storm", action: "apply", settings: design, rank: 1, utilities: [],
+    sourceFingerprint: sourceFingerprint(civilExchange(model)), systemVersion: 0 };
+  const saved = readCivilProject(civilProjectJson(commit(model, command)), "treatments.json");
+  const current = readStormDesign(saved);
+  expect(current).toMatchObject({ stale: false, removals: ["H", "P"], abandoned: ["G", "L"] });
+  expect(current?.settings.existing?.chamberTreatments).toEqual(study.chamberTreatments);
+  const bad = { ...study, chamberTreatments: [{ id: "G", method: "Concrete", cutLevel: 99, surface: "Footway" }] };
+  expect(() => commit(model, { ...command, settings: { ...design, existing: bad } })).toThrow();
+});
+
+test("treatment requires a unique surveyed chamber, a surface and a valid cut when supplied", () => {
+  const { settings } = fixture();
+  const valid = { id: "H", method: "Backfill", cutLevel: 98, surface: "Grass" };
+  const parse = (...chamberTreatments: unknown[]) => existingStudySchema.parse({ ...settings.existing, chamberTreatments });
+  expect(() => parse(valid, valid)).toThrow(/one treatment/);
+  for (const id of ["O", "P", "unknown"]) expect(() => parse({ ...valid, id })).toThrow(/manhole or gully/);
+  for (const cutLevel of [96, 96.65, 99.35, 100]) expect(() => parse({ ...valid, cutLevel })).toThrow(/surveyed invert/);
+  expect(() => parse({ ...valid, method: "Excavate" })).toThrow(/Clear the cut level/);
+  expect(() => parse({ ...valid, surface: "  " })).toThrow(/reinstatement surface/);
+  expect(parse(valid).chamberTreatments).toEqual([valid]);
 });

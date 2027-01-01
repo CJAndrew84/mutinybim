@@ -7,8 +7,9 @@ import {
 import type { PackCommandDef } from "@permitzip/bim-pack/runtime";
 import { civilExchange, type CivilExchange } from "./civil-exchange";
 import { generateHighwayDrainage as generate } from "./existing-drainage";
+import { verifyNativeSurvey } from "./existing-native";
 import { sourceFingerprint } from "./drainage-planner";
-import { nativeStorm, ownedStorm, recordFor, storedStorm, stormId, stormInputs } from "./storm-design-records";
+import { nativeStorm, ownedStorm, recordFor, storedStorm, stormId, stormInputs, type StormRecord } from "./storm-design-records";
 
 const type = z.literal("civil.design_storm");
 const version = z.number().int();
@@ -38,6 +39,42 @@ function problem(error: unknown) {
   return error instanceof Error ? error.message : "Check the highway drainage design.";
 }
 
+/** A pipe may have many replacement legs, including those reconnecting a
+ * relocated chamber. A treatment alone never decommissions an asset. */
+function surveyChanges(record: StormRecord): { removals: string[]; abandoned: string[] } {
+  const study = record.settings.existing;
+  if (!study || !record.assessment) return { removals: [], abandoned: [] };
+  const { nodes, pipes } = study.network;
+  const structures = new Set(nodes.map(n => n.id));
+  const runs = new Set(pipes.map(p => p.id));
+  const next = new Map<string, string>();
+  for (const p of pipes) {
+    next.set(p.from, p.id);
+    next.set(p.id, p.to);
+  }
+  const keep = new Set<string>(), remove = new Set<string>(), abandon = new Set<string>();
+  for (const start of [record.assessment.connection, ...record.assessment.reused]) {
+    for (let id = start; id !== undefined && !keep.has(id); id = next.get(id)) keep.add(id);
+  }
+  for (const { id, action } of study.decisions) {
+    if (!structures.has(id) && !runs.has(id)) continue;
+    if (action === "Remove" || action === "Replace") remove.add(id);
+    else if (action === "Abandon") abandon.add(id);
+    else if (action !== "Divert") keep.add(id);
+  }
+  const newStructures = new Set(record.layout.structures.map(n => n.name));
+  const newRuns = new Set(record.layout.pipes.map(p => p.name));
+  for (const { name, role, source } of record.diversions ?? []) {
+    if (role === "Interface") keep.add(source);
+    if (role === "Moved" && structures.has(source) && newStructures.has(name)) remove.add(source);
+    if (role === "Pipe" && runs.has(source) && newRuns.has(name)) remove.add(source);
+  }
+  return {
+    removals: [...remove].filter(id => !keep.has(id) && !abandon.has(id)).sort(),
+    abandoned: [...abandon].filter(id => !keep.has(id)).sort(),
+  };
+}
+
 export function readStormDesign(model: ModelState) {
   const prior = storedStorm(model);
   if (!prior) return;
@@ -46,10 +83,17 @@ export function readStormDesign(model: ModelState) {
   let stale = true;
   let conflict: string | undefined;
   try {
-    stale = geometry(civilExchange(model)) !== record.geometry;
+    const ex = civilExchange(model);
+    stale = geometry(ex) !== record.geometry;
+    if (settings.existing?.network.nativeSystemId) {
+      try { verifyNativeSurvey(ex, settings.existing.network); }
+      catch { stale = true; } // Never mask a changed survey. Allow re-assessment and replacement.
+    }
     ownedStorm(new TrackedReader(model), record);
   } catch (error) { conflict = problem(error); }
-  return { systemId: stormId, systemVersion, settings, utilities, rank, sourceFingerprint, stale, conflict, assessment: record.assessment };
+  const changes = stale || conflict ? { removals: [], abandoned: [] } : surveyChanges(record);
+  return { systemId: stormId, systemVersion, settings, utilities, rank, sourceFingerprint, stale, conflict,
+    assessment: record.assessment, ...changes };
 }
 
 type Draft = ReturnType<typeof draftElements>;

@@ -14,6 +14,27 @@ Generation uses the last applied roads. Check the option, clearance flags, propo
 
 If generation fails, read the message beside Generate and check the named input, connection or invert before retrying. A project needs an applied road corridor. If saving is blocked, you can still compare options on valid applied roads. Finish pending road edits or resolve the indicated network conflict before applying. A fixed or edited member stays protected. Changing inputs clears the preview.
 
+### Chamber treatment and proposed removals
+
+In **Assets and interventions**, select an existing manhole or gully and open **Chamber treatment**. Decide how to deal with the original chamber independently of where the diverted flow goes.
+
+| Method | Proposed work | What remains |
+| --- | --- | --- |
+| Method to confirm | Record the affected asset for review | Physical treatment still to be agreed |
+| Excavate and demolish | Lift out the chamber, backfill the excavation and reinstate the surface | No retained chamber |
+| Fill in place · concrete | Remove the lid or grating and risers, fill with concrete and reinstate | Filled lower section |
+| Fill in place · suitable backfill | Remove the lid or grating and risers, fill with suitable backfill and reinstate | Backfilled lower section |
+
+Enter the proposed surface reinstatement, for example **Tarmac**, and any notes. A cut level is the absolute survey level in metres at the top of the retained section. It must lie above the invert and below the rim. Leave it blank if unknown. Select **Set treatment** before changing assets. Generate again and apply or replace the network to save. A treatment is used only when the selected option supersedes the original asset or records its abandonment. It cannot disconnect a flow path.
+
+Use **Select network in 3D**, then open the removals control at the top left. Select an asset to identify it by its survey ID. **Mark removals** shows red crosses and dashed lines through the road. Amber identifies buried sections or abandoned assets. **After works** suppresses the original geometry being replaced and keeps the amber indications. **Show originals with new works** restores the previous display without changing the survey, the model revision or the view's saved visibility settings.
+
+**Removals CSV** lists each affected source once, including runs replaced to reconnect a relocated chamber. It records method, levels, cut depth from the existing rim, reinstatement and notes. Reused paths and retained connection structures stay outside the removal set. Check unconfirmed methods before making any assumptions about excavation.
+
+The markings are 3D review graphics. An unconfirmed cut is represented by a location symbol. The model does not infer slab thickness, reinstatement extent, backfill quantity or specification. The linked IFC stays intact. Treatment data travels with the Civil project JSON. The drainage review IFC and the original pricing allowances do not include demolition or fill solids.
+
+Mill Lane uses the verified SW01 survey and the matching reference's IFC GlobalIds. The Proposed comparison uses inferred A-suffix counterparts where tags differ. Its markers use the original Existing locations. An unrelated survey can show marks at its own coordinates but cannot hide arbitrary linked geometry. Stale or edited managed networks require review before the markers are shown again.
+
 ### Detailed assessment
 
 1. **Trace the system.** In **Assets and interventions**, choose a structure or pipe. Follow its arrows and highlighted downstream path. Inspect rim and invert levels, gradients, pipe bores, cover and catchment areas. A terminal chamber can be a study boundary. It does not establish an outfall or permission to discharge.

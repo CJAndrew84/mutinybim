@@ -207,6 +207,12 @@ export type TablePlacer = (sheet: Sheet, submit: SubmitCommand, levelId: Element
 
 // ---- Workflow hosts
 
+/** A review may temporarily hide original items on the live canvas only. */
+export interface ReviewMask {
+  readonly elementIds?: readonly string[]
+  readonly link?: { readonly referenceId: string; readonly globalIds: readonly string[] }
+}
+
 /**
  * What the surface offers every add-on's workflow. An add-on maps it to its
  * own workflow's input in its own folder; the surface builds it once.
@@ -252,6 +258,8 @@ export interface WorkflowServices {
   readonly previewParts: (ghosts: readonly ProposalGhost[] | null) => void
   /** Project world points onto the active 3D canvas. Overlays do not own the camera. */
   readonly view3d?: Pick<ModelViewer3D, 'canvasPointOf' | 'onProjectionChange'>
+  /** Mount a temporary mask for the active review. Release it on exit. */
+  readonly maskIn3d?: (mask: ReviewMask) => () => void
   /** Display or clear a trade-agnostic 3D false-color scalar heatmap overlay over floors/workplanes. */
   readonly setScalarHeatmap?: (overlay: ScalarHeatmapOverlay | null) => void
   /** Switch 3D time-of-day lighting preset (`morning`, `noon`, `afternoon`, `evening`, `night`, `night_blackout`, `no_shadows`). */
