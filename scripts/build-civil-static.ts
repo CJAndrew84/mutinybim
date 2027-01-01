@@ -75,6 +75,11 @@ ${native ? '<meta name="civil-native-stage" content="available">' : ''}
 <link rel="stylesheet" href="/dist/styles.css"></head>
 <body><div id="app"><p role="status">Opening your local civil model…</p></div><script type="module" src="/dist/app.js"></script></body></html>`),
   ])
+  // Both Civil's native search and the original workbench/worker use the same engine source.
+  await copy('packages/bim-editor/demo/civil-static/alignfinder-workbench', 'alignfinder')
+  for (const name of await readdir(path.resolve(REPO_ROOT, 'packages/bim-pack-civil/src/alignfinder-shared'))) {
+    if (name.endsWith('.js')) await copy('packages/bim-pack-civil/src/alignfinder-shared/' + name, 'alignfinder/' + name)
+  }
   // A supplied directory is a public seed bundle. Only copy plain JSON and reference fragments.
   if (directory) {
     for (const file of await readdir(directory, { withFileTypes: true })) {

@@ -95,3 +95,8 @@ coordination, appraisal and issuance gates.
 The [native AlignFinder route study follow-up](docs/CIVIL-ROADMAP.md#alignfinder-native-concept-route-study--follow-up-1-january-2027)
 tracks the constrained concept-routing, isolated corridor, appraisal and controlled
 handoff work, including the remaining shared-host and federated integration gates.
+
+AlignFinder consolidation now uses the existing owner's original concept
+engine for native Civil search and the integrated specialist workbench.
+See [architecture, provenance and limits](docs/ALIGNFINDER-CONSOLIDATION.md)
+and the [Civil consolidation release gate](docs/CIVIL-ROADMAP.md#alignfinder-source-consolidation--1-january-2027).

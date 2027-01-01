@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Input, NativeSelect, Textarea } from "@permitzip/bim-ui";
-import { alignFinderNative, corridorCommand, generateRouteOptions, routeGroundOptions, type RouteCandidate } from "@permitzip/bim-pack-civil/ui";
+import { alignFinderNative, readAlignFinderEvidence, corridorCommand, generateRouteOptions, routeGroundOptions, type RouteCandidate } from "@permitzip/bim-pack-civil/ui";
 import { executeCommand, withUpgradePolicy, type ModelState, type SavedVersion } from "@permitzip/bim-kernel";
 import { serverProtocol, peerHas } from "@permitzip/bim-sync";
 import { exactLocalVersion } from "./scenario-history";
@@ -45,6 +45,23 @@ export function RouteOptions({session,pin,userId,busy,run,refresh}:{session:Sess
   const [notice,setNotice]=useState("");
   const [external,setExternal]=useState(""),[controls,setControls]=useState(""),[datum,setDatum]=useState(""),[tolerance,setTolerance]=useState("0.1");
   const [fileName,setFileName]=useState("");
+  const [workbench,setWorkbench]=useState(false);
+  const frame=useRef<HTMLIFrameElement>(null);
+  useEffect(()=>{
+    const receive=(event:MessageEvent<unknown>)=>{
+      if(busy||event.origin!==window.location.origin||event.source!==frame.current?.contentWindow)return;
+      const data=event.data;
+      if(!data||typeof data!=="object"||!("type" in data)||data.type!=="mutinybim.alignfinder.candidate.v1"||!("evidenceJson" in data)||typeof data.evidenceJson!=="string")return;
+      try {
+        const evidence=readAlignFinderEvidence(data.evidenceJson);
+        if(evidence.strategic||!evidence.grade_feasible)throw Error("Select a grade-feasible local option, not a strategic envelope.");
+        setExternal(data.evidenceJson);setFileName("Selected in the integrated AlignFinder workbench");
+        setCandidates([]);setResultBase("");setCreated([]);
+        setNotice("Concept received. Enter independent coordinate controls and elevation datum, then preview the native transfer.");
+      } catch(error) {setNotice(error instanceof Error?error.message:"Invalid concept evidence.");}
+    };
+    window.addEventListener("message",receive);return()=>window.removeEventListener("message",receive);
+  },[busy]);
   const available=routeGroundOptions(source??session.model);
   const clear=()=>{setCandidates([]);setResultBase("");setNotice("");setCreated([]);};
   async function generate(){
@@ -110,8 +127,11 @@ export function RouteOptions({session,pin,userId,busy,run,refresh}:{session:Sess
     <label className="grid gap-1 text-xs">Crossing footprints: kind (road/rail/water/utility/other), min E, min N, max E, max N, feature level, clearance, deck depth (m), over/under/auto<Textarea disabled={busy} value={crossings} onChange={e=>{setCrossings(e.target.value);clear();}}/></label></>}
     <fieldset><legend>Source ground TINs (all if none specifically selected)</legend><div className="flex flex-wrap gap-2">{available.map(g=><label key={g.id} className="flex items-center gap-1 text-xs"><input type="checkbox" checked={ground.includes(g.id)} disabled={busy} onChange={e=>{setGround(old=>e.target.checked?[...old,g.id]:old.filter(id=>id!==g.id));clear();}}/>{g.name}</label>)}</div></fieldset>
     <Button disabled={busy||!pin||!available.length} onClick={()=>void run(generate)}>Generate route alternatives</Button>
-    <details className="border border-(--mutiny-border) rounded p-2"><summary>Strategic AlignFinder study and native transfer</summary>
-      <p className="my-2 text-xs">Use your existing <a className="underline" href="https://alignfinder.netlify.app/" target="_blank" rel="noreferrer">AlignFinder workspace</a> for national datasets, geographic routing, crossings, ground intelligence, AGS and cost catalogues. Export local Geometry JSON. This transfer checks a third coordinate control and full terrain footprint before promotion; source strategic outputs are not engineering geometry.</p>
+    <details className="border border-(--mutiny-border) rounded p-2"><summary>Integrated AlignFinder workbench and native transfer</summary>
+      <p className="my-2 text-xs">The complete AlignFinder specialist interface runs here using the same shared routing engine as Civil. Use geographic data, crossing assessment, AGS, ground intelligence, cost and carbon catalogues, and strategic staging. Send a selected local concept directly to Civil; independent control points and datum are required before native promotion.</p>
+      <Button onClick={()=>setWorkbench(open=>!open)}>{workbench?"Close AlignFinder workbench":"Open AlignFinder workbench"}</Button>
+      {workbench&&<iframe ref={frame} src="/alignfinder/index.html?embedded=1" title="Integrated AlignFinder optioneering workbench" className="my-2 h-[75vh] min-h-[480px] w-full rounded border border-(--mutiny-border)" allow="fullscreen"/>}
+      <p className="text-xs">Alternatively import an existing Geometry JSON file.</p>
       <Input type="file" accept=".json,application/json" disabled={busy} aria-label="AlignFinder geometry JSON" onChange={e=>{const file=e.target.files?.[0];if(file)void run(async()=>{if(file.size>20000000)throw Error("Geometry exceeds 20 MB.");setExternal(await file.text());setFileName(file.name);clear();});}}/>
       {fileName&&<p className="text-xs">{fileName}</p>}
       <label className="grid gap-1 text-xs">Three control points: longitude, latitude, local E, local N (metres); two fit and third checks<Textarea value={controls} disabled={busy} onChange={e=>{setControls(e.target.value);clear();}}/></label>

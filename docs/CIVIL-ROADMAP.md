@@ -689,3 +689,34 @@ guard/test run has no passing result yet. Reproduce:
 
 The detached preview now explicitly evaluates schema features supported by its
 installed reader; it does not override a server's write permissions or commit.
+
+### AlignFinder source consolidation — 1 January 2027
+
+The existing owner's deployed AlignFinder 0.11.3.7 source is now packaged
+inside Civil. See [consolidation architecture and source provenance](ALIGNFINDER-CONSOLIDATION.md).
+The original routing and ten engineering/appraisal modules are canonical
+shared code; native model terrain uses shared weighted search and native
+parametric corridor fitting. The complete specialist UI and browser worker
+are built from the same source, with a controlled direct candidate handoff
+rather than a link to the standalone website.
+
+| Scope | Status |
+| --- | --- |
+| Shared engine and original three weighted variants | Implemented; R08 local terrain regression |
+| Full specialist UI, national/strategic routing, ground/AGS and cost/catalogue | Packaged with original modules; external provider and interactive acceptance outstanding |
+| Coordinate-validated local concept promotion to native options | Implemented; exact native model and independent IFC checks; not a full geographic-to-parametric conversion |
+| Source governance | One shared engine in both Civil branches; original standalone deployment untouched |
+| Enterprise scenario/CDE and engineering verification | Previous outstanding gates remain open |
+
+The original source is preserved without private provider datasets or tokens.
+The R08 run is reproducible with
+`node --import tsx scripts/check-mill-lane-route.ts /path/to/synthetic-model.json`.
+
+R08 shared-source result: specialist solver and actual browser-worker scripts
+produced identical serialized results for all three feasible concept options
+(194.587, 213.128, 218.334 m). The native width-aware and parametric fitter
+produced Balanced 194.636 m (89.596 m³ cut / 41.478 m³ fill),
+Environment-led 201.264 m (89.797 / 43.286 m³) and Geometry-led 194.552 m
+(87.846 / 41.543 m³). All three fitted. Synthetic utility clearance checks
+passed (368.595–370 mm against 250 mm screening demand); the independent
+transfer check was 0.312 mm. These are synthetic/formation-only assumptions.

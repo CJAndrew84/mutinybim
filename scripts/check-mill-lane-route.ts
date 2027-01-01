@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { readFileSync } from "node:fs";
+import { createContext, runInContext } from "node:vm";
+import sharedEngine from "../packages/bim-pack-civil/src/alignfinder-shared/engine.js";
 import { readModelSnapshot, canonicalJson } from "../packages/bim-kernel/src/index";
 import { bindPinnedPacks } from "../packages/bim-editor/src/contracts/building-model/installed-packs";
 import { attach, expectAnswer, settle, avery, jordan } from "../packages/bim-sync/__tests__/support/b8-branch-host";
@@ -19,6 +22,28 @@ async function run(){
   const origin={lon:-1,lat:53},rad=Math.PI/180,earth=6371008800;
   const lng=(x:number)=>origin.lon+x/(rad*earth*Math.cos(origin.lat*rad)),lat=(y:number)=>origin.lat+y/(rad*earth);
   const sample=routeGround(model,study.groundIds);
+  // Exercise the original full specialist solver on the same R08 TIN, then
+  // execute the actual browser worker glue against the identical shared files.
+  const qaStart:[number,number]=[-95,-50],qaEnd:[number,number]=[95,-50];
+  const grid=sharedEngine.gridFor(qaStart,qaEnd,20,5);
+  for(let i=0;i<grid.n;i++){
+    const [x,y]=grid.point(i);const z=sample(x*1000,y*1000);
+    grid.z[i]=(z??0)/1000;
+    if(z===undefined||z===null||(x>=-15&&x<=15&&y>=-55&&y<=-45))grid.blocked[i]=1;
+  }
+  const cfg={radius:5,grade:.06,factors:[1,1,1,1,1,1,1],width:6,base:1000000,earthRate:20,via:[]};
+  const specialist=sharedEngine.solve(grid,qaStart,qaEnd,cfg);
+  assert.equal(specialist.length,3);assert.ok(specialist.every(r=>r.feasible&&Number.isFinite(r.length)));
+  const messages:Array<{results?:unknown;error?:string}>=[];
+  const worker=createContext({console,Float32Array,Uint8Array,Float64Array,Int32Array,Math});
+  worker.self=worker;worker.postMessage=(m:typeof messages[number])=>messages.push(m);
+  worker.importScripts=(...paths:string[])=>paths.forEach(p=>runInContext(readFileSync(new URL("../packages/bim-pack-civil/src/alignfinder-shared/"+p.split("?")[0],import.meta.url),"utf8"),worker));
+  runInContext(readFileSync(new URL("../packages/bim-editor/demo/civil-static/alignfinder-workbench/worker.js",import.meta.url),"utf8"),worker);
+  const {point:_point,index:_index,...data}=grid;
+  worker.onmessage({data:{g:data,a:qaStart,b:qaEnd,cfg}});
+  assert.ok(!messages.some(m=>m.error),JSON.stringify(messages.filter(m=>m.error)));
+  assert.equal(JSON.stringify(messages.find(m=>m.results)?.results),JSON.stringify(specialist));
+  console.log("Shared source specialist/worker parity",specialist.map(r=>({name:r.name,length:r.length,feasible:r.feasible})));
   const coords=[[-95000,-50000],[-60000,-50000],[-40000,-50000]];
   const evidence={concept_only:true,strategic:false,source:"Synthetic QA",projection:"local QA controls",alignment:coords.map(([x,y])=>[lng(x!),lat(y!), (sample(x!,y!)??0)/1000]),length_m:55,grade_feasible:true,issues:[]};
   const transfer={evidenceJson:JSON.stringify(evidence),controls:[{longitude:lng(-95000),latitude:lat(-50000),xMm:-95000,yMm:-50000},{longitude:lng(-40000),latitude:lat(-50000),xMm:-40000,yMm:-50000},{longitude:lng(-95000),latitude:lat(-20000),xMm:-95000,yMm:-20000}],datumOffsetMm:0,toleranceMm:100,widthMm:6000,depthMm:350,maxGradePct:20,groundIds:study.groundIds};
@@ -28,6 +53,7 @@ async function run(){
   assert.throws(()=>alignFinderNative(model,{...transfer,evidenceJson:JSON.stringify({...evidence,strategic:true})}),/Strategic/);
   console.log("Controlled transfer",imported.lengthM,imported.errorMm);
   const candidates=generateRouteOptions(model,{...study,vertical:{knotSpacingMm:15000,minCurveMm:8000,maxDepartureMm:8000,crossings:[]}});
+  assert.equal(candidates.length,3);assert.ok(candidates.every(c=>c.design));
   assert.ok(candidates.some(c=>c.design&&c.design.profile.length>2),"Optimised profile must contain native PVIs.");
   const crossing={id:"synthetic-cross",kind:"utility",min:{x:-5000,y:-75000},max:{x:5000,y:-25000},levelMm:0,clearanceMm:250,deckMm:0,direction:"auto"};
   const screened=generateRouteOptions(model,{...study,vertical:{knotSpacingMm:15000,minCurveMm:8000,maxDepartureMm:8000,crossings:[crossing]}});

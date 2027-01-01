@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { z } from "zod";
+import sharedEngine, { type Point } from "./alignfinder-shared/engine.js";
 import { isLiveElement, type ModelState, type Vec2 } from "@permitzip/bim-kernel";
 import { filletedPath } from "./roads";
 import { buildCorridor, corridorLengthMm } from "./corridor-geometry";
@@ -9,7 +10,7 @@ import { designChecks } from "./design-checks";
 import { GROUND_KIND } from "./corridor-ground";
 import { GRADING_SURFACE_KIND, gradingSurfaceQuery } from "./surfaces";
 
-/** AlignFinder-inspired heading-aware, bounded route search in the actual model
+/** Shared AlignFinder heading-aware, bounded route search in the actual model
  * frame, in millimetres. No implicit geographical CRS transformation. */
 const point = z.strictObject({ x: z.number().min(-1e9).max(1e9), y: z.number().min(-1e9).max(1e9) });
 const constraint = z.strictObject({ min: point, max: point, weight: z.number().min(1).max(100), exclude: z.boolean() })
@@ -91,19 +92,6 @@ export function routeGroundOptions(model: ModelState) {
 }
 
 const dist = (a:Vec2,b:Vec2)=>Math.hypot(a.x-b.x,a.y-b.y);
-const moves = ([[1,0],[2,1],[1,1],[1,2],[0,1],[-1,2],[-1,1],[-2,1],[-1,0],[-2,-1],[-1,-1],[-1,-2],[0,-1],[1,-2],[1,-1],[2,-1]] as const).map(([x,y])=>({x,y,angle:Math.atan2(y,x)}));
-class Queue {
-  private data: {id:number,priority:number}[]=[];
-  push(id:number,priority:number) {
-    const a=this.data; let i=a.length; a.push({id,priority});
-    while(i>0) {const p=(i-1)>>1; if(item(a,p).priority<=priority)break; a[i]=item(a,p);i=p;} a[i]={id,priority};
-  }
-  pop() {
-    const a=this.data, first=a[0], last=a.pop();
-    if(last && a.length){let i=0; while(i*2+1<a.length){let j=i*2+1;if(a[j+1] && item(a,j+1).priority<item(a,j).priority)j++;if(item(a,j).priority>=last.priority)break;a[i]=item(a,j);i=j;}a[i]=last;}
-    return first;
-  }
-}
 // Slab intersection, including touching boundary. Bounds are expanded by
 // half road width so route centreline cannot graze a prohibited area.
 function intersects(a:Vec2,b:Vec2,min:Vec2,max:Vec2) {
@@ -141,13 +129,21 @@ export function generateRouteOptions(model: ModelState, input: unknown): readonl
   const step=cfg.stepMm, minX=Math.min(...nodes.map(p=>p.x))-cfg.marginMm,minY=Math.min(...nodes.map(p=>p.y))-cfg.marginMm;
   const w=Math.ceil((Math.max(...nodes.map(p=>p.x))+cfg.marginMm-minX)/step)+1,h=Math.ceil((Math.max(...nodes.map(p=>p.y))+cfg.marginMm-minY)/step)+1;
   if(w*h>30000)throw new Error("Study exceeds 30,000 cells. Increase the step or reduce its area.");
-  const p=(i:number)=>({x:minX+i%w*step,y:minY+Math.floor(i/w)*step});
-  const index=(q:Vec2)=>Math.round((q.y-minY)/step)*w+Math.round((q.x-minX)/step);
+  const metres=(q:Vec2):Point=>[q.x/1000,q.y/1000];
+  const modelPoint=(q:Point):Vec2=>({x:q[0]*1000,y:q[1]*1000});
+  const grid=sharedEngine.gridFor(metres(cfg.start),metres(cfg.finish),cfg.marginMm/1000,step/1000,cfg.via.map(metres));
   const prohibited=cfg.constraints.filter(c=>c.exclude).map(c=>({min:{x:c.min.x-cfg.widthMm/2,y:c.min.y-cfg.widthMm/2},max:{x:c.max.x+cfg.widthMm/2,y:c.max.y+cfg.widthMm/2}}));
   const safe=(a:Vec2,b:Vec2)=>!prohibited.some(c=>intersects(a,b,c.min,c.max));
-  const elevations=Array.from({length:w*h},(_,i)=>{const q=p(i);return safe(q,q)?sample(q.x,q.y):null;});
-  const factors=Array.from({length:w*h},(_,i)=>{const q=p(i);return Math.max(1,...cfg.constraints.filter(c=>!c.exclude&&intersects(q,q,c.min,c.max)).map(c=>c.weight));});
-  const prior=new Uint16Array(w*h);
+  const factors=new Float32Array(grid.n);
+  grid.screenFactors=factors;
+  for(let i=0;i<grid.n;i++){
+    const q=modelPoint(grid.point(i)),e=sample(q.x,q.y);
+    grid.blocked[i]=Number(e===null||!safe(q,q));
+    grid.z[i]=(e??0)/1000;
+    grid.land[i]=1;
+    factors[i]=Math.max(1,...cfg.constraints.filter(c=>!c.exclude&&intersects(q,q,c.min,c.max)).map(c=>c.weight));
+  }
+  const prior=new Float32Array(grid.n);
   const segmentSafe=(a:Vec2,b:Vec2)=>{
     if(!safe(a,b))return false;
     const n=Math.max(1,Math.ceil(dist(a,b)/(step/2)));
@@ -155,41 +151,22 @@ export function generateRouteOptions(model: ModelState, input: unknown): readonl
     for(let i=0;i<=n;i++){const t=i/n,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t;if([0,-1,1].some(k=>sample(x+ox*k,y+oy*k)===null))return false;}
     return true;
   };
-  const edgeCache=new Map<number,boolean>();
-  function search(start:Vec2,finish:Vec2,terrain:number,turn:number,diversity:number,land:number,initialDir:number|null) {
-    const s=index(start),e=index(finish);
-    if(elevations[s]==null||elevations[e]==null||!segmentSafe(start,p(s))||!segmentSafe(p(e),finish))return null;
-    const costs=new Float64Array(w*h*16).fill(Infinity),parents=new Int32Array(w*h*16).fill(-1),queue=new Queue();
-    const heuristic=(i:number)=>dist(p(i),p(e));
-    for(let d=0;d<16;d++)if(initialDir===null||d===initialDir){costs[s*16+d]=0;queue.push(s*16+d,heuristic(s));}
-    let goal=-1, visits=0;
-    for(let entry=queue.pop();entry;entry=queue.pop()){
-      const id=entry.id,i=id>>4,heading=id&15,base=item(costs,id);
-      if(entry.priority>base+heuristic(i)+1e-5)continue;
-      if(i===e){goal=id;break;} if(++visits>350000)throw new Error("Route search budget exceeded. Use a coarser grid.");
-      for(let k=0;k<16;k++){
-        const m=item(moves,k),x=i%w+m.x,y=Math.floor(i/w)+m.y;
-        if(x<0||y<0||x>=w||y>=h)continue;
-        const j=y*w+x,z0=elevations[i],z1=elevations[j];if(z0==null||z1==null)continue;
-        const key=i*16+k;let ok=edgeCache.get(key);if(ok===undefined){ok=segmentSafe(p(i),p(j));edgeCache.set(key,ok);}if(!ok)continue;
-        const l=dist(p(i),p(j)),grade=Math.abs(z1-z0)/l;
-        let delta=Math.abs(m.angle-item(moves,heading).angle);delta=Math.min(delta,2*Math.PI-delta);
-        if(i===s&&initialDir===null)delta=0;
-        if(delta>Math.PI*.51)continue;
-        const curve=Math.max(0,cfg.radiusMm*delta/l-1);
-        const weight=Math.max(item(factors,i),item(factors,j),...cfg.constraints.filter(c=>!c.exclude&&intersects(p(i),p(j),c.min,c.max)).map(c=>c.weight));
-        const score=base+l*(1+land*(weight-1)+terrain*(grade*4+Math.max(0,grade-cfg.gradePct/100)*35)+turn*(delta*.5+curve)+diversity*(item(prior,i)+item(prior,j))/2);
-        const next=j*16+k;if(score<item(costs,next)){costs[next]=score;parents[next]=id;queue.push(next,score+heuristic(j));}
-      }
-    }
-    if(goal<0)return null;
-    const ids:number[]=[];for(let id=goal;id>=0;id=item(parents,id))ids.push(id>>4);ids.reverse();
-    const points=simplify([start,...ids.map(p),finish]);return{points,ids,score:item(costs,goal),heading:goal&15};
-  }
+  const edgeCache=new Map<string,boolean>();
+  grid.edgeSafe=(a,b)=>{
+    const key=a.join(",")+":"+b.join(",");
+    const known=edgeCache.get(key);if(known!==undefined)return known;
+    const allowed=segmentSafe(modelPoint(a),modelPoint(b));edgeCache.set(key,allowed);return allowed;
+  };
+  grid.visitLimit=350000;
+  const searchConfig={radius:cfg.radiusMm/1000,grade:cfg.gradePct/100,factors:[1,1,1,1,1,1,1]};
   const results:RouteCandidate[]=[];
-  for(const variant of [{name:"Balanced",t:1,r:1,d:0,l:1},{name:"Terrain priority",t:5,r:2,d:.3,l:1},{name:"Constraint avoidance",t:1,r:1,d:2,l:3}]){
-    let points:Vec2[]=[],ids:number[]=[],score=0,heading:number|null=null,failed=false;
-    for(let i=1;i<nodes.length;i++){const leg=search(item(nodes,i-1),item(nodes,i),variant.t,variant.r,variant.d,variant.l,heading);if(!leg){failed=true;break;}points.push(...leg.points);ids.push(...leg.ids);score+=leg.score;heading=leg.heading;}
+  for(const variant of sharedEngine.variants){
+    let points:Vec2[]=[],ids:number[]=[],score=0,failed=false;
+    for(let i=1;i<nodes.length;i++){
+      const leg=sharedEngine.search(grid,metres(item(nodes,i-1)),metres(item(nodes,i)),searchConfig,variant,prior);
+      if(!leg){failed=true;break;}
+      points.push(...leg.points.map(modelPoint));ids.push(...leg.ids);score+=leg.score;
+    }
     if(failed)continue;points=simplify(points);ids.forEach(i=>prior[i]=Math.min(20,item(prior,i)+1));
     if(results.some(r=>JSON.stringify(r.points)===JSON.stringify(points)))continue;
     const issues:string[]=[];let design:CorridorDesign|null=null,cutM3:number|null=null,fillM3:number|null=null,crossingAudit:CrossingAudit[]|undefined;

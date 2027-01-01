@@ -1,0 +1,5 @@
+/* Optional authoritative polygon overlay, deliberately separate from global provider. */
+(function(root){'use strict';
+async function read(file,category,source){if(!file||file.size>30*1024*1024)throw Error('Choose a national constraint GeoJSON under 30 MB');if(!source.trim())throw Error('Enter national dataset name, publisher and date');let d=JSON.parse(await file.text());if(d.type!=='FeatureCollection'||!Array.isArray(d.features)||d.features.length>50000)throw Error('Expected a GeoJSON FeatureCollection with at most 50,000 features');let features=d.features.map(f=>{if(!['Polygon','MultiPolygon'].includes(f.geometry?.type))throw Error('National constraints must be polygon or multipolygon WGS84 GeoJSON');return {type:'Feature',geometry:f.geometry,properties:category==='flood'?{natural:'wetland'}:{boundary:'protected_area'}};});return {features,source:source.trim()};}
+const api={read};if(typeof module!=='undefined')module.exports=api;else root.NationalSource=api;
+})(typeof self!=='undefined'?self:globalThis);
