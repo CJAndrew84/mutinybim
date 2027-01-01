@@ -6,6 +6,7 @@ import type { ModelSelector, ModelStore } from "../model-store";
 import { useModelSelector } from "../use-model-selector";
 import type { ModelState } from "@permitzip/bim-kernel";
 import { Button } from "@permitzip/bim-ui";
+import { GeographicStreetMap } from "./GeographicStreetMap";
 
 const selectConcept: ModelSelector<ModelState|null> = s => s.model?.modelId.includes("-concept-") ? s.model : null;
 export interface GeographicReviewData {
@@ -41,6 +42,7 @@ export function NativeConceptView({store,fallback,viewer}:{store:ModelStore;fall
   const model=useModelSelector(store,selectConcept),data=useContext(GeographicReviewContext);
   const [yaw,setYaw]=useState(40),[pitch,setPitch]=useState(47),[zoom,setZoom]=useState(1),[filter,setFilter]=useState(-1),[heat,setHeat]=useState(true),[lines,setLines]=useState(true),[hidden,setHidden]=useState<string[]>([]);
   const file=useRef<HTMLInputElement>(null);
+  const [street,setStreet]=useState(false);
   const comparison=!!model&&model.modelId===data?.comparisonId;
   const isSource=!!model&&data?.sources.some(s=>s.model.modelId===model.modelId);
   const options=useMemo(()=>{
@@ -58,10 +60,10 @@ export function NativeConceptView({store,fallback,viewer}:{store:ModelStore;fall
     return {positions,colors};
   },[triangles]);
   useEffect(()=>{
-    if(!viewer||!model||fallback)return;
+    if(!viewer||!model||fallback||street)return;
     viewer.setGeographicReview({context:mesh,options:shown.map(o=>({color:o.color,solids:o.solids,paths:lines?o.paths.map(p=>p.points):[]}))});
     return()=>viewer.setGeographicReview(null);
-  },[viewer,model,fallback,mesh,shown,lines]);
+  },[viewer,model,fallback,mesh,shown,lines,street]);
   const terrain=useMemo(()=>fallback&&model&&!triangles.length?modelSolids(model).filter(s=>s.mesh&&!s.elementId.startsWith("geographic-corridor-")):[],[model,fallback,triangles.length]);
   const drawing=useMemo(()=>{
     if(!fallback||!model)return null;
@@ -105,7 +107,7 @@ export function NativeConceptView({store,fallback,viewer}:{store:ModelStore;fall
   }):[];
   const panel=<div className="rounded border bg-background/95 text-foreground p-2 text-xs shadow-sm max-w-[min(75vw,420px)]" data-testid="geographic-context-panel">
     <div className="flex flex-wrap gap-x-3 gap-y-1 items-center"><strong>{comparison?"Live comparison":options.length?"Native option":"Existing context"} · {options.length} alternatives</strong>{options.map(o=><label key={o.name} className="flex items-center gap-1"><input type="checkbox" checked={!hidden.includes(o.name)} onChange={e=>setHidden(old=>e.target.checked?old.filter(v=>v!==o.name):[...old,o.name])}/><span style={{background:o.color}} className="inline-block size-3 rounded-full"/>{o.name} <span className="text-muted-foreground">r{o.revision}</span></label>)}</div>
-    <div className="flex flex-wrap gap-2 items-center mt-1"><label><input type="checkbox" checked={heat} onChange={e=>setHeat(e.target.checked)}/> Heatmap</label><label><input type="checkbox" checked={lines} onChange={e=>setLines(e.target.checked)}/> Centreline</label>
+    <div className="flex flex-wrap gap-2 items-center mt-1">{study&&<Button size="sm" variant="outline" onClick={()=>setStreet(v=>!v)}>{street?"Return to 3D":"Street map (OSM)"}</Button>}<label><input type="checkbox" checked={heat} onChange={e=>setHeat(e.target.checked)}/> Heatmap</label><label><input type="checkbox" checked={lines} onChange={e=>setLines(e.target.checked)}/> Centreline</label>
       <select aria-label="Context layer" className="max-w-full border rounded px-1 bg-background text-foreground" value={filter} onChange={e=>setFilter(+e.target.value)} disabled={!heat||!study}><option value="-1">All context</option>{study?.screen&&<option value="-2">Generation exclusions</option>}{contextCategories.map((c,i)=><option key={c} value={i}>{c} · {counts[i]?counts[i]+" cells":"not mapped"}</option>)}</select>
     </div>
     {exposure.length>0&&<p className="mt-1">Mapped centreline exposure (approx.): {exposure.map(e=>e.name+" "+e.km.toFixed(2)+" km").join(" · ")}. Not clearance or land take.</p>}
@@ -118,6 +120,9 @@ export function NativeConceptView({store,fallback,viewer}:{store:ModelStore;fall
       <p role="status" className="mt-1">{data?.status}</p><p className="mt-1">Residential, industrial, commercial, roads and rail need vector mapping. Utilities require imported records; absence is unknown. Strategic downloads may exceed mobile limits.</p>
     </details>
     <div className="mt-1 text-muted-foreground">{fallback?"Software 3D · ":""}{options.reduce((n,o)=>n+o.solids.length,0)} native corridor mesh bodies · {comparison?"live branch heads · read-only":"edit within individual branch"} · concept formations / visibility through terrain</div>
+  </div>;
+  if(street&&study)return <div className="absolute inset-0 z-10 overflow-auto bg-background p-2 flex flex-col gap-2" data-testid="native-concept-map">
+    {panel}<GeographicStreetMap key={study.study.id} study={study} filter={filter} overlay={data?.overlay?.mask??study.screen?.overlay?.mask} heat={heat} routes={lines?shown.flatMap(o=>o.paths.map(p=>({name:o.name,color:o.color,points:p.points.map(v=>[v[0],-v[2]] as const)}))):[]}/>
   </div>;
   return <div className={fallback?"absolute inset-0 z-10 flex flex-col bg-[#17252c] text-white":"pointer-events-none absolute inset-0 z-10"} data-testid="native-concept-3d">
     {fallback&&<><svg viewBox="0 0 1000 600" role="img" aria-label="Native 3D concept corridors and classified context" className="min-h-0 flex-1 w-full">

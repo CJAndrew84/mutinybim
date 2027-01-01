@@ -907,3 +907,9 @@ that order without embedding the standalone app.
   clearance buffers, complete utility/ground coverage, detailed bridges,
   tunnels, land take and costs remain separate release gates. The map is
   a classified data view, not a satellite or licensed basemap.
+
+### Geographic street context and workflow isolation
+- Native geographic option preparation and live comparison offer an explicit **Street map (OSM)** view, with fit, pan, zoom, independently adjustable classification opacity, and georeferenced option centrelines. Tiles are fetched directly by the viewer on demand, only for the displayed viewport, with attribution. The cached classified plan and 3D remain available without street tiles.
+- The raster background is visual evidence only; the weighted vector / WorldCover constraint grid continues to drive the search. No building completeness, surveyed accuracy, utility coverage, or offline rights are implied.
+- The concept review overlay is confined to the 3D document, and is removed when the Civil workflow is active. The live comparison branch is read-only; choose an individual option for design amendments.
+- Remaining: device/browser activation verification and licensed production-grade basemap provision; independent survey/constraint coverage and engineering validation.

@@ -6141,7 +6141,7 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
               </Alert>
             </div>
           )}
-          {!loadError && !showDrawing && !scheduleGridOpen && model?.modelId.includes('-concept-') && <NativeConceptView store={modelStore} fallback={!!viewerError} viewer={viewer} />}
+          {!loadError && !currentDocument && !showDrawing && !scheduleGridOpen && openModelMode === '3d' && model?.modelId.includes('-concept-') && <NativeConceptView store={modelStore} fallback={!!viewerError} viewer={viewer} />}
           {!loadError && viewerError && !showDrawing && !scheduleGridOpen && !model?.modelId.includes('-concept-') && (
             <div className="absolute inset-x-4 top-4 z-10 max-w-lg" data-testid="viewer-webgl-unavailable">
               <Alert>
@@ -6255,7 +6255,7 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
           )}
           </div>
           {workflow && workflows.panels && (
-            <div className="absolute inset-y-0 left-0 overflow-hidden bg-(--mutiny-canvas)"
+            <div className="absolute inset-y-0 left-0 z-20 overflow-hidden bg-(--mutiny-canvas)"
               hidden={!currentDocument} inert={!currentDocument}
               style={{ right: besidePropertiesRight(true, propertiesWidth) }}>
               {workflows.panels.canvas}
