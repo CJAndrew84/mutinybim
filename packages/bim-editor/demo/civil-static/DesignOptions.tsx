@@ -97,6 +97,8 @@ function DesignOptionsPanel({ session, branchId, userId, locked, ifcExport }: De
     await session.drain();
     const result=await geographicProject(study,routes,crypto.randomUUID(),userId);
     const slot=await createGeographicWorkspace(result.host,result.branches.map(b=>b.evidence));
+    if(study.screen?.overlay)localStorage.setItem("mutiny-geographic-context-v2:"+slot,JSON.stringify({mask:study.screen.overlay.mask,source:study.screen.overlay.source}));
+    if(study.screen)localStorage.setItem("mutiny-geographic-policy-v1:"+slot,JSON.stringify({policy:study.screen.policy,avoidBuilt:study.avoidBuilt,source:study.screen.overlay?.source??"Raster snapshot"}));
     location.assign(withBranch("/?view=3d&workspace="+encodeURIComponent(slot),result.comparison.branchId));
   }
   const clear = () => { setRows([]); setPreview(undefined); setPreferred('') }

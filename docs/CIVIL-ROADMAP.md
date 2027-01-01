@@ -874,3 +874,36 @@ of subsequent edits to the independent branches.
   explicit synthetic test features, separate from actual WorldCover. Complete
   mapped-vector availability, physical mobile GPU/touch performance, geodetic
   accuracy and production construction/structure/track release gates remain open.
+
+### Native environmental optioneering inputs — 1 January 2027
+
+AlignFinder's original workflow was traced from `app.js`, `land.js`, the
+shared route engine and crossing model: acquire context before searching,
+rasterize overlapping constraints, apply penalties/exclusions, solve, assess
+crossings and review a longitudinal section. The Civil dialog now follows
+that order without embedding the standalone app.
+
+- Local roads default to Overture vector mapping + cached WorldCover; long
+  strategic rail studies default to the coarser cached raster. A GIS import
+  can supplement either. Failed vector acquisition is not silently replaced
+  with synthetic context; explicitly select the raster workflow instead.
+- Each of the 13 context classes has a relative routing multiplier (1–100)
+  and hard exclusion. The strongest overlapping penalty wins. The effective
+  shared engine grid is used by horizontal routing and geometric safety
+  checks; excluded controls are refused. This is grid screening, not a
+  statutory constraint clearance or engineering CRS.
+- Plan displays the mapped grid, exclusions, existing mapped infrastructure
+  lines and candidate crossings. Comparative tables report category exposure
+  (overlap allowed), weighted distance, grade, cut/fill width proxies and the
+  shared ground/formation profile. Local mapped road/rail/water features feed
+  the original crossing edge penalty and vertical interface assessment.
+- Mapped masks and generation rule settings are carried to the new native
+  project; the 3D comparison distinguishes generation exclusions from later
+  review-only context. Original crossing findings are retained in concept
+  evidence; later branch edits are not silently re-optimised. Creating a new
+  study is required to generate alternatives with altered context.
+- Strategic vector downloads and exact HS2 crossing assessment are not
+  represented as verified; refine the strategic corridor locally. Building
+  clearance buffers, complete utility/ground coverage, detailed bridges,
+  tunnels, land take and costs remain separate release gates. The map is
+  a classified data view, not a satellite or licensed basemap.

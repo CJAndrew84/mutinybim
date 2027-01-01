@@ -37,11 +37,12 @@ export function geographicContextCategory(t:Record<string,unknown>):number|null{
   return null;
 }
 type XY=readonly [number,number];
+export type GeographicCrossingFeature={kind:"road"|"rail"|"water";cls:string;name:string;id:number;lines?:XY[][];rings?:XY[][]};
 /** Rasterize actual WGS84 mapped features, preserving overlapping category bits.
  * Missing mapping is not clearance. Point and line footprint is a grid-cell
  * screening proxy, not land take or a utility easement. */
 export function rasterizeGeographicContext(study:GeographicStudy,raw:unknown,sourceName:string){
-  const file=collection.parse(raw),g=study.g,mask=new Uint16Array(g.n);
+  const file=collection.parse(raw),g=study.g,mask=new Uint16Array(g.n),crossings:GeographicCrossingFeature[]=[];
   const xy=(p:readonly number[]):XY=>study.p.xy([p[1]!,p[0]!]);
   const paint=(a:XY,b:XY,fn:(i:number,p:XY)=>void,pad=0)=>{
     const x0=Math.max(0,Math.ceil((Math.min(a[0],b[0])-pad-g.minX)/g.step)),x1=Math.min(g.w-1,Math.floor((Math.max(a[0],b[0])+pad-g.minX)/g.step));
@@ -62,6 +63,13 @@ export function rasterizeGeographicContext(study:GeographicStudy,raw:unknown,sou
       paint([xmin,ymin],[xmax,ymax],(i,v)=>{if(inside(v,outer)&&!rings.slice(1).some(r=>inside(v,r)))mark(i);});
     };
     const geom=f.geometry;
+    if(!study.strategic&&[4,10,11].includes(code)){
+      const t=f.properties,kind=code===4?"water":code===10?"road":"rail",cls=String(code===4?t.waterway??t.water??"unclassified water":code===10?t.highway??"unclassified":t.railway??"rail").replace(/_link$/,""),base={kind,cls,name:String(t.name??""),id:crossings.length+1} as const;
+      if(geom.type==="LineString")crossings.push({...base,lines:[geom.coordinates.map(xy)]});
+      if(geom.type==="MultiLineString")crossings.push({...base,lines:geom.coordinates.map(r=>r.map(xy))});
+      if(kind==="water"&&geom.type==="Polygon")crossings.push({...base,rings:geom.coordinates.map(r=>r.map(xy))});
+      if(kind==="water"&&geom.type==="MultiPolygon")for(const p of geom.coordinates)crossings.push({...base,id:crossings.length+1,rings:p.map(r=>r.map(xy))});
+    }
     switch(geom.type){
       case "Point":{const p=xy(geom.coordinates);segment(p,p);break;}
       case "MultiPoint":for(const c of geom.coordinates){const p=xy(c);segment(p,p);}break;
@@ -71,5 +79,5 @@ export function rasterizeGeographicContext(study:GeographicStudy,raw:unknown,sou
       case "MultiPolygon":for(const p of geom.coordinates)area(p);break;
     }
   }
-  return {mask:Array.from(mask),source:[file.source?.name??sourceName,file.source?.snapshot,file.source?.license].filter(Boolean).join(" · ")};
+  return {mask:Array.from(mask),crossings,source:[file.source?.name??sourceName,file.source?.snapshot,file.source?.license].filter(Boolean).join(" · ")};
 }

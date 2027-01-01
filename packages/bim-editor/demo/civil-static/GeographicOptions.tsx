@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@permitzip/bim-ui";
-import { alignFinderBenchmarks, geographicStudy, geographicWorkerInput, geographicEvidence, type AlignFinderBenchmark, type GeographicStudy, type GeographicRoute } from "@permitzip/bim-pack-civil/ui";
+import { alignFinderBenchmarks, geographicStudy, geographicWorkerInput, geographicEvidence, contextCategories, geographicPalette, geographicPriority, geographicCellMask, geographicCellCounts, geographicRouteAnalysis, applyGeographicPolicy, validateGeographicControls, defaultContextPolicy, rasterizeGeographicContext, type ContextOverlay, type ContextPolicy, type AlignFinderBenchmark, type GeographicStudy, type GeographicRoute } from "@permitzip/bim-pack-civil/ui";
+import { mappedSource } from "./geographic-mapped-source";
 import { AmbientLight, BufferGeometry, DirectionalLight, DoubleSide, Float32BufferAttribute, Mesh, MeshStandardMaterial, OrthographicCamera, Scene, Vector3, WebGLRenderer } from "three";
 
 const colours=["#f1bb4b","#40c8e9","#e87cc4","#a6e67e"];
@@ -81,24 +82,74 @@ function TerrainView({study,routes,view}:{study:GeographicStudy;routes:readonly 
   useEffect(()=>{const r=renderer.current;if(!r)return;const yaw=view.yaw*Math.PI/180,pitch=view.pitch*Math.PI/180;r.camera.position.copy(new Vector3(Math.cos(yaw)*Math.cos(pitch),Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch)).multiplyScalar(2));r.camera.lookAt(0,0,0);r.camera.zoom=view.zoom;r.paint();},[view,study,routes]);
   return <figure className="rounded border border-(--mutiny-border) overflow-hidden"><div ref={el} className={failed?"hidden":"h-[min(45dvh,420px)] min-h-52 w-full"} role="img" aria-label="Native 3D terrain and geographic option comparison"/>{failed&&<><TerrainFallback study={study} routes={routes} view={view}/><p role="status" className="p-2 text-xs">Using CPU 3D terrain projection (no WebGL). Orbit, elevation and zoom remain available.</p></>}</figure>;
 }
-function Plan({study,routes}:{study:GeographicStudy;routes:readonly {route:GeographicRoute;index:number}[]}) {
+function Plan({study,routes,filter}:{study:GeographicStudy;routes:readonly {route:GeographicRoute;index:number}[];filter:number}) {
   const g=study.g;
-  return <svg role="img" aria-label="Native geographic options plan" className="h-[min(45dvh,400px)] min-h-48 w-full rounded bg-(--mutiny-canvas)" viewBox={[g.minX,-g.minY-(g.h-1)*g.step,(g.w-1)*g.step,(g.h-1)*g.step].join(" ")}>{routes.map(({route,index})=><polyline key={index} fill="none" stroke={colour(index)} strokeWidth="3" vectorEffect="non-scaling-stroke" points={route.stations.map(q=>q.p[0]+","+(-q.p[1])).join(" ")}/>)}</svg>;
+  const image=useMemo(()=>{
+    const canvas=document.createElement("canvas");canvas.width=g.w;canvas.height=g.h;const c=canvas.getContext("2d");if(!c)return "";
+    for(let i=0;i<g.n;i++){
+      const mask=geographicCellMask(study,i,study.screen?.overlay),code=filter>=0?(mask&(1<<filter)?filter:-1):geographicPriority.find(k=>mask&(1<<k))??0;
+      c.fillStyle=g.blocked[i]?"#b92d42":code<0?"#39443d":geographicPalette[code]!;c.fillRect(i%g.w,g.h-1-Math.floor(i/g.w),1,1);
+    }
+    return canvas.toDataURL();
+  },[study,filter,g]);
+  const features=study.screen?.overlay?.crossings??[];
+  const vectorPath=(points:readonly (readonly number[])[])=>points.map((p,i)=>(i?"L":"M")+p[0]+" "+(-p[1]!)).join(" ");
+  return <svg role="img" aria-label="Native geographic environment and options plan" className="h-[min(45dvh,400px)] min-h-48 w-full rounded bg-(--mutiny-canvas)" viewBox={[g.minX-g.step/2,-g.minY-(g.h-.5)*g.step,g.w*g.step,g.h*g.step].join(" ")}><image href={image} x={g.minX-g.step/2} y={-g.minY-(g.h-.5)*g.step} width={g.w*g.step} height={g.h*g.step} preserveAspectRatio="none" style={{imageRendering:"pixelated"}}/>{features.filter(f=>filter<0||filter===(f.kind==="road"?10:f.kind==="rail"?11:4)).map((f,i)=><path key={i} d={[...(f.lines??[]).map(vectorPath),...(f.rings??[]).map(p=>vectorPath(p)+"Z")].join(" ")} stroke={geographicPalette[f.kind==="road"?10:f.kind==="rail"?11:4]} strokeWidth=".8" strokeOpacity=".8" fill="none" vectorEffect="non-scaling-stroke"/>)}{routes.map(({route,index})=><polyline key={index} fill="none" stroke={colour(index)} strokeWidth="3" vectorEffect="non-scaling-stroke" points={route.stations.map(q=>q.p[0]+","+(-q.p[1])).join(" ")}/>)}{routes.flatMap(({route,index})=>(route.crossings?.events??[]).map((e,i)=><circle key={index+"-"+i} cx={e.point[0]} cy={-e.point[1]} r={g.step*.18} stroke="white" strokeWidth="1" vectorEffect="non-scaling-stroke" fill={e.status==="unresolved"?"#b92d42":"#e5aa4c"}><title>{route.name} · {e.kind} · {e.action} · {num(e.s/1000)} km</title></circle>))}</svg>;
+}
+function RouteAnalysis({study,routes}:{study:GeographicStudy;routes:GeographicRoute[]}){
+  const [active,setActive]=useState(0),analyses=useMemo(()=>routes.map(r=>geographicRouteAnalysis(study,r)),[study,routes]);
+  const counts=useMemo(()=>geographicCellCounts(study,study.screen?.overlay),[study]);
+  const r=routes[active]??routes[0];if(!r)return null;
+  const zlo=r.stations.reduce((z,q)=>Math.min(z,q.z,q.design),Infinity),zhi=r.stations.reduce((z,q)=>Math.max(z,q.z,q.design),-Infinity);
+  const stride=Math.max(1,Math.ceil(r.stations.length/1500)),points=r.stations.filter((_,i)=>i%stride===0||i===r.stations.length-1),line=(key:"z"|"design")=>points.map(q=>[40+q.s/Math.max(1,r.length)*560,175-(q[key]-zlo)/Math.max(1,zhi-zlo)*150].join(",")).join(" ");
+  return <section className="grid gap-2 rounded border border-(--mutiny-border) p-2 text-xs"><h4 className="font-semibold">Option comparison · mapped environment</h4>
+    <div className="overflow-auto"><table className="w-full text-left whitespace-nowrap"><thead><tr><th className="p-1">Metric</th>{routes.map(r=><th key={r.name} className="p-1">{r.name}</th>)}</tr></thead><tbody>
+    {([["Length (km)",routes.map(r=>r.length/1000)],["Formation grade (%)",routes.map(r=>r.maxDesign*100)],["Cut proxy (m³)",analyses.map(a=>a.cutProxyM3)],["Fill proxy (m³)",analyses.map(a=>a.fillProxyM3)],["Weighted distance (km)",analyses.map(a=>a.weightedM/1000)],["Excluded exposure (km)",analyses.map(a=>a.excludedM/1000)]] as [string,number[]][]).map(([label,vals])=><tr key={label}><th className="p-1 font-normal">{label}</th>{vals.map((v,i)=><td key={i} className="p-1">{num(v)}</td>)}</tr>)}
+    {contextCategories.map((c,k)=><tr key={c}><th className="p-1 font-normal">{c} (km)</th>{analyses.map((a,i)=><td key={i} className="p-1">{counts[k]?num(a.exposureM[k]!/1000):"Not mapped"}</td>)}</tr>)}</tbody></table></div>
+    <label>Longitudinal section <select className="border rounded bg-background" value={active} onChange={e=>setActive(+e.target.value)}>{routes.map((r,i)=><option key={r.name} value={i}>{r.name}</option>)}</select></label>
+    <svg viewBox="0 0 630 210" role="img" aria-label="Existing ground and proposed formation longitudinal section" className="w-full"><path d="M40 15V175H600" stroke="currentColor" fill="none"/><text x="4" y="25" fill="currentColor" fontSize="12">{num(zhi)} m</text><text x="4" y="173" fill="currentColor" fontSize="12">{num(zlo)} m</text><polyline points={line("z")} stroke="#8d9957" strokeWidth="2" fill="none"/><polyline points={line("design")} stroke="#40c8e9" strokeWidth="2" fill="none"/><text x="40" y="195" fill="currentColor" fontSize="12">0 km</text><text x="550" y="195" fill="currentColor" fontSize="12">{num(r.length/1000)} km</text></svg>
+    {r.crossings&&<details><summary>Infrastructure crossings · {r.crossings.events.length} mapped interfaces · {r.crossings.unresolved} unresolved</summary><div className="max-h-48 overflow-auto"><table className="text-left w-full"><thead><tr><th>Chainage</th><th>Interface</th><th>Concept action</th></tr></thead><tbody>{r.crossings.events.map((e,i)=><tr key={i}><td>{num(e.s/1000)} km</td><td>{e.kind} · {e.cls}</td><td>{e.action} · {e.status}</td></tr>)}</tbody></table></div></details>}
+    <p>Green: existing ground · Blue: formation. Exposure overlaps; cut/fill are width × sampled profile proxies, not measured land take or priced quantities.</p>
+  </section>;
 }
 const save=(text:string,name:string)=>{const url=URL.createObjectURL(new Blob([text],{type:"application/json"}));const a=document.createElement("a");a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 export function GeographicOptions({busy,onEvidence,onCompare,onOpenWorkspace}:{busy:boolean;onEvidence:(json:string)=>void;onCompare:(json:string)=>void;onOpenWorkspace:(study:GeographicStudy,routes:readonly GeographicRoute[])=>void}) {
   const [benchmark,setBenchmark]=useState<AlignFinderBenchmark>(),[study,setStudy]=useState<GeographicStudy>(),[routes,setRoutes]=useState<GeographicRoute[]>([]),[selected,setSelected]=useState<number[]>([]),[avoidBuilt,setAvoidBuilt]=useState(false),[added,setAdded]=useState<number[]>([]),[running,setRunning]=useState(false),[status,setStatus]=useState(""),[mode,setMode]=useState<"plan"|"3d">("plan"),[view,setView]=useState<View>({yaw:-60,pitch:52,zoom:1,vertical:3});
+  const [policy,setPolicy]=useState<ContextPolicy>(defaultContextPolicy),[overlay,setOverlay]=useState<ContextOverlay>(),[filter,setFilter]=useState(-1),[sourceMode,setSourceMode]=useState<"mapped"|"raster">("mapped");
+  const file=useRef<HTMLInputElement>(null);
   const task=useRef<{stop:()=>void}|null>(null);
   useEffect(()=>()=>task.current?.stop(),[]);
   const visible=useMemo(()=>routes.map((route,index)=>({route,index})).filter(r=>selected.includes(r.index)),[routes,selected]);
-  const select=(b:AlignFinderBenchmark)=>{setBenchmark(b);setStudy(undefined);setRoutes([]);setSelected([]);setAdded([]);setStatus("");};
+  const select=(b:AlignFinderBenchmark)=>{setBenchmark(b);setStudy(undefined);setOverlay(undefined);setPolicy(defaultContextPolicy());setSourceMode(b.preset==="hsr"?"raster":"mapped");setRoutes([]);setSelected([]);setAdded([]);setStatus("");setFilter(-1);};
+  const resetResults=()=>{setRoutes([]);setSelected([]);setAdded([]);};
+  async function baseStudy(signal?:AbortSignal){
+    if(!benchmark)throw Error("Select a study.");
+    const response=await fetch("/geographic-data/"+benchmark.id+".json",{signal});if(!response.ok)throw Error("Geographic snapshot unavailable (HTTP "+response.status+")");
+    return geographicStudy(benchmark,await response.json(),avoidBuilt);
+  }
+  async function prepare(raw?:File){
+    if(!benchmark||running)return;setRunning(true);resetResults();setStatus("Loading existing environment…");
+    try{
+      const s=await baseStudy();let next=overlay;
+      if(raw){if(raw.size>25*1024*1024)throw Error("Use a WGS84 GeoJSON file below 25 MiB.");const mapped=rasterizeGeographicContext(s,JSON.parse(await raw.text()),raw.name);next={crossings:[...(overlay?.crossings??[]),...mapped.crossings].map((c,i)=>({...c,id:i+1})),mask:mapped.mask.map((m,i)=>m|(overlay?.mask[i]??0)),source:[overlay?.source,mapped.source].filter(Boolean).join(" + ").slice(0,2000)};}
+      else if(sourceMode==="mapped"){const mapped=rasterizeGeographicContext(s,await mappedSource(s,setStatus),"Overture Maps");if(!mapped.mask.some(Boolean))throw Error("No mapped features intersect the grid.");next={crossings:[...(overlay?.crossings??[]),...mapped.crossings].map((c,i)=>({...c,id:i+1})),mask:mapped.mask.map((m,i)=>m|(overlay?.mask[i]??0)),source:[overlay?.source,mapped.source].filter(Boolean).join(" + ").slice(0,2000)};}
+      applyGeographicPolicy(s,policy,next);setOverlay(next);setStudy(s);setStatus("Environment loaded · "+s.screen!.blockedCells+" excluded cells. Change rules then generate.");
+    }catch(e){setStatus(e instanceof Error?e.message:String(e));}finally{setRunning(false);}
+  }
+  function changePolicy(i:number,patch:Partial<ContextPolicy[number]>){
+    const next=policy.map((p,k)=>k===i?{...p,...patch}:p);setPolicy(next);resetResults();
+    if(study){const s={...study,g:{...study.g,blocked:study.g.blocked.slice()},cfg:{...study.cfg}};applyGeographicPolicy(s,next,overlay);setStudy(s);}
+  }
   async function generate(){
-    if(!benchmark||running)return;setRunning(true);setRoutes([]);setStudy(undefined);setSelected([]);setAdded([]);setStatus("Loading geographic snapshot…");
+    if(!benchmark||running)return;setRunning(true);resetResults();setStatus("Loading geographic snapshot…");
     const abort=new AbortController();let worker:Worker|undefined,watchdog:ReturnType<typeof setTimeout>|undefined;
     task.current={stop:()=>{abort.abort();worker?.terminate();clearTimeout(watchdog);}};
     try{
-      const response=await fetch("/geographic-data/"+benchmark.id+".json",{signal:abort.signal});if(!response.ok)throw Error("Geographic snapshot unavailable (HTTP "+response.status+")");
-      const s=geographicStudy(benchmark,await response.json(),avoidBuilt);if(abort.signal.aborted)return;setStudy(s);setStatus("Searching "+s.g.n.toLocaleString()+" real geographic cells…");
+      const s=await baseStudy(abort.signal);let next=overlay;
+      if(sourceMode==="mapped"&&!next?.source.includes("Overture")){setStatus("Loading mapped environment before route search…");const mapped=rasterizeGeographicContext(s,await mappedSource(s,setStatus),"Overture Maps");next={mask:mapped.mask.map((v,i)=>v|(overlay?.mask[i]??0)),source:[overlay?.source,mapped.source].filter(Boolean).join(" + ").slice(0,2000),crossings:[...(overlay?.crossings??[]),...mapped.crossings].map((c,i)=>({...c,id:i+1}))};if(!next.mask.some(Boolean))throw Error("No mapped features intersect the grid. Choose raster screening explicitly or import GIS.");}
+      if(abort.signal.aborted)return;
+      applyGeographicPolicy(s,policy,next);setOverlay(next);setStudy(s);validateGeographicControls(s);
+      setStatus("Searching "+s.g.n.toLocaleString()+" geographic cells · "+s.screen!.blockedCells+" excluded…");
       const options=await new Promise<GeographicRoute[]>((resolve,reject)=>{
         worker=new Worker("/alignfinder/worker.js");const stop=()=>{worker?.terminate();reject(Error("Search cancelled"));};
         task.current={stop};watchdog=setTimeout(()=>{worker?.terminate();reject(Error("Search timed out. No incomplete option was accepted."));},180000);
@@ -115,13 +166,18 @@ export function GeographicOptions({busy,onEvidence,onCompare,onOpenWorkspace}:{b
       <div className="grid gap-1 text-xs sm:grid-cols-2"><span>Start: {benchmark.start}</span><span>Finish: {benchmark.end}</span>{benchmark.via.map((p,i)=><span key={p}>Mandatory node {i+1}: {p}</span>)}<span>{benchmark.preset==="hsr"?"Strategic rail · 500 m search grid":"Local road · 50 m search grid"}</span></div>
       <p className="text-xs text-muted-foreground">Uses cached real AWS Terrarium elevations and ESA WorldCover 2021 v200 (CC BY 4.0). No surveyed tie-ins, individual building footprints, mapped crossings, flood risk or protected-area verification. Development is weighted by default, not guaranteed avoided. {benchmark.preset==="hsr"?"Illustrative strategic envelope, not the official HS2 alignment or an engineered railway.":""}</p>
       <label className="flex items-center gap-2"><input type="checkbox" checked={avoidBuilt} disabled={running} onChange={e=>{setAvoidBuilt(e.target.checked);setRoutes([]);setStudy(undefined);setSelected([]);setStatus("");}}/> Exclude classified development cells (may block existing terminal nodes)</label>
+      <label className="grid gap-1">Existing environment source<select aria-label="Existing environment source" className="border rounded bg-background p-1" disabled={running} value={sourceMode} onChange={e=>{setSourceMode(e.target.value as "mapped"|"raster");setOverlay(undefined);setStudy(undefined);resetResults();}}><option value="mapped">Overture mapped features + WorldCover terrain context</option><option value="raster">Strategic / raster screening + optional GIS import</option></select></label>
+      <div className="flex flex-wrap gap-1"><Button variant="outline" disabled={running||busy} onClick={()=>void prepare()}>Load existing environment</Button><Button variant="outline" disabled={running||busy} onClick={()=>file.current?.click()}>Import GIS constraints</Button><input type="file" ref={file} accept=".geojson,.json" hidden onChange={e=>{const f=e.target.files?.[0];if(f)void prepare(f);e.target.value="";}}/></div>
+      {study&&<div className="grid gap-1"><p className="text-xs">{study.data.landSource} · {overlay?.source??"Raster only; detailed land use not verified"} · {study.screen?.blockedCells??0} excluded cells</p><label className="text-xs">Map layer <select aria-label="Environment map layer" className="border rounded bg-background" value={filter} onChange={e=>setFilter(+e.target.value)}><option value="-1">All context and exclusions</option>{contextCategories.map((c,i)=><option key={c} value={i}>{c}</option>)}</select></label>{routes.length===0&&<Plan study={study} routes={visible} filter={filter}/>}</div>}
+      <details open><summary className="font-medium">Constraint weighting and exclusions</summary><p className="text-xs text-muted-foreground">Costs are relative routing multipliers, not money. Strongest overlapping category wins. Exclusions are hard barriers, including at mandatory nodes. Red cells are excluded.</p><div className="grid gap-1 mt-1">{contextCategories.map((c,i)=><div key={c} className="grid grid-cols-[1fr_5rem_5rem] items-center gap-1 text-xs"><span><span className="inline-block size-3 mr-1 rounded-sm" style={{background:geographicPalette[i]}}/>{c}</span><label><input aria-label={c+" weight"} className="w-14 border rounded bg-background p-1" type="number" min="1" max="100" step=".1" value={policy[i]!.weight} disabled={running} onChange={e=>{const v=+e.target.value;if(v>=1&&v<=100)changePolicy(i,{weight:v});}}/> ×</label><label><input aria-label={"Exclude "+c} type="checkbox" checked={policy[i]!.exclude} disabled={running} onChange={e=>changePolicy(i,{exclude:e.target.checked})}/> Exclude</label></div>)}</div></details>
       <div className="flex flex-wrap gap-2"><Button disabled={busy||running} onClick={()=>void generate()}>Generate geographic options</Button>{running&&<Button variant="outline" onClick={()=>task.current?.stop()}>Cancel search</Button>}</div>
       {status&&<p role="status">{status}</p>}
       {study&&routes.length>0&&<>
         <div className="grid gap-1 rounded border border-(--mutiny-border) p-2"><Button disabled={busy||running||!visible.length} onClick={()=>onOpenWorkspace(study,visible.map(v=>v.route))}>Open selected options in Civil workspace ({visible.length})</Button><p className="text-xs text-muted-foreground">Creates editable native road or rail concept corridor formations, and opens a dynamically linked, read-only comparison. Approximate terrain and land cover are retained; unresolved engineering findings remain.</p></div><div className="flex flex-wrap gap-2"><Button variant={mode==="plan"?"default":"outline"} onClick={()=>setMode("plan")}>Plan</Button><Button variant={mode==="3d"?"default":"outline"} onClick={()=>setMode("3d")}>3D comparison</Button></div>
         {mode==="3d"&&<div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">{([["Orbit","yaw",-180,180,5],["Elevation","pitch",10,85,5],["Zoom","zoom",.5,5,.1],["Vertical exaggeration","vertical",1,10,1]] as const).map(([label,key,min,max,step])=><label className="grid gap-1" key={key}>{label}: {view[key]}<input type="range" min={min} max={max} step={step} value={view[key]} onChange={e=>setView(v=>({...v,[key]:Number(e.target.value)}))}/></label>)}</div>}
-        {mode==="3d"?<TerrainView study={study} routes={visible} view={view}/>:<Plan study={study} routes={visible}/>}
+        {mode==="3d"?<TerrainView study={study} routes={visible} view={view}/>:<Plan study={study} routes={visible} filter={filter}/>}
         <div className="grid gap-2 sm:grid-cols-3">{routes.map((r,i)=><article key={i} className="grid min-w-0 gap-1 rounded border border-(--mutiny-border) p-2"><label className="flex items-center gap-2 font-semibold"><input type="checkbox" checked={selected.includes(i)} onChange={e=>setSelected(old=>e.target.checked?[...old,i]:old.filter(x=>x!==i))}/><span style={{color:colour(i)}}>●</span>{r.name}</label><span>{num(r.length/1000)} km · maximum grade {num(r.maxDesign*100)}%</span><span className="text-xs">{study.strategic?"Strategic concept only":r.feasible&&!r.unfitted&&!r.vertical?.issues.length?"Geometry screen passed; constraints incomplete":"Unresolved geometry"} · {r.unfitted} unfitted bends</span><span className="text-xs">Vertical issues: {r.vertical?.issues.length??"not assessed"}</span><Button size="sm" variant="outline" onClick={()=>save(geographicEvidence(study,r),benchmark.id+"-option-"+(i+1)+".json")}>Export concept evidence</Button><Button size="sm" variant="outline" disabled={busy} onClick={()=>{onCompare(geographicEvidence(study,r));setAdded(old=>old.includes(i)?old:[...old,i]);}}>{added.includes(i)?"Evidence added":"Add comparison evidence"}</Button>{!study.strategic&&r.feasible&&!r.unfitted&&!r.vertical?.issues.length&&<Button size="sm" disabled={busy} onClick={()=>onEvidence(geographicEvidence(study,r))}>Validate native transfer</Button>}</article>)}</div>
+        <RouteAnalysis study={study} routes={routes}/>
         {added.length>0&&<p role="status" className="text-xs">{added.length} option(s) added to Geographic concept evidence below. This does not create a Civil alignment.</p>}<p className="text-xs text-muted-foreground">{study.data.landSource} · {study.data.landSampling} · Terrain zoom {study.data.zoom}, {study.data.tiles.length} tiles · snapshot {study.data.retrieved}. Terrain colours show dominant land class; routes share projection and scale. 3D ribbons are exaggerated and drawn through terrain for comparison, not corridor solids.</p>
       </>}
     </>}

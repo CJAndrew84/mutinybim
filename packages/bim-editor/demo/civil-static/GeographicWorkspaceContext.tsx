@@ -1,29 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect,useState, type ReactNode } from "react";
 import { z } from "zod";
-import { alignFinderBenchmarks, geographicStudy, rasterizeGeographicContext, type GeographicStudy } from "@permitzip/bim-pack-civil/ui";
+import { mappedSource } from "./geographic-mapped-source";
+import { alignFinderBenchmarks, geographicStudy, rasterizeGeographicContext, contextOverlaySchema, contextPolicySchema, applyGeographicPolicy, type ContextOverlay, type GeographicStudy } from "@permitzip/bim-pack-civil/ui";
 import { GeographicReviewContext, type GeographicReviewData } from "../../src/editor/civil/NativeConceptView";
 import { geographicLiveHeads } from "./geographic-live";
 import type { openLocal } from "./store";
 
 type Session=Awaited<ReturnType<typeof openLocal>>;
-const overlaySchema=z.object({mask:z.array(z.number().int().min(0).max(8191)).max(60000),source:z.string().max(2000)});
-type Overlay=z.infer<typeof overlaySchema>;
-let sourceLoading:Promise<void>|undefined;
-function loadSource(){
-  return sourceLoading??=(async()=>{
-    for(const filename of ["runtime.js","range-reader.js","cloud.js"]){
-      await new Promise<void>((resolve,reject)=>{const s=document.createElement("script");s.src="/alignfinder/"+filename;s.onload=()=>resolve();s.onerror=()=>reject(Error("Could not load the shared AlignFinder mapping module."));document.head.append(s);});
-    }
-  })().catch(e=>{sourceLoading=undefined;throw e;});
-}
-async function mappedSource(study:GeographicStudy,progress:(s:string)=>void){
-  await loadSource();
-  const cloud=(window as unknown as {CloudSource?:{fetchStudy:(b:number[],progress:(s:string)=>void,opts:{raster:boolean;transferMiB:number})=>Promise<unknown>}}).CloudSource;
-  if(!cloud)throw Error("Shared mapping module unavailable.");
-  const g=study.g,a=study.p.ll([g.minX-g.step/2,g.minY-g.step/2]),b=study.p.ll([g.minX+(g.w-.5)*g.step,g.minY+(g.h-.5)*g.step]);
-  return cloud.fetchStudy([a[1],a[0],b[1],b[0]],progress,{raster:true,transferMiB:80});
-}
+type Overlay=ContextOverlay;
+const savedRules=z.object({policy:contextPolicySchema,avoidBuilt:z.boolean(),source:z.string()});
 export function GeographicWorkspaceContext({session,children}:{session:Session;children:ReactNode}){
   const [study,setStudy]=useState<GeographicStudy>(),[overlay,setOverlay]=useState<Overlay>(),[live,setLive]=useState<Awaited<ReturnType<typeof geographicLiveHeads>>>(),[status,setStatus]=useState(""),[busy,setBusy]=useState(false);
   const key="mutiny-geographic-context-v2:"+session.slot;
@@ -32,8 +18,8 @@ export function GeographicWorkspaceContext({session,children}:{session:Session;c
     if(!benchmark)return;
     let active=true;
     void fetch("/geographic-data/"+benchmark.id+".json").then(async r=>{if(!r.ok)throw Error("Geographic context snapshot not available.");return geographicStudy(benchmark,await r.json(),false);}).then(s=>{
-      if(!active)return;setStudy(s);
-      try{const json=localStorage.getItem(key);if(json){const saved=overlaySchema.parse(JSON.parse(json));if(saved.mask.length!==s.g.n)throw Error("Mapped context no longer matches this grid.");setOverlay(saved);}}catch(e){setStatus("Saved mapped context not loaded: "+String(e));}
+      if(!active)return;
+      try{let mapped:Overlay|undefined;const json=localStorage.getItem(key);if(json){const saved=contextOverlaySchema.parse(JSON.parse(json));if(saved.mask.length!==s.g.n)throw Error("Mapped context no longer matches this grid.");setOverlay(saved);mapped=saved;}const rules=localStorage.getItem("mutiny-geographic-policy-v1:"+session.slot);if(rules){const r=savedRules.parse(JSON.parse(rules));s.avoidBuilt=r.avoidBuilt;applyGeographicPolicy(s,r.policy,mapped);}}catch(e){setStatus("Saved mapped context not loaded: "+String(e));}setStudy(s);
     }).catch(e=>{if(active)setStatus(String(e));});
     return()=>{active=false;};
   },[benchmark,key]);
@@ -51,7 +37,7 @@ export function GeographicWorkspaceContext({session,children}:{session:Session;c
     if(!result.mask.some(Boolean))throw Error("No classified features intersect the study grid.");
     const merged={mask:result.mask.map((m,i)=>m|(overlay?.mask[i]??0)),source:[...new Set([overlay?.source,result.source].filter(Boolean))].join(" + ").slice(0,2000)};
     setOverlay(merged);
-    try{localStorage.setItem(key,JSON.stringify(merged));setStatus("Mapped context loaded; unmapped cells are not verified clear.");}
+    try{localStorage.setItem(key,JSON.stringify(merged));setStatus("Mapped context loaded for review only. Regenerate options to use changed layers; unmapped cells are not verified clear.");}
     catch{setStatus("Context loaded for this session; local storage quota prevented saving.");}
   }
   async function run(task:()=>Promise<void>){setBusy(true);try{await task();}catch(e){setStatus(e instanceof Error?e.message:String(e));}finally{setBusy(false);}}

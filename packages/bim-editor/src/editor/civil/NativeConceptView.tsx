@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createContext,useContext,useEffect,useMemo,useRef,useState } from "react";
 import { modelSolids, nativeAlignmentPaths, conceptColor, type Vec3Tuple, type ModelViewer3D } from "@permitzip/bim-viewer-3d";
-import { contextCategories,type GeographicStudy } from "@permitzip/bim-pack-civil/ui";
+import { contextCategories, geographicPalette, geographicPriority, type GeographicStudy } from "@permitzip/bim-pack-civil/ui";
 import type { ModelSelector, ModelStore } from "../model-store";
 import { useModelSelector } from "../use-model-selector";
 import type { ModelState } from "@permitzip/bim-kernel";
@@ -14,22 +14,20 @@ export interface GeographicReviewData {
   status:string;busy:boolean;loadMapped:()=>void;importMapped:(f:File)=>void;clearMapped:()=>void;
 }
 export const GeographicReviewContext=createContext<GeographicReviewData|undefined>(undefined);
-const palette=["#78838a","#8d9957","#286441","#98918c","#247caa","#1eac77","#958c9d","#c782b9","#b45b49","#dbad52","#66616a","#8b71d1","#edcf35"];
-// Specific mapped classes outrank the undifferentiated land-cover baseline.
-const priority=[12,11,10,8,9,7,5,4,3,6,2,1,0];
+const palette=geographicPalette,priority=geographicPriority;
 type Triangle={a:Vec3Tuple;b:Vec3Tuple;c:Vec3Tuple;color:string};
 export function geographicReviewTriangles(study:GeographicStudy,overlay:readonly number[]|undefined,filter:number,maxSide:number):Triangle[]{
   const g=study.g,stride=Math.max(1,Math.ceil(Math.max(g.w,g.h)/maxSide)),out:Triangle[]=[];
   const vertex=(x:number,y:number):Vec3Tuple=>[g.minX+x*g.step,g.z[y*g.w+x]??0,-g.minY-y*g.step];
   for(let y=0;y<g.h-1;y+=stride)for(let x=0;x<g.w-1;x+=stride){
     const x2=Math.min(x+stride,g.w-1),y2=Math.min(y+stride,g.h-1);
-    let mapped=0,base=0;const counts=Array<number>(7).fill(0);
+    let mapped=0,base=0,blocked=false;const counts=Array<number>(7).fill(0);
     for(let j=y;j<y2;j++)for(let i=x;i<x2;i++){
-      const index=j*g.w+i,land=g.land[index]??0;counts[land]=(counts[land]??0)+1;base|=(g.mask[index]??0)|(1<<land);mapped|=overlay?.[index]??0;
+      const index=j*g.w+i,land=g.land[index]??0;counts[land]=(counts[land]??0)+1;base|=(g.mask[index]??0)|(1<<land);mapped|=overlay?.[index]??0;blocked||=!!g.blocked[index];
     }
     const dominant=counts.indexOf(Math.max(...counts));
     const category=filter===-1?(priority.find(code=>mapped&(1<<code))??dominant):filter;
-    const color=filter===-1||((base|mapped)&(1<<category))?palette[category]??palette[0]!:"#485b51";
+    const color=filter===-2?(blocked?"#b92d42":"#485b51"):filter===-1||((base|mapped)&(1<<category))?palette[category]??palette[0]!:"#485b51";
     const a=vertex(x,y),b=vertex(x2,y),c=vertex(x2,y2),d=vertex(x,y2);
     out.push({a,b,c,color},{a,b:c,c:d,color});
   }
@@ -108,7 +106,7 @@ export function NativeConceptView({store,fallback,viewer}:{store:ModelStore;fall
   const panel=<div className="rounded border bg-background/95 text-foreground p-2 text-xs shadow-sm max-w-[min(75vw,420px)]" data-testid="geographic-context-panel">
     <div className="flex flex-wrap gap-x-3 gap-y-1 items-center"><strong>{comparison?"Live comparison":options.length?"Native option":"Existing context"} · {options.length} alternatives</strong>{options.map(o=><label key={o.name} className="flex items-center gap-1"><input type="checkbox" checked={!hidden.includes(o.name)} onChange={e=>setHidden(old=>e.target.checked?old.filter(v=>v!==o.name):[...old,o.name])}/><span style={{background:o.color}} className="inline-block size-3 rounded-full"/>{o.name} <span className="text-muted-foreground">r{o.revision}</span></label>)}</div>
     <div className="flex flex-wrap gap-2 items-center mt-1"><label><input type="checkbox" checked={heat} onChange={e=>setHeat(e.target.checked)}/> Heatmap</label><label><input type="checkbox" checked={lines} onChange={e=>setLines(e.target.checked)}/> Centreline</label>
-      <select aria-label="Context layer" className="max-w-full border rounded px-1 bg-background text-foreground" value={filter} onChange={e=>setFilter(+e.target.value)} disabled={!heat||!study}><option value="-1">All context</option>{contextCategories.map((c,i)=><option key={c} value={i}>{c} · {counts[i]?counts[i]+" cells":"not mapped"}</option>)}</select>
+      <select aria-label="Context layer" className="max-w-full border rounded px-1 bg-background text-foreground" value={filter} onChange={e=>setFilter(+e.target.value)} disabled={!heat||!study}><option value="-1">All context</option>{study?.screen&&<option value="-2">Generation exclusions</option>}{contextCategories.map((c,i)=><option key={c} value={i}>{c} · {counts[i]?counts[i]+" cells":"not mapped"}</option>)}</select>
     </div>
     {exposure.length>0&&<p className="mt-1">Mapped centreline exposure (approx.): {exposure.map(e=>e.name+" "+e.km.toFixed(2)+" km").join(" · ")}. Not clearance or land take.</p>}
     <details className="mt-1"><summary>Context layers &amp; evidence</summary>
@@ -116,6 +114,7 @@ export function NativeConceptView({store,fallback,viewer}:{store:ModelStore;fall
       <p className="mt-2">{study?.data.landSource??"Land-cover snapshot loading"} · {study?.data.landSampling}. Mapped cells are screening proxies, not surveyed boundaries.</p>
       {data?.overlay&&<p className="mt-1">Mapped source: {data.overlay.source} · © OpenStreetMap contributors / Overture where applicable.</p>}
       {data&&<div className="mt-2 flex flex-wrap gap-1"><Button size="sm" variant="outline" disabled={data.busy||!study} onClick={data.loadMapped}>Load mapped context</Button><Button size="sm" variant="outline" disabled={data.busy||!study} onClick={()=>file.current?.click()}>Import GIS GeoJSON</Button>{data.overlay&&<Button size="sm" variant="ghost" onClick={data.clearMapped}>Clear mapped layers</Button>}<input ref={file} type="file" className="hidden" accept=".json,.geojson,application/geo+json" onChange={e=>{const f=e.target.files?.[0];if(f)data.importMapped(f);e.target.value="";}}/></div>}
+      {study?.screen&&<div className="mt-2"><strong>Generation rules · {study.screen.blockedCells} excluded cells</strong><div className="grid grid-cols-2 gap-1 max-h-28 overflow-auto">{contextCategories.map((c,i)=><span key={c}>{c}: {study.screen!.policy[i]!.exclude?"Excluded":study.screen!.policy[i]!.weight+"×"}</span>)}</div><p>Original generation constraints; additional loaded data is review-only until a new study is generated.</p></div>}
       <p role="status" className="mt-1">{data?.status}</p><p className="mt-1">Residential, industrial, commercial, roads and rail need vector mapping. Utilities require imported records; absence is unknown. Strategic downloads may exceed mobile limits.</p>
     </details>
     <div className="mt-1 text-muted-foreground">{fallback?"Software 3D · ":""}{options.reduce((n,o)=>n+o.solids.length,0)} native corridor mesh bodies · {comparison?"live branch heads · read-only":"edit within individual branch"} · concept formations / visibility through terrain</div>
