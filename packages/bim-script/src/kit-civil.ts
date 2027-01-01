@@ -74,7 +74,10 @@ import {
 } from "./kit-bioretention-basin";
 
 export type { CivilConstructionString, CivilStringReturnDesign, CivilStringReturnSpec } from "./kit-string-return";
-export type { CivilDrainagePoint, CivilUtilityRoute, CivilDrainageSettings, CivilDrainageBasis, CivilDrainageSpec } from "./kit-corridor";
+export type {
+  CivilDrainagePoint, CivilUtilityRoute, CivilDrainageSettings, CivilDrainageBasis, CivilDrainageSpec,
+  CivilDrainageCondition, CivilExistingNetwork, CivilExistingStudy,
+} from "./kit-corridor";
 export type { CivilComponent, CivilAssemblyDefinition, CivilAssemblyPlacement, CivilAssemblyItem, CivilAsset, CivilBase, CivilNetworkDesign, CivilNetworkSpec, CivilSystems, CivilVehicleOptions, CivilTrackingReport, CivilExchangeFormat, CivilImportedRoad, CivilAlignmentOptions, CivilAlignmentResult, CivilTargetLink, CivilTargetSource, CivilCorridorDesign, CivilCorridorSpec, CivilCorridorRecord, CivilCorridorReport } from "./kit-corridor";
 
 /**

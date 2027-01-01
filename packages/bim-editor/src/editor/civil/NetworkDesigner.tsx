@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { ExistingPreview } from "./ExistingDrainage"
 import { HighwayDrainage, StormPreview } from './HighwayDrainage'
 import { CivilConfirmation } from './CivilConfirmation'
 import { useEffect, useRef, useState } from 'react'
@@ -45,6 +46,7 @@ export function NetworkOverlay({ s, model }: Omit<Props, 'services'>) {
       {n.nodes.map(p => <circle key={p.id} cx={p.xMm} cy={p.yMm} r={560} fill="var(--mutiny-panel)" strokeWidth="1.6" vectorEffect="non-scaling-stroke">
         <title>{n.name} · {p.name}</title></circle>)}
     </g>)}
+    {s.mode === "Networks" && !draft && s.existingPreview && <ExistingPreview preview={s.existingPreview} />}
     {s.mode === 'Networks' && !draft && s.stormPreview && <StormPreview job={s.stormPreview} />}
     <ClearanceMarkers s={s} model={model} />
     {draft && <g stroke="var(--mutiny-selection)">

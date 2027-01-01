@@ -12,10 +12,10 @@ function fixture(id: string) {
   const packs = PackSet.create([CIVIL_PACK]);
   const log = twoLevels(id);
   bindModelPacks(log.head.modelId, packs);
-  async function preview(script: typeof drainage) {
+  async function preview(script: typeof drainage, values: Record<string, boolean> = {}) {
     const slice = sliceModel(log.head, script.manifest.reads, [], features);
     const scriptHash = script === junction ? "civil-junction" : script === drainage ? "civil-highway-drainage" : id;
-    const output = await runScript(script, { slice, packs, values: {}, scriptHash });
+    const output = await runScript(script, { slice, packs, values, scriptHash });
     const check = withPackSet(packs, () => checkScriptOutput(log.head, output, { features }));
     if (!check.ok) throw new Error(JSON.stringify(check));
     if (output.kind !== "edits") throw new Error("Expected script edits");
@@ -68,7 +68,26 @@ test("Mill Lane generates native assets once and refuses stale regeneration and 
   expect(removed.report).toEqual([{ label: "Version", value: 0 }]);
 });
 
+test("the optional existing drainage study survives a fresh Mill Lane script read", async () => {
+  const { preview, run } = fixture("drainage-existing-study");
+  await preview(junction);
+  await preview(drainage, { assessExisting: true });
+  const result = await run(ctx => {
+    const study = civil.highwayDrainageBasis(ctx).settings?.existing;
+    if (!study) throw new Error("Missing existing drainage study");
+    ctx.report("Existing study", {
+      strategy: study.strategy, links: study.network.pipes.length,
+      boundaries: study.network.nodes.filter(n => n.boundary).map(n => n.id), decisions: study.decisions,
+    });
+  });
+  expect(result.report).toEqual([{ label: "Existing study", value: {
+    strategy: "separate", links: 2, boundaries: ["SW-N-MH08"],
+    decisions: [{ id: "SW-N-MH08", action: "Retain", note: "Study boundary. Confirm downstream route." }],
+  } }]);
+});
+
 test("drainage authoring and the existing rainfall hyetograph remain separately discoverable", () => {
+  expect(searchReference("existing drainage assessment", 3).map(hit => hit.name)).toContain("civil.designHighwayDrainage");
   expect(searchReference("generate highway drainage", 3).map(hit => hit.name)).toContain("civil.designHighwayDrainage");
   expect(searchReference("civil.designStorm", 3).map(hit => hit.name)).toContain("civil.designStorm");
 });

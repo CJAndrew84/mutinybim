@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { elementsOfKind, type ModelState } from '@permitzip/bim-kernel'
 import {
-  type DrainageJob, type ImportedDrainageJob, corridorTargetOptions, corridorCommand, corridorDesignSchema, corridorGrounds, corridorLengthMm, corridorSectionAt, horizontalElements, listCivilNetworks, listCorridors, previewCorridor, roadJunctions, type NativeJunctionEdit,
+  type ExistingNetwork, type DrainageJob, type ImportedDrainageJob, corridorTargetOptions, corridorCommand, corridorDesignSchema, corridorGrounds, corridorLengthMm, corridorSectionAt, horizontalElements, listCivilNetworks, listCorridors, previewCorridor, roadJunctions, type NativeJunctionEdit,
   updateAlignment, resolveJunctions, offsetAlignments, buildCorridor, kerbStrips, type CorridorDesign, type CorridorSummary,
 } from '@permitzip/bim-pack-civil/ui'
 import type { NetworkDraft } from './NetworkDesigner'
@@ -64,6 +64,7 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
   const draftId = road?.id ?? '__civil_draft__'
   const [networkLimits, setNetworkLimits] = useState({ vertical: 300, horizontal: 500, selection: '' })
   const [pending, request] = useState<{ run: () => void } | null>(null)
+  const [existingPreview, setExistingPreview] = useState<{ network: ExistingNetwork, origin: {x: number, y: number}, selected: string, path: string[], flags: string[] } | null>(null)
   const [stormPreview, setStormPreview] = useState<DrainageJob | ImportedDrainageJob | null>(null)
   const [networkDraft, setNetworkDraft] = useState<NetworkDraft | null>(null)
   const [signalSeconds, setSignalSeconds] = useState(0)
@@ -248,7 +249,7 @@ function useCivilDesign(model: ModelState, services: CivilServices, publish?: (d
     } catch (e) { fail(reason(e)) }
   }
   return {
-    stormPreview, setStormPreview, model, native, axis, construction, strips, openNative, junctions, editBlocked: services.editBlocked, serverFeatures: services.serverFeatures, signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
+    existingPreview, setExistingPreview, stormPreview, setStormPreview, model, native, axis, construction, strips, openNative, junctions, editBlocked: services.editBlocked, serverFeatures: services.serverFeatures, signalSeconds, setSignalSeconds, networks, network, selectNetwork, networkIssue,
     targetOptions, vertex, selectVertex, networkLimits, setNetworkLimits, networkDraft, setNetworkDraft, strings, highlight, selectOffset, labelled, roads, grounds, ground, setGround, road, current, design, report, section, stationMm, seek, end,
     dirty, saving, blocked, notice, problem, fail, notify, issue, reset, levelId,
     mode, modeTo, others, otherDesigns, change, record, choose, withDiscard, pending, confirmDiscard, cancelDiscard: () => request(null), apply, undo, redo, past, future,

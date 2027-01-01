@@ -11,6 +11,7 @@ import {
   type DrainageJob, type DrainageSettings, type ImportedDrainageJob, type UtilityRoute,
 } from '@permitzip/bim-pack-civil/ui'
 import { newId } from '../views-sheets/types'
+import { ExistingDrainage } from './ExistingDrainage'
 import { CivilConfirmation } from './CivilConfirmation'
 import { Measure } from './CivilMeasure'
 import { download } from './CivilTools'
@@ -169,10 +170,10 @@ function readSaved(model: ModelState) {
 
 export function HighwayDrainage({ s, model, services, disabled }: Props) {
   const { saved, error } = useMemo(() => readSaved(model), [model])
-  const demo = model.modelId === 'mill-lane-proposed' && ['r08-dale', 'r08-mill'].every(id => s.roads.some(r => r.id === id))
+  const demo = ['mill-lane-proposed','mill-lane-existing','mill-lane-studies'].includes(model.modelId) && ['r08-dale', 'r08-mill'].every(id => s.roads.some(r => r.id === id))
   const [p, edit] = useState<DrainageSettings>(() => saved?.settings ?? (demo ? drainageExampleSettings :
     { ...drainageExampleSettings, outlet: { x: 0, y: 0, z: 0, rim: 0 } }))
-  const [routes, setRoutes] = useState<UtilityRoute[]>(() => saved?.utilities ?? (demo ? millLaneUtilities : []))
+  const [routes, setRoutes] = useState<UtilityRoute[]>(() => saved?.utilities ?? (demo && model.modelId !== 'mill-lane-existing' ? millLaneUtilities : []))
   const [jobs, setJobs] = useState<Job[]>([])
   const [rank, select] = useState(saved?.rank ?? 1)
   const [removal, remove] = useState(false)
@@ -265,9 +266,16 @@ export function HighwayDrainage({ s, model, services, disabled }: Props) {
   return <div className={group}>
     <strong>Highway drainage</strong>
     {saved && <span>Linked to applied roads · option {saved.rank} · {conflict ? 'Review edits' : saved.stale ? 'Update required' : 'Saved'}</span>}
+    {saved?.assessment && !changed && !job && <FieldHint>
+      Saved interface · {saved.assessment.connection ?? 'Fixed outfall'} · {saved.assessment.reused.length} reused gullies · {saved.assessment.combined.toFixed(2)} L/s combined.
+      {' '}{saved.assessment.flags} clearance or intervention flags · {saved.assessment.unresolvedExits} exits with unknown limits.
+      {' '}Review highway drainage to inspect the saved option.
+    </FieldHint>}
     {saved?.stale && <Alert variant="destructive" className="text-xs">The last network was retained. Recheck road geometry, services and locked inverts before applying a replacement.</Alert>}
     {conflict && <Alert variant="destructive" className="text-xs">{conflict}</Alert>}
     <FieldHint>{demo ? 'Mill Lane R08 · synthetic training data.' : 'Set a fixed outfall on the project grid and check rainfall.'} Gravity drainage for engineering review only.</FieldHint>
+    <ExistingDrainage p={p} model={model} networks={s.networks} update={update} reject={warn} demo={demo}
+      disabled={blocked} job={job && !isImportedJob(job) ? job : undefined} setPreview={s.setExistingPreview} />
     <details open={inputs} onToggle={e => expand(e.currentTarget.open)}>
       <summary className={summary}>Design inputs · {routes.length} reference routes</summary>
       <fieldset className="grid min-w-0 gap-2" disabled={blocked}>
@@ -299,13 +307,18 @@ export function HighwayDrainage({ s, model, services, disabled }: Props) {
       {isImportedJob(job) ? <FieldHint>Import adds separate, fixed geometry. Verify the grid, vertical datum and levels before applying.</FieldHint> : <>
         <span>{job.Search.Method} · {job.Search.Feasible} of {job.Search.Trials} pass sizing and levels</span>
         <NativeSelect aria-label="Drainage option" value={rank} className={cell} onChange={e => select(Number(e.target.value))}>
-          {jobs.map((option, i) => <option key={i} value={i + 1}>Option {i + 1} · {option.Summary.length.toFixed(1)} m · {option.Conflicts.length} flags</option>)}
+          {jobs.map((option, i) => <option key={i} value={i + 1}>Option {i + 1} · {option.Summary.length.toFixed(1)} m · {option.Conflicts.length + (option.Assessment?.impact.rows.filter(r => r.conflict).length ?? 0)} flags{option.Assessment && ' · ' + (option.Assessment.connection ?? 'Fixed') + ' · £' + option.Assessment.impact.cost.toFixed(0) + (option.Assessment.blocked.length ? ' · blocked' : '')}</option>)}
         </NativeSelect>
+      </>}
+      {job.Assessment && <>
+        <strong>{job.Assessment.connection ?? 'Fixed outfall'} · {job.Assessment.reused.length} existing gullies</strong>
+        <span>£{job.Assessment.impact.cost.toFixed(0)} · {(job.Assessment.impact.carbon / 1000).toFixed(2)} tCO₂e · {job.Assessment.impact.excavation.toFixed(1)} m³</span>
+        <FieldHint>{job.Assessment.blocked.length ? 'Resolve the assessment conflicts above before applying.' : 'See Existing Drainage Assessment above for combined flows and interventions.'} Exports below cover new works only.</FieldHint>
       </>}
       <Review job={job} update={update} reject={warn} />
       <div className={pair}>
         <Button size="sm" variant="outline" onClick={() => setJobs([])}>Close preview</Button>
-        <Button size="sm" disabled={blocked || !s.levelId || !!unchanged || (!!conflict && !imported)} onClick={() => submit(false)}>
+        <Button size="sm" disabled={blocked || !!job.Assessment?.blocked.length || !s.levelId || !!unchanged || (!!conflict && !imported)} onClick={() => submit(false)}>
           {unchanged ? 'Applied' : imported ? 'Add network' : saved ? 'Replace network' : 'Apply network'}
         </Button>
       </div>

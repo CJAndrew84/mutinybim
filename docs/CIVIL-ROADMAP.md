@@ -4,6 +4,29 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
+## Existing Drainage Assessment · 1 January 2027
+
+[Assessment walkthrough](HIGHWAY-DRAINAGE.md#existing-drainage-assessment) · [Existing](https://mutinybim-highways.netlify.app/?stage=existing) · [Proposed](https://mutinybim-highways.netlify.app/?stage=proposed) · [Tests](../packages/bim-pack-civil/__tests__/existing-drainage.test.ts)
+
+- [x] Trace SW01 and native or imported storm systems from inlets through carriers, including branch junctions, drops, end inverts, grades, catchments and boundaries.
+- [x] Compare road areas, levels and cover against the solved 3D road faces. Screen new and existing assets for clearance. Distinguish a pre-existing shortfall from worsening cover.
+- [x] Record Retain, Reuse, Adjust, Extend, Divert, Replace, Abandon and Remove decisions with reasons and stable asset IDs. Keep original references intact.
+- [x] Route existing, proposed and combined peak flows through the downstream system. Track displaced catchments separately from off-site inflows. Flag missing survey and limits.
+- [x] Compare fixed discharge and existing connections, matched gullies, total conflicts and overlaps, excavation, indicative cost, carbon and length reused. The rates are editable.
+- [x] Recheck applied designs after alignment, corridor and Template target changes. Preserve the receiving asset, reused inlets, invert locks and decisions. Retain the last layout for review if regeneration fails.
+
+### Mill Lane R08 verification
+
+Both synthetic SW01 references contain 44 structures and 42 pipes. The Proposed reference retains 53 tagged assets. The 33 A-suffix correspondences require review. The assessment follows SW-M-P01 through SW-N-MH05 to the north boundary. The two terminal manholes lack verified onward routes.
+
+At 60 mm/h and 0.90 runoff, assigning each original road face to its nearest grate gives 2,157.94 m² and 32.37 L/s. Proposed road faces give 2,445.01 m² and 36.68 L/s. With reuse locked on SW-S-P07, changing the Proposed left kerb return from 6.2 m to 15 m took the generated runs from 502.679 m to 516.402 m and demand to 37.28 L/s. The saved and reopened model retained SW-S-MH07 and the original 30 m carrier.
+
+The browser exercise applied native networks, saved JSON, selected generated elements in 3D and exported IFC 4.3. Independent geometry reads confirmed 39 runs and 40 structures for Existing and 35 runs and 36 structures for the Proposed tie-in case. The reference survey stays separate from the native option.
+
+- [ ] Verify survey condition, contributing areas, off-site inflows, utility clearances, proposed diversions, discharge consent and downstream capacity. Resolve cover issues before reuse.
+- [ ] Extend to flow splits, dynamic network routing, inlet bypass, tailwater, storage controls and detailed construction sequencing. The current screening assigns no attenuation credit. No physical demolition or connection is automated.
+
+
 ## Highway drainage and utility coordination · 1 January 2027
 
 [Walkthrough and limits](HIGHWAY-DRAINAGE.md) · [Proposed test bed](https://mutinybim-highways.netlify.app/?stage=proposed) · [Script example](../packages/bim-script/examples/civil-highway-drainage.ts)

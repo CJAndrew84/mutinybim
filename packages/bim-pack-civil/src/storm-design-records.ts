@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import { existingStudySchema } from "./existing-types";
 import { z } from "zod";
 import { asElementId, recordsOfKinds, refuse, type BimElement, type ElementId, type ModelState, type TrackedReader } from "@permitzip/bim-kernel";
 import { OUTER_DIAMETER_KEY } from "@permitzip/bim-pack/runtime";
@@ -20,6 +21,7 @@ const bore = z.strictObject({
   outsideDiameter: number.min(.051).max(4).optional(),
 });
 const settings: z.ZodType<DrainageSettings> = z.strictObject({
+  existing: existingStudySchema.optional(),
   rain: number.min(1).max(500), runoff: number.min(.01).max(1), spacing: number.min(5).max(100),
   cover: number.min(.1).max(5), slope: number.min(.05).max(10), maxDepth: number.min(.5).max(15),
   n: number.min(.005).max(.1), clearance: number.min(0).max(5), utilisation: number.min(.1).max(1),
@@ -43,6 +45,10 @@ export const stormId = asElementId("highway-sw-sys-highway-drainage-review-only"
 const tag = "civil.highway_storm";
 const saved = z.strictObject({
   ...stormInputs, geometry: stamp, layout: stormLayoutSchema,
+  assessment: z.strictObject({
+    connection: text.optional(), reused: z.array(text).max(200), combined: number.nonnegative(),
+    flags: number.int().nonnegative(), unresolvedExits: number.int().nonnegative(),
+  }).optional(),
   flows: z.array(z.strictObject({ name: text, flow: number.nonnegative(), capacity: number.positive(), outside: number.positive() })).max(5000),
 });
 export type StormRecord = z.infer<typeof saved>;
@@ -54,6 +60,12 @@ export function recordFor(job: DrainageJob, levelId: string, utilities: UtilityR
   const height = (z: number) => mm(z - job.Origin.z);
   const kind = { Gully: "catchBasin", Manhole: "manhole", Outfall: "outfall" };
   return saved.parse({
+    assessment: job.Assessment && {
+      connection: job.Assessment.connection, reused: job.Assessment.reused.map(n => n.id),
+      combined: job.Assessment.hydraulics.combined + job.Assessment.separateLps,
+      flags: job.Assessment.impact.rows.filter(r => r.conflict).length + job.Conflicts.length,
+      unresolvedExits: job.Assessment.hydraulics.rows.filter(r => r.kind === "Outfall" && r.capacity === undefined).length,
+    },
     settings: job.Settings, utilities, rank: job.Search.Rank, geometry, sourceFingerprint: job.SourceFingerprint,
     layout: {
       type: "civil.layout_storm", idPrefix: prefix, name: title, levelId,

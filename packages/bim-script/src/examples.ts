@@ -2639,8 +2639,8 @@ const ABOUT: readonly Omit<KitExample, "source">[] = [
   {
     name: "civil-highway-drainage",
     title: "Mill Lane highway drainage",
-    builds: "Generate a review network from the solved Mill Lane junction. Reports incompatible sites and existing designs without editing them.",
-    topics: ["civil.designHighwayDrainage", "civil.highwayDrainageBasis", "surface water", "gullies", "highway drainage", "gravity pipes"],
+    builds: "Generate a review network from the solved Mill Lane junction. Optionally assess an existing gully and its downstream pipes. Leave incompatible sites and existing designs untouched.",
+    topics: ["civil.designHighwayDrainage", "civil.highwayDrainageBasis", "surface water", "gullies", "highway drainage", "gravity pipes", "existing drainage assessment"],
   },
   {
     name: "civil-junction",

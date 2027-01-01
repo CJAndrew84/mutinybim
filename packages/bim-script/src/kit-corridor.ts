@@ -24,7 +24,24 @@ export interface CivilDrainagePoint { x: number; y: number; z: number }
 export interface CivilUtilityRoute {
   Id: string; Kind: string; Diameter: number; Points: CivilDrainagePoint[]; Source?: string;
 }
+export type CivilDrainageCondition = "Unknown" | "Good" | "Poor" | "Failed";
+/** Use survey metres, including absolute rim and invert levels. Mark terminal chambers as boundaries. */
+export interface CivilExistingNetwork {
+  name: string; source: string; crs: "EPSG:27700"; verticalDatum: string; nativeSystemId?: string;
+  nodes: { id: string; kind: "Gully" | "Manhole" | "Outfall"; x: number; y: number; rim: number; invert: number;
+    boundary?: boolean; diameter?: number; areaM2?: number; offsiteLps?: number; limitLps?: number; condition?: CivilDrainageCondition }[];
+  pipes: { id: string; from: string; to: string; diameter: number; us: number; ds: number;
+    outer?: number; n?: number; condition?: CivilDrainageCondition }[];
+}
+export interface CivilExistingStudy {
+  network: CivilExistingNetwork; strategy: "auto" | "separate" | "connect"; connection?: string;
+  objective: "balanced" | "cost" | "carbon" | "excavation" | "reuse";
+  rates: { pipeCostM: number; pipeCarbonM: number; trenchCostM3: number; trenchCarbonM3: number; nodeCost: number; nodeCarbon: number };
+  decisions: { id: string; action: "Retain" | "Reuse" | "Adjust" | "Extend" | "Divert" | "Replace" | "Abandon" | "Remove"; note: string }[];
+  replaceRoad: boolean; reuseGullies: boolean;
+}
 export interface CivilDrainageSettings {
+  existing?: CivilExistingStudy;
   /** Rain in mm/h, duration in minutes, discharge in L/s, slope in percent. */
   rain: number; duration: number; runoff: number; discharge: number; slope: number;
   n: number; utilisation: number; spacing: number; cover: number; clearance: number; maxDepth: number;

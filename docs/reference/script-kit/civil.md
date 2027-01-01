@@ -11,7 +11,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`civil.assemblyLibrary`](#civilassemblylibrary): Browse starter components and assemblies by id, name or category.
 - [`civil.placeAssembly`](#civilplaceassembly): Return a design with a pinned assembly revision at absolute chainage in mm.
 - [`civil.assemblySchedule`](#civilassemblyschedule): Measure applied component runs, areas and volumes in ground metres.
-- [`civil.highwayDrainageBasis`](#civilhighwaydrainagebasis): Read the solved highway fingerprint, managed network version (zero if absent), saved settings, utility routes and selected rank.
+- [`civil.highwayDrainageBasis`](#civilhighwaydrainagebasis): Read the solved highway fingerprint, managed network version (zero if absent), saved settings including any existing drainage study, utility routes and selected rank.
 - [`civil.designHighwayDrainage`](#civildesignhighwaydrainage): Stage a native gravity drainage network for solved highway corridors.
 - [`civil.saveNetwork`](#civilsavenetwork): Create a native pipe network in local mm with invert levels.
 - [`civil.networks`](#civilnetworks): Read the script model slice for mep_system, run_segment, part, run_fitting and part_type.
@@ -637,7 +637,7 @@ export default defineScript({
 
 ## civil.highwayDrainageBasis
 
-Read the solved highway fingerprint, managed network version (zero if absent), saved settings, utility routes and selected rank. Check unsupported, stale and conflict before editing. Include site, levels, civil.corridor, civil.grading_surface, mep_system, part, part_type, run_segment, run_fitting and zone in reads.
+Read the solved highway fingerprint, managed network version (zero if absent), saved settings including any existing drainage study, utility routes and selected rank. Check unsupported, stale and conflict before editing. Include site, levels, civil.corridor, civil.grading_surface, mep_system, part, part_type, run_segment, run_fitting and zone in reads.
 
 ```ts
 highwayDrainageBasis(ctx: ScriptContext): CivilDrainageBasis
@@ -655,8 +655,8 @@ import { civil, defineScript } from "@permitzip/bim-script";
 export default defineScript({
   kind: "layout",
   reads: { levels: true, kinds: ["site", "civil.corridor", "civil.grading_surface", "mep_system", "part", "part_type", "run_segment", "run_fitting", "zone"] },
-  parameters: {},
-  run(ctx) {
+  parameters: { assessExisting: { type: "boolean", label: "Assess a short existing SW01 branch", default: false } },
+  run(ctx, { assessExisting }) {
     ctx.label("Mill Lane highway drainage");
     const basis = civil.highwayDrainageBasis(ctx);
     const roads = civil.corridors(ctx);
@@ -673,6 +673,25 @@ export default defineScript({
     civil.designHighwayDrainage(ctx, {
       action: "apply", sourceFingerprint: basis.sourceFingerprint, systemVersion: 0, rank: 1, utilities: [],
       settings: {
+        // A partial R08 branch with an illustrative road catchment. No upstream allowance or verified onward capacity.
+        ...(assessExisting ? { existing: {
+          network: {
+            name: "SW01 north sample", source: "Mill Lane R08 Existing subset, synthetic 200 m² catchment",
+            crs: "EPSG:27700", verticalDatum: "Newlyn",
+            nodes: [
+              { id: "SW-N-GY07", kind: "Gully", x: 425082, y: 370003.218, rim: 99.52405, invert: 98.61405, areaM2: 200 },
+              { id: "SW-N-MH07", kind: "Manhole", x: 425075, y: 370002.5, rim: 99.57, invert: 97.62, diameter: 1.05 },
+              { id: "SW-N-MH08", kind: "Manhole", x: 425105, y: 370002.5, rim: 99.45, invert: 97.5, diameter: 1.05, boundary: true },
+            ],
+            pipes: [
+              { id: "SW-N-GL07", from: "SW-N-GY07", to: "SW-N-MH07", diameter: 0.15, us: 98.61405, ds: 98.43, outer: 0.178 },
+              { id: "SW-N-P07", from: "SW-N-MH07", to: "SW-N-MH08", diameter: 0.3, us: 97.62, ds: 97.5, outer: 0.372 },
+            ],
+          },
+          strategy: "separate", objective: "balanced", replaceRoad: false, reuseGullies: false,
+          decisions: [{ id: "SW-N-MH08", action: "Retain", note: "Study boundary. Confirm downstream route." }],
+          rates: { pipeCostM: 110, pipeCarbonM: 26, trenchCostM3: 45, trenchCarbonM3: 8, nodeCost: 1200, nodeCarbon: 210 },
+        } } : {}),
         rain: 60, runoff: 0.9, duration: 30, discharge: 10, spacing: 28, cover: 0.95, slope: 0.5,
         n: 0.013, maxDepth: 4.5, clearance: 0.3, utilisation: 0.85, bed: 0.15, workingSpace: 0.3,
         objective: "balanced", material: "Generic", overrides: [],
@@ -690,15 +709,15 @@ export default defineScript({
 
 ## civil.designHighwayDrainage
 
-Stage a native gravity drainage network for solved highway corridors. Use action apply, the current sourceFingerprint and systemVersion from civil.highwayDrainageBasis, settings, utilities and a one-based alternative rank. Grid distances and levels are metres on an unrotated EPSG:27700 site. Give rain in mm/h, duration in minutes, discharge in L/s and slope in percent. Utility Diameter is the outside envelope. Native networks are screened separately using nominal diameters. Supply additional utility routes in grid metres. Recheck after corridor edits. Action remove needs the current systemVersion. Review all generated assets, hydraulic assumptions and conflicts.
+Stage a native gravity drainage network for solved highway corridors. Use action apply, the current sourceFingerprint and systemVersion from civil.highwayDrainageBasis, settings, utilities and a one-based alternative rank. Grid distances and levels are metres on an unrotated EPSG:27700 site. Give rain in mm/h, duration in minutes, discharge in L/s and slope in percent. Utility Diameter is the outside envelope. Native networks are screened separately using nominal diameters. Supply additional utility routes in grid metres. Optional settings.existing runs the Existing Drainage Assessment. Give pipe bores, outer diameters and us/ds invert levels in metres, road catchments in m² and off-site flows in L/s. Keep unknown onward limits unset. Select auto, separate or connect and preserve reviewed asset decisions on regeneration. Recheck after corridor edits. Action remove needs the current systemVersion. Review all generated assets, hydraulic assumptions and conflicts.
 
 ```ts
 designHighwayDrainage(ctx: ScriptContext, spec: CivilDrainageSpec): void
 ```
 
-Topics: civil, generate highway drainage, surface water, automatic drainage network, gullies, manholes, storm sewer, utility crossings
+Topics: civil, generate highway drainage, surface water, automatic drainage network, existing drainage assessment, reuse gullies, downstream capacity, gullies, manholes, storm sewer, utility crossings
 
-Search phrases: design highway drainage, generate highway drainage, automate road drainage, generate a drainage network for a proposed highway
+Search phrases: design highway drainage, generate highway drainage, automate road drainage, generate a drainage network for a proposed highway, assess existing drainage, existing drainage assessment
 
 <details><summary>Example script</summary>
 
@@ -710,8 +729,8 @@ import { civil, defineScript } from "@permitzip/bim-script";
 export default defineScript({
   kind: "layout",
   reads: { levels: true, kinds: ["site", "civil.corridor", "civil.grading_surface", "mep_system", "part", "part_type", "run_segment", "run_fitting", "zone"] },
-  parameters: {},
-  run(ctx) {
+  parameters: { assessExisting: { type: "boolean", label: "Assess a short existing SW01 branch", default: false } },
+  run(ctx, { assessExisting }) {
     ctx.label("Mill Lane highway drainage");
     const basis = civil.highwayDrainageBasis(ctx);
     const roads = civil.corridors(ctx);
@@ -728,6 +747,25 @@ export default defineScript({
     civil.designHighwayDrainage(ctx, {
       action: "apply", sourceFingerprint: basis.sourceFingerprint, systemVersion: 0, rank: 1, utilities: [],
       settings: {
+        // A partial R08 branch with an illustrative road catchment. No upstream allowance or verified onward capacity.
+        ...(assessExisting ? { existing: {
+          network: {
+            name: "SW01 north sample", source: "Mill Lane R08 Existing subset, synthetic 200 m² catchment",
+            crs: "EPSG:27700", verticalDatum: "Newlyn",
+            nodes: [
+              { id: "SW-N-GY07", kind: "Gully", x: 425082, y: 370003.218, rim: 99.52405, invert: 98.61405, areaM2: 200 },
+              { id: "SW-N-MH07", kind: "Manhole", x: 425075, y: 370002.5, rim: 99.57, invert: 97.62, diameter: 1.05 },
+              { id: "SW-N-MH08", kind: "Manhole", x: 425105, y: 370002.5, rim: 99.45, invert: 97.5, diameter: 1.05, boundary: true },
+            ],
+            pipes: [
+              { id: "SW-N-GL07", from: "SW-N-GY07", to: "SW-N-MH07", diameter: 0.15, us: 98.61405, ds: 98.43, outer: 0.178 },
+              { id: "SW-N-P07", from: "SW-N-MH07", to: "SW-N-MH08", diameter: 0.3, us: 97.62, ds: 97.5, outer: 0.372 },
+            ],
+          },
+          strategy: "separate", objective: "balanced", replaceRoad: false, reuseGullies: false,
+          decisions: [{ id: "SW-N-MH08", action: "Retain", note: "Study boundary. Confirm downstream route." }],
+          rates: { pipeCostM: 110, pipeCarbonM: 26, trenchCostM3: 45, trenchCarbonM3: 8, nodeCost: 1200, nodeCarbon: 210 },
+        } } : {}),
         rain: 60, runoff: 0.9, duration: 30, discharge: 10, spacing: 28, cover: 0.95, slope: 0.5,
         n: 0.013, maxDepth: 4.5, clearance: 0.3, utilisation: 0.85, bed: 0.15, workingSpace: 0.3,
         objective: "balanced", material: "Generic", overrides: [],

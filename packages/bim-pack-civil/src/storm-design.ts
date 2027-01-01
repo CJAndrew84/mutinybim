@@ -6,7 +6,8 @@ import {
 } from "@permitzip/bim-kernel";
 import type { PackCommandDef } from "@permitzip/bim-pack/runtime";
 import { civilExchange, type CivilExchange } from "./civil-exchange";
-import { generate, sourceFingerprint } from "./drainage-planner";
+import { generateHighwayDrainage as generate } from "./existing-drainage";
+import { sourceFingerprint } from "./drainage-planner";
 import { nativeStorm, ownedStorm, recordFor, storedStorm, stormId, stormInputs } from "./storm-design-records";
 
 const type = z.literal("civil.design_storm");
@@ -48,7 +49,7 @@ export function readStormDesign(model: ModelState) {
     stale = geometry(civilExchange(model)) !== record.geometry;
     ownedStorm(new TrackedReader(model), record);
   } catch (error) { conflict = problem(error); }
-  return { systemId: stormId, systemVersion, settings, utilities, rank, sourceFingerprint, stale, conflict };
+  return { systemId: stormId, systemVersion, settings, utilities, rank, sourceFingerprint, stale, conflict, assessment: record.assessment };
 }
 
 type Draft = ReturnType<typeof draftElements>;
@@ -81,8 +82,21 @@ function apply(reader: TrackedReader, working: Draft, input: StormDesignCommand,
       refuse("invalid_value", "The roads or utility routes have changed. Refresh the drainage options.");
     }
     const jobs = generate(ex, input.settings, input.utilities);
-    const job = jobs[input.rank - 1] ?? (changedRoads ? jobs[0] : undefined);
+    let job = jobs[input.rank - 1] ?? (changedRoads ? jobs[0] : undefined);
+    const priorInterface = prior?.record.assessment;
+    if (changedRoads && priorInterface) {
+      // Rank is local to a search. Keep the actual receiving asset and reused
+      // gullies when two alternatives swap order after a road edit.
+      const compatible = jobs.filter(option => {
+        const a = option.Assessment;
+        return a && !a.blocked.length && a.connection === priorInterface.connection &&
+          a.reused.length === priorInterface.reused.length && a.reused.every(g => priorInterface.reused.includes(g.id));
+      });
+      if (!job || !compatible.includes(job)) job = compatible[0];
+      if (!job) refuse("invalid_value", "Review the previous connection, reused inlets and approved interventions.");
+    }
     if (!job) refuse("invalid_value", "This drainage option is no longer available. Refresh the options.");
+    if (job.Assessment?.blocked.length) refuse("invalid_value", "Resolve the existing drainage assessment before applying. " + job.Assessment.blocked[0]);
     next = nativeStorm(reader, recordFor(job, level, input.utilities, geometry(ex)));
     summary = "Highway drainage (review only): option " + job.Search.Rank + ", " + job.Nodes.length + " structures, " +
       job.Pipes.length + " pipes, " + job.Conflicts.length + " clearance issues.";

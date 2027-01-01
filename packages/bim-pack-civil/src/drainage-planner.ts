@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import type { ExistingStudy, ExistingAssessment } from "./existing-types";
 import { z } from "zod";
 import type { civilExchange } from "./civil-exchange";
 export type DrainageRoad = ReturnType<typeof civilExchange>;
@@ -22,6 +23,7 @@ export interface DrainageLock {
   InvertLevel: number;
 }
 export interface DrainageSettings {
+  existing?: ExistingStudy;
   rain: number;
   runoff: number;
   cover: number;
@@ -88,6 +90,7 @@ export interface DrainagePipe {
   BeddingM3: number;
 }
 export interface DrainageJob {
+  Assessment?: ExistingAssessment;
   ProjectId: string;
   Revision: number;
   Status: "REVIEW ONLY";
@@ -593,6 +596,11 @@ function collect(ex: DrainageRoad, p: DrainageSettings) {
   ok(all.length && all.length <= 200 && area > 0, "Select a study area with 1 to 200 inlets.");
   return { all, terrain, area, notes };
 }
+export function roadCatchments(ex: DrainageRoad, p: DrainageSettings) {
+  checkRoad(ex);
+  bounded(p.spacing, 5, 100, "spacing");
+  return collect(ex, p).all;
+}
 function paths(c: Corridor, root: Vertex, inset: number, pitch: number, bias: number) {
   const lo = at(c.sections, 0).stationM,
     hi = at(c.sections, -1).stationM,
@@ -921,6 +929,7 @@ export function generate(
   p: DrainageSettings,
   utilities: readonly UtilityRoute[] = [],
   catalogue: readonly DrainageBore[] = p.catalogue ?? defaultPipes,
+  retained: ReadonlySet<number> = new Set(),
 ): DrainageJob[] {
   const u = [...utilities, ...nativeRoutes(ex)];
   const main = checkInputs(ex, p, u, catalogue),
@@ -930,6 +939,11 @@ export function generate(
     t.Points.slice(1).map((b, i) => ({ id: t.Id, r: t.Diameter / 2, a: at(t.Points, i), b })),
   );
   const ctx = { ex, p, main, lib, u, services, locks: p.overrides, ...collect(ex, p) };
+  if (retained.size) {
+    ctx.all = ctx.all.filter((_, i) => !retained.has(i));
+    ctx.area = ctx.all.reduce((sum, q) => sum + q.area, 0);
+    ok(ctx.all.length > 0, "All inlets assigned to existing drainage. Review the existing system or disable gully reuse.");
+  }
   ok(ctx.all.length * services.length <= 35000, "Reduce the size of the utility study.");
   for (const k of p.overrides)
     ok(F(k.InvertLevel) && F(k.ChainageM) && k.HostId && ["Gully", "Manhole"].includes(k.Type), "Invalid invert lock.");

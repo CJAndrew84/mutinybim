@@ -131,7 +131,9 @@ export { SITE_SAFETY_ZONE_SERIES_FORM, SITE_SAFETY_ZONES_FORM } from "./site-saf
 export { kerbAssemblyAt, kerbReturnPlan, kerbReturnDesignSchema, kerbLiftAt, type KerbReturnDesign } from "./kerb-return";
 export * from "./string-return";
 
-export { generate as generateHighwayDrainage, sourceFingerprint as drainageFingerprint,
+export * from "./existing-types";
+export * from "./existing-drainage";
+export { sourceFingerprint as drainageFingerprint,
   exampleSettings as drainageExampleSettings, checkUtilities as checkDrainageUtilities,
   checkLibrary as checkDrainageLibrary, nativeRoutes as civilUtilityRoutes,
   type DrainageRoad, type DrainageJob, type DrainageSettings, type DrainageLock,

@@ -9514,18 +9514,18 @@ export default defineScript({
   },
   {
     name: "civil.highwayDrainageBasis",
-    summary: "Read the solved highway fingerprint, managed network version (zero if absent), saved settings, utility routes and selected rank. Check unsupported, stale and conflict before editing. Include site, levels, civil.corridor, civil.grading_surface, mep_system, part, part_type, run_segment, run_fitting and zone in reads.",
+    summary: "Read the solved highway fingerprint, managed network version (zero if absent), saved settings including any existing drainage study, utility routes and selected rank. Check unsupported, stale and conflict before editing. Include site, levels, civil.corridor, civil.grading_surface, mep_system, part, part_type, run_segment, run_fitting and zone in reads.",
     signature: "highwayDrainageBasis(ctx: ScriptContext): CivilDrainageBasis",
     example: kitExampleSource("civil-highway-drainage"),
     topics: ["civil", "stale drainage", "check highway drainage", "highway fingerprint", "controlled network"],
   },
   {
     name: "civil.designHighwayDrainage",
-    summary: "Stage a native gravity drainage network for solved highway corridors. Use action apply, the current sourceFingerprint and systemVersion from civil.highwayDrainageBasis, settings, utilities and a one-based alternative rank. Grid distances and levels are metres on an unrotated EPSG:27700 site. Give rain in mm/h, duration in minutes, discharge in L/s and slope in percent. Utility Diameter is the outside envelope. Native networks are screened separately using nominal diameters. Supply additional utility routes in grid metres. Recheck after corridor edits. Action remove needs the current systemVersion. Review all generated assets, hydraulic assumptions and conflicts.",
+    summary: "Stage a native gravity drainage network for solved highway corridors. Use action apply, the current sourceFingerprint and systemVersion from civil.highwayDrainageBasis, settings, utilities and a one-based alternative rank. Grid distances and levels are metres on an unrotated EPSG:27700 site. Give rain in mm/h, duration in minutes, discharge in L/s and slope in percent. Utility Diameter is the outside envelope. Native networks are screened separately using nominal diameters. Supply additional utility routes in grid metres. Optional settings.existing runs the Existing Drainage Assessment. Give pipe bores, outer diameters and us/ds invert levels in metres, road catchments in m² and off-site flows in L/s. Keep unknown onward limits unset. Select auto, separate or connect and preserve reviewed asset decisions on regeneration. Recheck after corridor edits. Action remove needs the current systemVersion. Review all generated assets, hydraulic assumptions and conflicts.",
     signature: "designHighwayDrainage(ctx: ScriptContext, spec: CivilDrainageSpec): void",
     example: kitExampleSource("civil-highway-drainage"),
-    topics: ["civil", "generate highway drainage", "surface water", "automatic drainage network", "gullies", "manholes", "storm sewer", "utility crossings"],
-    searchPhrases: ["design highway drainage", "generate highway drainage", "automate road drainage", "generate a drainage network for a proposed highway"],
+    topics: ["civil", "generate highway drainage", "surface water", "automatic drainage network", "existing drainage assessment", "reuse gullies", "downstream capacity", "gullies", "manholes", "storm sewer", "utility crossings"],
+    searchPhrases: ["design highway drainage", "generate highway drainage", "automate road drainage", "generate a drainage network for a proposed highway", "assess existing drainage", "existing drainage assessment"],
   },
   {
     name: "civil.saveNetwork",

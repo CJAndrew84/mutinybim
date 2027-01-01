@@ -79,7 +79,9 @@ export { attachExampleDetails, corridorDetailPlan } from "./corridor-details";
 
 export { attachExampleGround } from "./corridor-ground";
 
-export { generate as generateHighwayDrainage, sourceFingerprint as drainageFingerprint,
+export * from "./existing-types";
+export * from "./existing-drainage";
+export { sourceFingerprint as drainageFingerprint,
   exampleSettings as drainageExampleSettings, checkUtilities as checkDrainageUtilities,
   checkLibrary as checkDrainageLibrary, nativeRoutes as civilUtilityRoutes,
   type DrainageRoad, type DrainageJob, type DrainageSettings, type DrainageLock,
