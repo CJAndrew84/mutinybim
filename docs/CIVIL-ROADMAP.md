@@ -754,3 +754,13 @@ in the project bar, outside the mobile overflow menu. The classic presentation
 also renders the primary action alongside the open documents. Other project
 actions retain their existing overflow behavior; model edit and persistence
 locks are unchanged. Exit focus mode if intentionally hiding workspace chrome.
+
+### Design Options opening regression — 1 January 2027
+
+Fixed a missing typed benchmark-request input on the Route Options component.
+Opening the dialog previously threw a ReferenceError, unmounting the editor.
+The actual Design Options dialog now has an isolated error boundary and retry
+control so a future panel error does not blank the model workspace. A new
+component integration regression clicks the real dialog, both named studies,
+closes and reopens the dialog, checks the Main snapshot remains unchanged, and
+tests isolation and retry after a deliberate panel fault.

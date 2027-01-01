@@ -20,7 +20,13 @@ function RoutePlan({candidates}:{candidates:readonly RouteCandidate[]}) {
       {candidates.map((c,i)=><polyline key={c.name} points={c.points.map(p=>p.x+","+(-p.y)).join(" ")} stroke={i===0?"var(--mutiny-accent)":i===1?"var(--mutiny-muted)":"var(--mutiny-fg)"} strokeDasharray={i===1?"6 3":i===2?"2 3":undefined} strokeWidth="2" vectorEffect="non-scaling-stroke" fill="none"/>)}
     </svg><div className="flex flex-wrap gap-4 text-xs">{candidates.map((c,i)=><span key={c.name}>{i===0?"━━━━":i===1?"– – –":"·····"} {c.name}</span>)}</div></figure>;
 }
-export function RouteOptions({session,pin,userId,busy,run,refresh}:{session:Session,pin:SavedVersion|undefined,userId:string,busy:boolean,run:(task:()=>Promise<void>)=>Promise<void>,refresh:()=>Promise<void>}) {
+export type RouteBenchmarkRequest = {id:AlignFinderBenchmark["id"];sequence:number};
+type RouteOptionsProps = {
+  session:Session; pin:SavedVersion|undefined; userId:string; busy:boolean;
+  run:(task:()=>Promise<void>)=>Promise<void>; refresh:()=>Promise<void>;
+  benchmarkRequest?:RouteBenchmarkRequest|undefined;
+};
+export function RouteOptions({session,pin,userId,busy,run,refresh,benchmarkRequest}:RouteOptionsProps) {
   const isR08=session.model.modelId==="mill-lane-proposed";
   const [start,setStart]=useState(isR08?"-95, -50":"");
   const [finish,setFinish]=useState(isR08?"95, -50":"");
@@ -48,7 +54,7 @@ export function RouteOptions({session,pin,userId,busy,run,refresh}:{session:Sess
   const [workbench,setWorkbench]=useState(false);
   const frame=useRef<HTMLIFrameElement>(null);
   const details=useRef<HTMLDetailsElement>(null);
-  const [study,setStudy]=useState<{id:AlignFinderBenchmark["id"];sequence:number}>();
+  const [study,setStudy]=useState<RouteBenchmarkRequest>();
   useEffect(()=>{
     if(!benchmarkRequest)return;
     setStudy(benchmarkRequest);setWorkbench(true);

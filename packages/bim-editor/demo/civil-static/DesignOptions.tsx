@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useState } from 'react'
+import { Component, useState, type ReactNode } from 'react'
 import { Layers } from 'lucide-react'
 import { z } from 'zod'
 import { Button, Input, NativeSelect } from '@permitzip/bim-ui'
 import { type BranchRef, type SavedVersion, type ModelState } from '@permitzip/bim-kernel'
-import { alignFinderBenchmarks, type AlignFinderBenchmark, readAlignFinderEvidence, readAlignFinderEstimate, type AlignFinderEvidence, type AlignFinderEstimate } from '@permitzip/bim-pack-civil/ui'
+import { alignFinderBenchmarks, readAlignFinderEvidence, readAlignFinderEstimate, type AlignFinderEvidence, type AlignFinderEstimate } from '@permitzip/bim-pack-civil/ui'
 import { previewRegisteredScenario as previewDesignScenario } from '@permitzip/bim-sync'
 import type { EditorIfcExportPort } from '@permitzip/bim-editor-host'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../../src/ui/dialog'
@@ -12,7 +12,7 @@ import { withBranch } from '../../src/contracts/building-model/branch-href'
 import type { openLocal } from './store'
 import { exactLocalVersion, localScenarioOption } from './scenario-history'
 import { scenarioMetrics } from './scenario-metrics'
-import { RouteOptions } from './RouteOptions'
+import { RouteOptions, type RouteBenchmarkRequest } from './RouteOptions'
 import { ScenarioMeshes } from './ScenarioMeshes'
 import { ScenarioPlans } from './ScenarioPlans'
 import { bindPinnedPacks } from '@permitzip/bim-editor/contracts/building-model/installed-packs'
@@ -38,13 +38,32 @@ const download = (data: string, name: string) => {
   setTimeout(() => URL.revokeObjectURL(anchor.href), 1000)
 }
 
-export function DesignOptions({ session, branchId, userId, locked, ifcExport }: {
+type DesignOptionsProps = {
   session: Session, branchId: string | null, userId: string, locked: boolean, ifcExport: EditorIfcExportPort
-}) {
+}
+
+/** Keep a failure inside the optional workspace tool from unmounting the model editor. */
+class DesignOptionsBoundary extends Component<{ children: ReactNode }, { message: string | null }> {
+  state: { message: string | null } = { message: null }
+  static getDerivedStateFromError(error: unknown) { return { message: msg(error) } }
+  render() {
+    if (this.state.message !== null) return <div className="flex shrink-0 items-center gap-1">
+      <span role="alert" className="sr-only">Design Options failed: {this.state.message}. Your model remains open.</span>
+      <Button size="sm" variant="outline" onClick={() => this.setState({ message: null })} title={this.state.message}>Retry design options</Button>
+    </div>
+    return this.props.children
+  }
+}
+
+export function DesignOptions(props: DesignOptionsProps) {
+  return <DesignOptionsBoundary><DesignOptionsPanel {...props} /></DesignOptionsBoundary>
+}
+
+function DesignOptionsPanel({ session, branchId, userId, locked, ifcExport }: DesignOptionsProps) {
   const { host, model } = session
   const baseId = model.modelId
   const [open, setOpen] = useState(false)
-  const [benchmarkRequest,setBenchmarkRequest]=useState<{id:AlignFinderBenchmark['id'];sequence:number}>()
+  const [benchmarkRequest,setBenchmarkRequest]=useState<RouteBenchmarkRequest>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [branches, setBranches] = useState<readonly BranchRef[]>([])
