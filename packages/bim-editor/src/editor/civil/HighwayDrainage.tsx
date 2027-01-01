@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Download, FileUp, Trash2 } from 'lucide-react'
 import { z } from 'zod'
 import { Alert, Button, FieldHint, Input, NativeSelect } from '@permitzip/bim-ui'
@@ -22,7 +22,7 @@ import { reason, type CivilServices, type CivilSession } from './civil-session'
 import { millLaneUtilities } from './mill-lane-utilities'
 
 type Job = DrainageJob | ImportedDrainageJob
-type Props = { s: CivilSession, model: ModelState, services: CivilServices, disabled: boolean }
+type Props = { s: CivilSession, model: ModelState, services: CivilServices, saveBlock: string }
 type Change = (value: Partial<DrainageSettings>) => void
 const fieldNames = {
   rain: 'Rain (mm/h)', duration: 'Duration (min)', runoff: 'Runoff factor', discharge: 'Limit (L/s)',
@@ -184,7 +184,12 @@ function readSaved(model: ModelState) {
   catch (e) { return { saved: undefined, error: reason(e) } }
 }
 
-export function HighwayDrainage({ s, model, services, disabled }: Props) {
+function reveal(element: HTMLElement | null) {
+  element?.focus({ preventScroll: true })
+  element?.scrollIntoView?.({ block: 'start', inline: 'nearest' })
+}
+
+export function HighwayDrainage({ s, model, services, saveBlock }: Props) {
   const { saved, error } = useMemo(() => readSaved(model), [model])
   const demo = ['mill-lane-proposed','mill-lane-existing','mill-lane-studies'].includes(model.modelId) && ['r08-dale', 'r08-mill'].every(id => s.roads.some(r => r.id === id))
   const [p, edit] = useState<DrainageSettings>(() => saved?.settings ?? (demo ? drainageExampleSettings :
@@ -198,14 +203,32 @@ export function HighwayDrainage({ s, model, services, disabled }: Props) {
   const [inputs, expand] = useState(!demo && !saved)
   const [changed, mark] = useState(false)
   const file = useRef<HTMLInputElement>(null)
+  const statusId = useId()
+  const start = useRef<HTMLDivElement>(null)
+  const results = useRef<HTMLDivElement>(null)
+  const failure = useRef<HTMLDivElement>(null)
+  const timer = useRef<number | undefined>(undefined)
   const purpose = useRef('job')
   const { setStormPreview } = s
   // A new model revision invalidates both the preview and its running SWMM study.
   const candidate = jobs[rank - 1]
   const job = candidate?.Revision === model.revision ? candidate : undefined
   const imported = job && isImportedJob(job)
-  const blocked = disabled || busy
+  const blocked = !!saveBlock || busy
   const conflict = error || saved?.conflict
+  const previewBlock = !s.roads.length ? s.blocked || 'Apply a road corridor before generating highway drainage.' : ''
+  const unchanged = saved && !conflict && !saved.stale && !changed && rank === saved.rank && !imported
+  const blockers = [...(job?.Assessment?.blocked ?? []), ...(job?.Diversions?.blocked ?? [])]
+  const applyBlock = saveBlock || (!s.levelId && 'Add a site level before saving the network.') ||
+    (!imported && conflict) || (blockers.length > 0 && (blockers[0] || 'Resolve the assessment or diversion checks.')) ||
+    (unchanged && 'This option is already applied. Choose another option or change the design inputs.')
+  // The assessment can grow above the action, especially in the phone Properties drawer.
+  // Move only on a new search or error. Leave the user in place when comparing ranks.
+  useEffect(() => {
+    if (issue) reveal(failure.current)
+    else if (jobs.length) reveal(results.current)
+  }, [jobs, issue])
+  useEffect(() => () => window.clearTimeout(timer.current), [])
   useEffect(() => {
     setStormPreview(job ?? null)
     return () => setStormPreview(null)
@@ -219,24 +242,32 @@ export function HighwayDrainage({ s, model, services, disabled }: Props) {
     select(1)
     warn('')
   }
+  function showOption(options: Job[], next: number) {
+    const option = options[next - 1]
+    if (!option) throw Error('No layout returned. Check Design inputs and the receiving connection.')
+    // Resolve the selected lazy diversion plan inside the caller's error boundary.
+    void option.Diversions
+    setJobs(options)
+    select(next)
+    expand(false)
+  }
   function generate() {
+    if (previewBlock || busy) return
     warn('')
     setJobs([])
     wait(true)
     // Allow the progress indicator to paint before running the bounded search.
-    window.setTimeout(() => {
+    timer.current = window.setTimeout(() => {
       try {
         const options = generateHighwayDrainage(civilExchange(model), p, routes)
-        setJobs(options)
-        select(!changed && saved && options[saved.rank - 1] ? saved.rank : 1)
-        expand(false)
-      } catch (e) { warn(reason(e)) }
+        showOption(options, !changed && saved && options[saved.rank - 1] ? saved.rank : 1)
+      } catch (e) { warn('Could not generate highway drainage. ' + reason(e)) }
       finally { wait(false) }
     }, 25)
   }
   function submit(deleting: boolean) {
     remove(false)
-    if (blocked) return
+    if (blocked || (deleting ? conflict : applyBlock)) return
     try {
       const version = saved?.systemVersion ?? 0
       if (!deleting && !job) return
@@ -272,15 +303,27 @@ export function HighwayDrainage({ s, model, services, disabled }: Props) {
         update({ catalogue })
       } else {
         const data = readDrainageJob(raw, ex, [...routes, ...civilUtilityRoutes(ex)])
-        setJobs([data])
-        select(1)
-        expand(false)
+        showOption([data], 1)
       }
     } catch (e) {
       warn(e instanceof z.ZodError ? 'Check JSON at ' + e.issues[0]?.path.join('.') + ' · ' + e.issues[0]?.message : reason(e))
     } finally { wait(false) }
   }
-  const unchanged = saved && !conflict && !saved.stale && !changed && rank === saved.rank && !imported
+  const action = <div ref={start} className="grid min-w-0 gap-2 scroll-mt-3" tabIndex={-1}>
+    <Button size="sm" className="min-h-10" aria-describedby={statusId} disabled={busy || !!previewBlock} onClick={generate}>
+      {busy ? 'Preparing drainage…' : saved && !conflict && !changed && !saved.stale ? 'Review highway drainage' : 'Generate highway drainage'}
+    </Button>
+    <div role="status" className="[overflow-wrap:anywhere]" id={statusId}>
+      {busy ? 'Preparing the preview. The model is unchanged.' : previewBlock ||
+        (job ? <Button variant="outline" size="sm" onClick={() => reveal(results.current)}>Show drainage preview</Button> :
+          (conflict || saveBlock) ? 'Preview only on applied roads. ' + (conflict || saveBlock) :
+          p.existing ? 'Preview options using this assessment. Review the checks before applying a network.' :
+          'Preview options on the applied roads. An existing survey is optional.')}
+    </div>
+    {issue && <div ref={failure} tabIndex={-1} className="scroll-mt-3">
+      <Alert variant="destructive" className="text-xs [overflow-wrap:anywhere]">{issue}</Alert>
+    </div>}
+  </div>
   return <div className={group}>
     <strong>Highway drainage</strong>
     {saved && <span>Linked to applied roads · option {saved.rank} · {conflict ? 'Review edits' : saved.stale ? 'Update required' : 'Saved'}</span>}
@@ -290,13 +333,12 @@ export function HighwayDrainage({ s, model, services, disabled }: Props) {
       {' '}Review highway drainage to inspect the saved option.
     </FieldHint>}
     {saved?.stale && <Alert variant="destructive" className="text-xs">The last network was retained. Recheck road geometry, services and locked inverts before applying a replacement.</Alert>}
-    {conflict && <Alert variant="destructive" className="text-xs">{conflict}</Alert>}
     <FieldHint>{demo ? 'Mill Lane R08 · synthetic training data.' : 'Set a fixed outfall on the project grid and check rainfall.'} Gravity drainage for engineering review only.</FieldHint>
     <ExistingDrainage p={p} model={model} networks={s.networks} update={update} reject={warn} demo={demo}
-      disabled={blocked} job={job && !isImportedJob(job) ? job : undefined} setPreview={s.setExistingPreview} />
+      disabled={busy} action={action} job={job && !isImportedJob(job) ? job : undefined} setPreview={s.setExistingPreview} />
     <details open={inputs} onToggle={e => expand(e.currentTarget.open)}>
       <summary className={summary}>Design inputs · {routes.length} reference routes</summary>
-      <fieldset className="grid min-w-0 gap-2" disabled={blocked}>
+      <fieldset className="grid min-w-0 gap-2" disabled={busy}>
         <DesignInputs p={p} update={update} reject={warn} />
         <FieldHint>Other Civil pipes are included automatically. Utility JSON replaces the reference routes. Use metre units, centreline levels and outside diameters.</FieldHint>
         <div className={pair}>
@@ -308,9 +350,8 @@ export function HighwayDrainage({ s, model, services, disabled }: Props) {
         <FieldHint>{p.catalogue ? p.catalogue.length + ' catalogue bores.' : 'Generic bores.'} Catalogue JSON uses diameter, outsideDiameter and suppliedlength in metres.</FieldHint>
       </fieldset>
     </details>
-    <Button size="sm" disabled={blocked || !!conflict || !s.roads.length} onClick={generate}>
-      {busy ? 'Preparing drainage…' : saved && !conflict && !changed && !saved.stale ? 'Review highway drainage' : 'Generate highway drainage'}
-    </Button>
+    {!job && (p.existing || inputs) &&
+      <Button size="sm" variant="outline" onClick={() => reveal(start.current)}>Back to drainage generation</Button>}
     <div className={pair}>
       <Button size="sm" variant="outline" disabled={blocked || !s.roads.length} onClick={() => pick('job')}><FileUp /> v4 job JSON</Button>
       {saved && <Button size="sm" variant="ghost" disabled={blocked || !!conflict} onClick={() => remove(true)}><Trash2 /> Remove</Button>}
@@ -320,11 +361,17 @@ export function HighwayDrainage({ s, model, services, disabled }: Props) {
       if (input) void load(input)
       e.currentTarget.value = ''
     }} />
-    {issue && <Alert variant="destructive" className="text-xs">{issue}</Alert>}
     {job && <>
+      <div ref={results} tabIndex={-1} className="scroll-mt-3 font-medium" role="status">
+        {imported ? 'Imported drainage preview' : jobs.length + ' drainage options · preview ' + rank}
+      </div>
       {isImportedJob(job) ? <FieldHint>Import adds separate, fixed geometry. Verify the grid, vertical datum and levels before applying.</FieldHint> : <>
         <span>{job.Search.Method} · {job.Search.Feasible} of {job.Search.Trials} pass sizing and levels</span>
-        <NativeSelect aria-label="Drainage option" value={rank} className={cell} onChange={e => select(Number(e.target.value))}>
+        <NativeSelect aria-label="Drainage option" value={rank} className={cell} onChange={e => {
+          const next = Number(e.target.value)
+          try { showOption(jobs, next); warn('') }
+          catch (e) { warn('Could not preview option ' + next + '. ' + reason(e)) }
+        }}>
           {jobs.map((option, i) => <option key={i} value={i + 1}>Option {i + 1} · {option.Summary.length.toFixed(1)} m · {option.Conflicts.length + (option.Assessment?.impact.rows.filter(r => r.conflict).length ?? 0)} flags{option.Assessment && ' · ' + (option.Assessment.connection ?? 'Fixed') + ' · £' + option.Assessment.impact.cost.toFixed(0) + (option.Assessment.blocked.length ? ' · blocked' : '')}</option>)}
         </NativeSelect>
       </>}
@@ -333,17 +380,23 @@ export function HighwayDrainage({ s, model, services, disabled }: Props) {
         <span>£{job.Assessment.impact.cost.toFixed(0)} · {(job.Assessment.impact.carbon / 1000).toFixed(2)} tCO₂e · {job.Assessment.impact.excavation.toFixed(1)} m³</span>
         <FieldHint>{job.Assessment.blocked.length ? 'Resolve the assessment conflicts above before applying.' : 'See Existing Drainage Assessment above for combined flows and interventions.'} The IFC and pipe and node schedules include generated diversions. SWMM free and trial cover the highway layout alone.</FieldHint>
       </>}
+      {!isImportedJob(job) && <FieldHint>
+        {job.Conflicts.length} clearance flags · {job.Summary.missing} unverified cover samples. Review checks below before applying.
+      </FieldHint>}
+      {applyBlock && <div className="[overflow-wrap:anywhere]" id={statusId + '-apply'}>
+        <FieldHint>{!unchanged && 'Cannot apply this network. '}{applyBlock}</FieldHint>
+      </div>}
+      <div className={pair}>
+        <Button size="sm" className="min-h-10" variant="outline" onClick={() => { setJobs([]); warn(''); reveal(start.current) }}>Close preview</Button>
+        <Button size="sm" className="min-h-10" aria-describedby={applyBlock ? statusId + '-apply' : undefined} disabled={busy || !!applyBlock} onClick={() => submit(false)}>
+          {unchanged ? 'Applied' : imported ? 'Add network' : saved ? 'Replace network' : 'Apply network'}
+        </Button>
+      </div>
       {!isImportedJob(job) && <>
         {job.Diversions && <DrainageDiversions plan={job.Diversions} />}
         <DynamicHydraulics key={rank} job={job} />
       </>}
       <Review job={job} update={update} reject={warn} />
-      <div className={pair}>
-        <Button size="sm" variant="outline" onClick={() => setJobs([])}>Close preview</Button>
-        <Button size="sm" disabled={blocked || !!job.Assessment?.blocked.length || !!job.Diversions?.blocked.length || !s.levelId || !!unchanged || (!!conflict && !imported)} onClick={() => submit(false)}>
-          {unchanged ? 'Applied' : imported ? 'Add network' : saved ? 'Replace network' : 'Apply network'}
-        </Button>
-      </div>
     </>}
     {removal && <CivilConfirmation title="Remove highway drainage?" description="This removes the linked network and its design inputs. Other networks are retained."
       confirmLabel="Remove highway drainage" disabled={blocked || !!conflict} destructive onCancel={() => remove(false)} onConfirm={() => submit(true)} />}

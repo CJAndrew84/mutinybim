@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Alert, Button, FieldHint, Input, NativeSelect } from '@permitzip/bim-ui'
 import type { ModelState } from '@permitzip/bim-kernel'
 import {
@@ -18,6 +18,7 @@ type Props = {
   networks: CivilSession["networks"], p: DrainageSettings, model: ModelState, job?: DrainageJob, demo: boolean, disabled: boolean,
   update: (value: Partial<DrainageSettings>) => void, reject: (reason: string) => void,
   setPreview: CivilSession['setExistingPreview'],
+  action: ReactNode,
 }
 const heading = 'cursor-pointer py-1 font-medium'
 const rateNames = {
@@ -52,7 +53,7 @@ export function ExistingPreview({ preview }: { preview: Preview }) {
   </g>
 }
 
-function Study({ model, p, job, update, reject, setPreview, demo, study }: Props & { study: ExistingStudy }) {
+function Study({ model, p, job, update, reject, setPreview, demo, study, action }: Props & { study: ExistingStudy }) {
   const { network, decisions } = study
   const [selection, choose] = useState('')
   const [decision, decide] = useState<Intervention>()
@@ -96,6 +97,7 @@ function Study({ model, p, job, update, reject, setPreview, demo, study }: Props
     onClick={() => update({ existing: undefined })}>Close assessment</Button>
   if (!baseline || !impact || !h || !selected || !row) return <>
     <Alert variant="destructive">{result.error || 'Check the existing network.'}</Alert>
+    {action}
     {network.nativeSystemId && <Button size="sm" variant="outline" onClick={() => {
       try {
         const fresh = nativeStormSurvey(road, network.nativeSystemId ?? '')
@@ -125,6 +127,7 @@ function Study({ model, p, job, update, reject, setPreview, demo, study }: Props
     <strong>{network.name}</strong>
     {a && <FieldHint>Plan arrows show existing flow. Amber follows the selected path, red flags other conflicts. Dashed lines show the new option.</FieldHint>}
     <span>{network.nodes.length} structures · {network.pipes.length} pipes · {h.rows.filter(r => r.kind === 'Outfall').length} exits</span>
+    {action}
     <FieldHint>{network.source}</FieldHint>
     <span>Road area {fmt(baseline.area, 1)} → {fmt(baseline.proposedArea, 1)} m² ({delta > 0 ? '+' : ''}{fmt(delta, 1)} m²)</span>
     <span>Existing peak {fmt(h.existing)} L/s · {flags.length} assets flagged</span>
@@ -291,6 +294,7 @@ export function ExistingDrainage(props: Props) {
         }} />
       <Button size="sm" variant="outline" onClick={() => file.current?.click()}>Load existing survey</Button>
       <FieldHint>{demo && 'Use Mill Lane R08 Existing SW01 or your own survey. '}Survey JSON uses grid metres, directed pipes and independent inverts.</FieldHint>
+      {props.action}
     </>}
   </fieldset>
 }

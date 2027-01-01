@@ -99,7 +99,16 @@ test('removal confirms the selected network and rejects a changed revision', () 
   expect(listCivilNetworks(model.head)).toHaveLength(1)
 })
 
-test('previews a proposed storm network in Civil and applies only an explicit choice', async () => {
+test('explains how to enable drainage generation in an empty project', () => {
+  const model = twoLevels('no-roads')
+  const services = { submit: jest.fn(), selectedIds: [], select: jest.fn(), levelId: 'L1', modelToolsOff: false, editBlocked: null }
+  render(<Host model={model.head} services={services} />)
+  const generate = screen.getByRole('button', { name: 'Generate highway drainage' })
+  expect(generate).toBeDisabled()
+  expect(generate).toHaveAccessibleDescription(/Apply a road corridor/)
+})
+
+function drainageFixture() {
   const model = twoLevels('highway-drainage')
   model.ok({ type: 'set_project_origin', mode: 'relocate_project',
     shared: { eastWest: 425000000, northSouth: 370000000, elevation: 100000 } })
@@ -115,12 +124,39 @@ test('previews a proposed storm network in Civil and applies only an explicit ch
     return result.ok ? null : result.message
   })
   const services = { submit, selectedIds: ['road'], select: jest.fn(), levelId: 'L1', modelToolsOff: false, editBlocked: null }
-  const view = () => <Host model={model.head} services={services} />
+  const view = (editBlocked: string | null = null) => <Host model={model.head} services={{ ...services, editBlocked }} />
   const result = render(view())
+  return { model, submit, result, view }
+}
+
+function outfall() {
   set('Easting (m)', '425140')
   set('Northing (m)', '369992')
   set('Ground (m)', '99.35')
   set('Invert (m)', '96.65')
+}
+
+test('reveals a generation error, supports retry and separates read-only preview from apply', async () => {
+  const { submit, result, view } = drainageFixture()
+  click('Generate highway drainage')
+  expect(await screen.findByText(/Could not generate highway drainage.*fixed outfall/)).toBeVisible()
+  expect(document.activeElement).toHaveTextContent(/Check fixed outfall/)
+  outfall()
+  result.rerender(view('Read only'))
+  expect(screen.getByRole('button', { name: 'Generate highway drainage' })).toHaveAccessibleDescription(/Preview only.*Read only/)
+  click('Generate highway drainage')
+  expect(await screen.findByLabelText('Drainage option')).toBeVisible()
+  expect(document.activeElement).toHaveTextContent(/drainage options · preview 1/)
+  expect(screen.getByRole('button', { name: 'Apply network' })).toBeDisabled()
+  expect(screen.getByText(/Cannot apply this network.*Read only/)).toBeVisible()
+  click('Close preview')
+  expect(document.activeElement).toHaveTextContent(/Generate highway drainage/)
+  expect(submit).not.toHaveBeenCalled()
+})
+
+test('previews a proposed storm network in Civil and applies only an explicit choice', async () => {
+  const { model, submit, result, view } = drainageFixture()
+  outfall()
   click('Generate highway drainage')
   const options = await screen.findByLabelText('Drainage option')
   expect(submit).not.toHaveBeenCalled()
@@ -133,5 +169,23 @@ test('previews a proposed storm network in Civil and applies only an explicit ch
   click('Review highway drainage')
   expect(await screen.findByRole('button', { name: 'Applied' })).toBeDisabled()
   expect(screen.getByLabelText('Drainage option')).toHaveValue('2')
+  expect(submit).toHaveBeenCalledTimes(1)
+})
+
+test('a changed saved structure permits generation but keeps replacement and removal locked', async () => {
+  const { model, submit, result, view } = drainageFixture()
+  outfall()
+  click('Generate highway drainage')
+  fireEvent.click(await screen.findByRole('button', { name: 'Apply network' }))
+  const id = listCivilNetworks(model.head)[0]?.nodes[0]?.id
+  if (!id) throw Error('Expected a drainage structure')
+  model.ok({ type: 'set_element_values', elementIds: [id], values: { 'civil.rim_elevation': 230 } })
+  result.rerender(view())
+  const generate = screen.getByRole('button', { name: 'Generate highway drainage' })
+  expect(generate).toHaveAccessibleDescription(/edited or removed/)
+  fireEvent.click(generate)
+  expect(await screen.findByRole('button', { name: 'Replace network' })).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Remove' })).toBeDisabled()
+  expect(screen.getByText(/Cannot apply this network.*edited or removed/)).toBeVisible()
   expect(submit).toHaveBeenCalledTimes(1)
 })

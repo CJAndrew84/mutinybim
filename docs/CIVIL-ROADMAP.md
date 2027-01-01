@@ -4,6 +4,15 @@
 
 The development target is native MutinyBIM. The static build is a browser-local test bed. Mill Lane R08 is synthetic training data. No engineering approval is implied.
 
+## Generating highway drainage after assessment · 1 January 2027
+
+- [x] Keep **Generate highway drainage** beside the survey summary in Properties. Move focus to the options or explain a failed search. Show the action needed when generation or saving is unavailable.
+- [x] Allow comparison on applied roads during a read-only session or saved-network conflict. Preserve checks on applying, replacing and removing a network.
+
+**Regression check.** In a disposable copy of Mill Lane Existing, raising the saved G007 rim by 10 mm disabled Generate after assessment in the previous build. The updated phone layout returned 24 options from the same copy. Replace and Remove remained disabled and Civil identified G007. With the unmodified Existing and Proposed models, switching options, closing the preview, generating again, applying and reopening the saved option all passed in a 412 × 810 touch viewport.
+
+[Mobile workflow](HIGHWAY-DRAINAGE.md#from-assessment-to-a-3d-network) · [Editor regression tests](../packages/bim-editor/__tests__/civil-networks.test.tsx)
+
 ## Dynamic hydraulics and proposed diversions · 1 January 2027
 
 [How to run the study](HIGHWAY-DRAINAGE.md#automatic-diversions) · [Diversion tests](../packages/bim-pack-civil/__tests__/drainage-diversions.test.ts) · [Routing tests](../packages/bim-editor/__tests__/civil-swmm.test.ts)

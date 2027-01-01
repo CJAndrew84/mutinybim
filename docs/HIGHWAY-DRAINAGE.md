@@ -6,6 +6,16 @@
 
 Open [Existing](https://mutinybim-highways.netlify.app/?stage=existing) or [Proposed](https://mutinybim-highways.netlify.app/?stage=proposed). In **Civil → Drainage & utilities** choose **Assess existing drainage**. This adds the synthetic R08 Existing SW01 survey to the review. The source reference remains unchanged. On other projects, select a connected native storm network or **Load existing survey**. Without a survey the original generator remains available.
 
+### From assessment to a 3D network
+
+On a phone, open **Browser → Drainage & utilities**. In **Properties**, tap **Assess existing drainage** and then **Generate highway drainage** under the survey counts. The Mill Lane defaults work without locking a decision or importing a file. Wait for the option selector. **Show drainage preview** takes you back to it after inspecting the survey.
+
+Generation uses the last applied roads. Check the option, clearance flags, proposed diversions and hydraulic results. **Apply network** adds the selected option to the model. Choose **Select network in 3D** to inspect it. For a saved design use **Review highway drainage**. **Applied** indicates the current selection is already saved.
+
+If generation fails, read the message beside Generate and check the named input, connection or invert before retrying. A project needs an applied road corridor. If saving is blocked, you can still compare options on valid applied roads. Finish pending road edits or resolve the indicated network conflict before applying. A fixed or edited member stays protected. Changing inputs clears the preview.
+
+### Detailed assessment
+
 1. **Trace the system.** In **Assets and interventions**, choose a structure or pipe. Follow its arrows and highlighted downstream path. Inspect rim and invert levels, gradients, pipe bores, cover and catchment areas. A terminal chamber can be a study boundary. It does not establish an outfall or permission to discharge.
 2. **Assess the road.** Review the change in impermeable road area, levels and pipe cover. Check clearance against services and new works after generation. Proposed cover uses the lowest intersecting road face over each pipe axis. Existing cover interpolates between rims. Missing and partial road coverage need survey. Rim differences over 25 mm flag adjustment. Pre-existing shallow pipes are flagged even if levels stay the same.
 3. **Review interventions.** Choose Retain, Reuse, Adjust, Extend, Divert, Replace, Abandon or Remove, add a note and choose **Lock decision**. These are recorded decisions for review. The tool never demolishes, disconnects or edits the reference. It refuses to decommission an active flow path. Resolve conflicting locks or release them explicitly. Enter verified condition, local area, independent inflows and discharge limits against the appropriate assets.

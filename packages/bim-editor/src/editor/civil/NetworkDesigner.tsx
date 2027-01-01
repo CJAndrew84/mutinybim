@@ -168,7 +168,9 @@ export function NetworkDesigner({ s, services, model }: Props) {
   const [waiting, setWaiting] = useState<{ id: string, version: number, remove: boolean } | null>(null)
   const file = useRef<HTMLInputElement>(null)
   const draft = s.networkDraft
-  const locked = !!networkIssue || !!s.blocked || !!s.saving || s.dirty || !!waiting
+  const saveBlock = networkIssue || s.blocked || (s.saving || waiting ? 'Wait for the model to finish saving.' :
+    s.dirty ? 'Apply or discard the road edits before saving a network.' : '')
+  const locked = !!saveBlock
   const { notify, fail, setNetworkDraft } = s
   useEffect(() => {
     if (!waiting || networkIssue) return
@@ -235,7 +237,7 @@ export function NetworkDesigner({ s, services, model }: Props) {
     {stale && <FieldHint>The model changed. Cancel the draft and reopen the saved network.</FieldHint>}
     {waiting && <strong>Waiting for the model…</strong>}
     {draft ? <Draft s={s} draft={draft} disabled={locked || stale} save={() => commit()} /> : <>
-      <HighwayDrainage key={model.modelId + '/' + model.revision} s={s} model={model} services={services} disabled={locked} />
+      <HighwayDrainage key={model.modelId + '/' + model.revision} s={s} model={model} services={services} saveBlock={saveBlock} />
       <div className={pair}>
         <Button size="sm" onClick={() => open()} disabled={locked || !s.report}><Plus /> New network</Button>
         <Button size="sm" variant="outline" onClick={() => file.current?.click()} disabled={locked}><FileUp /> Pipe XML</Button>
