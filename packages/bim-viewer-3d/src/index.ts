@@ -1,5 +1,6 @@
 export * from "./coords";
 export * from "./native-geometry";
+export * from "./native-alignment-paths";
 export * from "./viewer";
 export * from "./viewer-colors";
 export * from "./framing";

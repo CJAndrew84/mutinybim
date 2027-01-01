@@ -10,7 +10,7 @@ import type { EditorIfcExportPort } from '@permitzip/bim-editor-host'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../../src/ui/dialog'
 import { withBranch } from '../../src/contracts/building-model/branch-href'
 import { createGeographicWorkspace, type openLocal } from './store'
-import { geographicProject } from './geographic-project'
+import { geographicProject, GEOGRAPHIC_COMPARISON } from './geographic-project'
 import { exactLocalVersion, localScenarioOption } from './scenario-history'
 import { scenarioMetrics } from './scenario-metrics'
 import { RouteOptions } from './RouteOptions'
@@ -97,8 +97,7 @@ function DesignOptionsPanel({ session, branchId, userId, locked, ifcExport }: De
     await session.drain();
     const result=await geographicProject(study,routes,crypto.randomUUID(),userId);
     const slot=await createGeographicWorkspace(result.host,result.branches.map(b=>b.evidence));
-    const first=result.branches[0];if(!first)throw new Error("No option was created.");
-    location.assign(withBranch("/?workspace="+encodeURIComponent(slot),first.branch.branchId));
+    location.assign(withBranch("/?view=3d&workspace="+encodeURIComponent(slot),result.comparison.branchId));
   }
   const clear = () => { setRows([]); setPreview(undefined); setPreferred('') }
   const run = async (task: () => Promise<void>) => {
@@ -114,7 +113,7 @@ function DesignOptionsPanel({ session, branchId, userId, locked, ifcExport }: De
     const versions = await host.registry.versions(baseId)
     setBases(versions)
     setBase(old => versions.some(v => v.versionId === old) ? old : versions[0]?.versionId ?? '')
-    setChoices((await Promise.all(list.filter(b => !b.parentBranchId).map(async branch =>
+    setChoices((await Promise.all(list.filter(b => !b.parentBranchId && b.name !== GEOGRAPHIC_COMPARISON).map(async branch =>
       (await host.registry.versions(branch.modelId)).map(version => ({ branch, version }))))).flat())
   }
   async function save() {

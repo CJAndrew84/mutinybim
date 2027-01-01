@@ -75,6 +75,7 @@ import type { HiddenServicesCallbacks, HiddenServicesIsolationRequest } from './
 import { createModelForIdsSelector, createSurfaceChromeSelector } from './surface-selectors-chrome'
 import { createCatalogSelector, createSystemsSelector, sameCounts, selectAddons, selectModelLevelNames, selectPlannedCounts, selectSite } from './state/surface-selectors'
 import { useModelSelector } from './use-model-selector'
+import { NativeConceptView } from './civil/NativeConceptView'
 import { useContributionsVersion } from './contributions/AddonComponent'
 import { useRibbonFocus } from './layout/use-focused-ribbon'
 import { ModelFromStore } from './state/model-from-store'
@@ -6140,7 +6141,8 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
               </Alert>
             </div>
           )}
-          {!loadError && viewerError && !showDrawing && !scheduleGridOpen && (
+          {!loadError && !showDrawing && !scheduleGridOpen && model?.modelId.includes('-concept-') && <NativeConceptView store={modelStore} fallback={!!viewerError} />}
+          {!loadError && viewerError && !showDrawing && !scheduleGridOpen && !model?.modelId.includes('-concept-') && (
             <div className="absolute inset-x-4 top-4 z-10 max-w-lg" data-testid="viewer-webgl-unavailable">
               <Alert>
                 <AlertTitle>3D view temporarily unavailable (WebGL)</AlertTitle>

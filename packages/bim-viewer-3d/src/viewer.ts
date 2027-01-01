@@ -5,6 +5,10 @@
  * discipline visibility and picking.
  */
 import * as THREE from "three";
+import { Line2 } from "three/examples/jsm/lines/Line2.js";
+import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
+import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
+import { nativeAlignmentPaths } from "./native-alignment-paths";
 import { ScalarField, type ScalarFieldFrame } from "./scalar-field";
 import { VectorField, type VectorSymbol } from "./vector-field";
 import { holdStill, isLineSegments, isMesh } from "./scene-objects";
@@ -870,6 +874,7 @@ export class ModelViewer3D {
   /** Frames left to look for meshes using materials Fragments just made (a tile streaming in), so toned models tone them too. */
   private referenceMaterialFrames = 0;
   private readonly nativeRoot = new THREE.Group();
+  private readonly nativeAlignmentRoot = new THREE.Group();
   /** Placement / move preview: drawn over the model, never picked. */
   private readonly ghostRoot = new THREE.Group();
   private readonly positionPreviewRoot = new THREE.Group();
@@ -1202,7 +1207,7 @@ export class ModelViewer3D {
     // The scene and the model's drawings stay where they are put, so a frame doesn't work out thousands of places again.
     this.scene.matrixAutoUpdate = this.nativeRoot.matrixAutoUpdate = false;
     this.visualAssetRoot.name = "visual-asset-root";
-    this.scene.add(this.referenceRoot, this.nativeRoot, this.visualAssetRoot, this.siteContextRenderer.group, this.tufts.group, this.nearFiles.group, this.surfaceDecalRenderer.group, this.planarReflectionController.group, this.markerRoot, this.ghostRoot, this.positionPreviewRoot, this.walkPlay.root, this.avatars.group, this.marks.group, this.travelGhostRoot, this.savedOpRouteRoot, this.redlineBeforeRoot, this.redlineAfterRoot, this.proposedGoesRoot, this.proposedComesRoot, this.groupRoot, this.highlightRoot, this.xrayRoot, this.joinRoot, this.planSymbolRoot, this.cadUnderlayRoot, this.scalarHeatmapRoot, this.lightEmitterRoot, this.selectedRoot, this.referencePickRoot, this.originAxes, this.origin);
+    this.scene.add(this.referenceRoot, this.nativeRoot, this.nativeAlignmentRoot, this.visualAssetRoot, this.siteContextRenderer.group, this.tufts.group, this.nearFiles.group, this.surfaceDecalRenderer.group, this.planarReflectionController.group, this.markerRoot, this.ghostRoot, this.positionPreviewRoot, this.walkPlay.root, this.avatars.group, this.marks.group, this.travelGhostRoot, this.savedOpRouteRoot, this.redlineBeforeRoot, this.redlineAfterRoot, this.proposedGoesRoot, this.proposedComesRoot, this.groupRoot, this.highlightRoot, this.xrayRoot, this.joinRoot, this.planSymbolRoot, this.cadUnderlayRoot, this.scalarHeatmapRoot, this.lightEmitterRoot, this.selectedRoot, this.referencePickRoot, this.originAxes, this.origin);
 
     const { width, height } = this.size();
     this.perspective = new THREE.PerspectiveCamera(45, width / height, CLOSEST_NEAR_M, DEFAULT_FAR_M);
@@ -2140,6 +2145,18 @@ export class ModelViewer3D {
     this.surfaceDecalRenderer?.sync(siteOf(view).visualContext?.decals);
     this.renderDirty = true;
 
+    this.clearNativeAlignments();
+    for (const path of nativeAlignmentPaths(view)) {
+      const el = view.elements[path.id];
+      if (el && levels && !levels.has(el.partition?.level ?? "")) continue;
+      if (path.points.length < 2) continue;
+      const geometry = new LineGeometry().setPositions(path.points.flatMap(p => [...p]));
+      const material = new LineMaterial({color:path.color, linewidth:4, depthTest:false, depthWrite:false, toneMapped:false});
+      const line = new Line2(geometry, material);
+      line.name = path.name;
+      line.renderOrder = 100;
+      this.nativeAlignmentRoot.add(line);
+    }
     const bodies = modelSolids(view, this.elevations, levels ?? undefined, standing);
     // Where a plant's leaves are drawn, they lie on its body as it was made. Everywhere else its crown is what shows.
     const leaves = this.visualStyle === "realistic" && getDeviceBudgets().realPictures;
@@ -2512,6 +2529,13 @@ export class ModelViewer3D {
     this.syncCropCaps();
     this.invalidateShadows();
     this.renderDirty = true;
+  }
+
+  private clearNativeAlignments(): void {
+    for (const child of [...this.nativeAlignmentRoot.children]) {
+      if (child instanceof Line2) { child.geometry.dispose(); child.material.dispose(); }
+      this.nativeAlignmentRoot.remove(child);
+    }
   }
 
   private toneMaterial(group: RenderGroup, tone: "halftone" | "dashed", tint?: number): THREE.MeshStandardMaterial {
@@ -7682,6 +7706,7 @@ export class ModelViewer3D {
     this.controls.dispose();
     const disposed = new Set<THREE.BufferGeometry>();
     for (const entry of this.nativeEntries) disposeObject(entry.object, disposed);
+    this.clearNativeAlignments();
     disposeObject(this.ghostRoot);
     this.clearPositionPreview();
     this.clearTravelGhost();

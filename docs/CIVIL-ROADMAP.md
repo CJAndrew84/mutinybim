@@ -821,3 +821,17 @@ from corridor lengths. Main 3D shows terrain, not yet concept centreline solids.
 Real-data test `node --import tsx scripts/check-geographic-workspace.ts` created
 and reopened all six branches: Chesterfield 2/1/1 native alignment parts,
 HS2 9/9/5 parts; native terrain was present in each option.
+
+
+### Native concept comparison view — 1 January 2027
+
+Opening multiple geographic options creates an additional all-alternatives
+comparison branch, opening directly in the native 3D workspace, while Main
+retains terrain only and each saved individual branch remains isolated. The
+combined branch is not offered as a scenario choice. The native viewer draws
+coloured view-only alignment traces directly from branch plan/profile geometry;
+on WebGL failure the native model-derived software projection displays the
+terrain and coloured alternatives with rotate, tilt and zoom controls. No
+physical corridor quantities, clash bodies or IFC solids are fabricated.
+The comparison is a snapshot of the selected concepts, not an automatic merge
+of subsequent edits to the independent branches.

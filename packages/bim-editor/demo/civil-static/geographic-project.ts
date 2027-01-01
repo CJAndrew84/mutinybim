@@ -5,6 +5,7 @@ import { InMemoryBranchHost, peerHas, serverProtocol } from "@permitzip/bim-sync
 import { bindPinnedPacks } from "@permitzip/bim-editor/contracts/building-model/installed-packs";
 
 const levelId="site-level";
+export const GEOGRAPHIC_COMPARISON = "All alternatives · concept comparison";
 function terrainXml(s:GeographicStudy) {
   const g=s.g,stride=Math.max(1,Math.ceil(Math.max(g.w,g.h)/38));
   const xs=Array.from({length:Math.ceil((g.w-1)/stride)+1},(_,i)=>Math.min(i*stride,g.w-1));
@@ -68,6 +69,19 @@ export async function geographicProject(s:GeographicStudy,routes:readonly Geogra
     const version=await host.registry.saveVersion({modelId:branch.modelId,revision:head.revision,name:r.name+" · sampled concept",savedBy:userId});
     branches.push({branch,version,evidence:geographicEvidence(s,r),count:commands.length});
   }
+  // A separate visual comparison branch never changes the common terrain or
+  // mutually exclusive option branches. Each candidate retains its own IDs there.
+  let comparison = branches[0]!.branch;
+  if(routes.length>1){
+    comparison=await host.registry.create({baseModelId:main.modelId,baseRevision:main.revision,name:GEOGRAPHIC_COMPARISON,createdBy:userId});
+    const line=await host.open(comparison.modelId);if(!line)throw Error("Could not open the comparison.");
+    for(const [i,r] of routes.entries())for(const [j,cmd] of geographicAlignmentCommands(s,r).entries()){
+      const command={...cmd,id:"geographic-route-"+(i+1)+"-"+(j+1)};
+      const current=await line.store.head();
+      const result=await line.sequencer.submit({actor:{id:userId,name:"Local designer",kind:"human"},baseRevision:current.revision,idempotencyKey:id+"-comparison-"+i+"-"+j,command});
+      if(result.status!=="committed")throw Error("Comparison alignment was refused: "+JSON.stringify(result));
+    }
+  }
   await host.drain();
-  return {host,main,base,branches};
+  return {host,main,base,branches,comparison};
 }
