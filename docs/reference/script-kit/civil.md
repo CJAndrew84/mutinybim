@@ -18,6 +18,7 @@ Every example below is a complete script that passes the kit's checks; the kit's
 - [`civil.exchange`](#civilexchange): Serialise the visible civil model slice.
 - [`civil.readAlignments`](#civilreadalignments): Supply local startLevelMm and endLevelMm for horizontal-only CAD alignments.
 - [`civil.roadTracking`](#civilroadtracking): Sweep a vehicle on a saved road.
+- [`civil.routeOptions`](#civilrouteoptions): Search weighted native terrain for concept alignment alternatives, including exclusion rectangles and mandatory nodes.
 - [`civil.corridors`](#civilcorridors): List the saved civil corridors in the script's model slice.
 - [`civil.corridor`](#civilcorridor): Report chainages, cross sections (mm), gradient, areas (m²) and pavement volume (m³).
 - [`civil.corridorFromLandXml`](#civilcorridorfromlandxml): Read a single continuous LandXML alignment and vertical profile, including supported clothoids and MutinyBIM superelevation controls.
@@ -1200,6 +1201,33 @@ export default defineScript({
     const returned = civil.readAlignments(ctx, transfer, base);
     ctx.report("Coordination", { profiles: returned.length, networks: systems.networks.length, crossings: systems.crossings.length,
       steeringLimited: track.steerSaturated, pathConflicts: track.conflicts.length });
+  },
+});
+```
+
+</details>
+
+## civil.routeOptions
+
+Search weighted native terrain for concept alignment alternatives, including exclusion rectangles and mandatory nodes. Model millimetres, explicit terrain IDs. Fitted candidates return a native corridor design; refused fits carry issues and no design. Read only; save a shortlisted candidate in a separate native option branch.
+
+```ts
+routeOptions(ctx: ScriptContext, study: CivilRouteStudy): readonly CivilRouteCandidate[]
+```
+
+Topics: civil, route optioneering, AlignFinder, alternatives, constraint weighted route, concept alignment, cut fill
+
+<details><summary>Example script</summary>
+
+```ts
+import { defineScript, units, routes, parts, building, equipment, documents, markups, drafting, checks, electrical, plumbing, mechanical, civil, rendering, branches } from "@permitzip/bim-script";
+export default defineScript({
+  kind: "layout",
+  reads: { kinds: ["civil.corridor_ground"] },
+  parameters: {},
+  run(ctx) {
+    const routes = civil.routeOptions(ctx, { start:{x:-95000,y:-50000}, finish:{x:95000,y:-50000}, via:[], constraints:[], stepMm:5000, marginMm:20000, radiusMm:5000, gradePct:6, widthMm:6000, depthMm:350, groundIds:["r08-TR-S"] });
+    ctx.report("Concept routes",routes.map(r=>({name:r.name,lengthM:r.lengthM,issues:r.issues,cutM3:r.cutM3,fillM3:r.fillM3})));
   },
 });
 ```

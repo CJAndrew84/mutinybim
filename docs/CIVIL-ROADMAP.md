@@ -616,3 +616,44 @@ The IFC point-list/triangulated-face-set entity signatures matched exactly for
 Main and unchanged control and differed for the radius edit; the edited and
 combined scenario mesh signatures matched. This comparison excludes IFC
 metadata; it is not a desktop application acceptance test.
+
+### AlignFinder native concept route study — follow-up (1 January 2027)
+
+Native route optioneering now uses the Civil pack's actual terrain records in the local
+model frame (mm), rather than inferring an engineering CRS from geographical data.
+The AlignFinder-inspired port uses a bounded 16-heading A* search, terrain and
+turn penalties, weighted constraint rectangles, hard exclusions expanded for road
+width, mandatory nodes, and diversity penalties for alternative searches. It screens
+terrain coverage on the centreline and width, then fits native circular geometry
+and a grade-limited terminal profile with the Civil corridor engine. It refuses
+unfitted geometry, missing terrain, infeasible endpoint grade or missed mandatory
+nodes. A chosen fitted candidate is committed through the normal corridor command
+on a new branch from the selected saved Main revision; Main is untouched.
+
+| Follow-up priority | Delivered | Outstanding |
+| --- | --- | --- |
+| Native route search | Three weight profiles, constraints, mandatory nodes, model TIN and route plan | Full AlignFinder parity: strategic national datasets, crossing optimisation, advanced vertical fitting, GIS and CRS transfer |
+| Native geometry | Native alignment/profile/corridor saved in an isolated version | Detailed assemblies, junction tie-ins, structures and drainage redesign |
+| Application-wide manager | Shared kernel scenario preview and pack read, Civil static manager plus existing native branch tools | Hosted shared manager integration across discipline workspaces, Showcase and live MCP discovery |
+| Synchronized 3D | Up to four native corridor surface meshes with common camera/scale and elevation | Full federated discipline geometry, IFC context, GPU acceptance |
+| Appraisal | Sampled formation cut/fill, utility clearance screen, configured criteria coverage, explicit pavement cost and carbon rate/source | Complete earthworks, full clashes, hydraulic/regulatory appraisal, independent quantities and programme costs |
+| Preferred options and CDE | Local preferred selection/rationale, versioned WIP review JSON, native IFC delivery | Authenticated CDE ingestion, programme links, durable approval and publishing authority |
+
+R08 synthetic Proposed revision 1, -95/-50 to 95/-50 m, masked rectangle
+(-15,-55) to (15,-45) m, 5 m grid, 5 m radius, 6% gradient, 6 m width,
+350 mm formation depth. Three fitted routes: Balanced 194.636 m, cut 347.235
+m³/fill 209.555 m³; Terrain priority 196.912 m, cut 287.623 m³/fill 186.897 m³;
+Constraint avoidance 198.751 m, cut 332.157 m³/fill 218.703 m³. Formation-only
+sampled volumes exclude batters, structures, overlap union and shrink/swell.
+The first search refused all three fits with insufficient footprint coverage;
+the corrected width-aware search found feasible concept routes. One native
+corridor was committed on a disposable option branch; the model's Main
+canonical snapshot was unchanged, and base/option IFC STEP read-back had no
+dangling references and no writer warnings. The IFC route product name and mesh
+signature were verified. This is not a surveyed alignment or engineering release.
+
+Reproduce: `node --import tsx scripts/check-mill-lane-route.ts /path/to/model.json`.
+The pack read is `civil.route_options` and kit wrapper is `civil.routeOptions`.
+No new MCP tool is introduced. WIP deliverables must be uploaded into the
+authenticated MutinyCDE project; its existing API requires same-origin
+authenticated requests, which the public single-user test bed cannot provide.

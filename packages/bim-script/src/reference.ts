@@ -19814,6 +19814,16 @@ export type CivilTargetSource = {
       readonly faces: readonly { readonly a: number; readonly b: number; readonly c: number }[] }
 );
 
+export interface CivilRouteStudy {
+  start:{x:number;y:number}; finish:{x:number;y:number}; via:{x:number;y:number}[];
+  constraints:{min:{x:number;y:number};max:{x:number;y:number};weight:number;exclude:boolean}[];
+  stepMm:number; marginMm:number; radiusMm:number; gradePct:number; widthMm:number; depthMm:number; groundIds:string[];
+}
+export interface CivilRouteCandidate {
+  name:string; points:readonly {x:number;y:number}[]; score:number; lengthM:number;
+  issues:readonly string[]; design:CivilCorridorDesign|null; cutM3:number|null; fillM3:number|null; crossings:number;
+}
+
 /** Numeric millimetres throughout. East is +x, north is +y and elevations use project zero. */
 export interface CivilCorridorDesign {
   readonly assemblyLibrary?: readonly CivilAssemblyDefinition[];

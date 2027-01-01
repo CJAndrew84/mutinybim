@@ -78,7 +78,7 @@ export type {
   CivilDrainagePoint, CivilUtilityRoute, CivilDrainageSettings, CivilDrainageBasis, CivilDrainageSpec,
   CivilDrainageCondition, CivilExistingNetwork, CivilExistingStudy,
 } from "./kit-corridor";
-export type { CivilComponent, CivilAssemblyDefinition, CivilAssemblyPlacement, CivilAssemblyItem, CivilAsset, CivilBase, CivilNetworkDesign, CivilNetworkSpec, CivilSystems, CivilVehicleOptions, CivilTrackingReport, CivilExchangeFormat, CivilImportedRoad, CivilAlignmentOptions, CivilAlignmentResult, CivilTargetLink, CivilTargetSource, CivilCorridorDesign, CivilCorridorSpec, CivilCorridorRecord, CivilCorridorReport } from "./kit-corridor";
+export type { CivilRouteStudy, CivilRouteCandidate, CivilComponent, CivilAssemblyDefinition, CivilAssemblyPlacement, CivilAssemblyItem, CivilAsset, CivilBase, CivilNetworkDesign, CivilNetworkSpec, CivilSystems, CivilVehicleOptions, CivilTrackingReport, CivilExchangeFormat, CivilImportedRoad, CivilAlignmentOptions, CivilAlignmentResult, CivilTargetLink, CivilTargetSource, CivilCorridorDesign, CivilCorridorSpec, CivilCorridorRecord, CivilCorridorReport } from "./kit-corridor";
 
 /**
  * `civil`: site engineering, grading authoring, earthwork, hydrology,

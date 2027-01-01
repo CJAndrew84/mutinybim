@@ -284,7 +284,20 @@ const networkKeys = knownOptionKeys<CivilNetworkSpec>({ id: true, level: true, d
 const specKeys = knownOptionKeys<CivilCorridorSpec>({ id: true, level: true, design: true, expectedVersion: true });
 
 /** All geometry and validity rules stay with the Civil command and its reads. */
+/** Local engineering coordinates in mm; no implicit CRS conversion. */
+export interface CivilRouteStudy {
+  start:{x:number;y:number}; finish:{x:number;y:number}; via:{x:number;y:number}[];
+  constraints:{min:{x:number;y:number};max:{x:number;y:number};weight:number;exclude:boolean}[];
+  stepMm:number; marginMm:number; radiusMm:number; gradePct:number; widthMm:number; depthMm:number; groundIds:string[];
+}
+export interface CivilRouteCandidate {
+  name:string; points:readonly {x:number;y:number}[]; score:number; lengthM:number;
+  issues:readonly string[]; design:CivilCorridorDesign|null; cutM3:number|null; fillM3:number|null; crossings:number;
+}
 export const corridorKit = {
+  routeOptions(ctx: ScriptContext, study: CivilRouteStudy): readonly CivilRouteCandidate[] {
+    return ctx.read("civil.route_options",study);
+  },
   assemblyLibrary(ctx: ScriptContext, search?: string): readonly CivilAssemblyDefinition[] {
     return ctx.read("civil.assembly_library", search === undefined ? {} : { search });
   },

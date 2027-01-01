@@ -91,3 +91,7 @@ pairs on those.
 See [Civil Design Options and Scenarios](docs/CIVIL-ROADMAP.md#design-options-and-scenarios--1-january-2027)
 for the standalone trial, AlignFinder exchange boundary and outstanding hosted,
 coordination, appraisal and issuance gates.
+
+The [native AlignFinder route study follow-up](docs/CIVIL-ROADMAP.md#alignfinder-native-concept-route-study--follow-up-1-january-2027)
+tracks the constrained concept-routing, isolated corridor, appraisal and controlled
+handoff work, including the remaining shared-host and federated integration gates.

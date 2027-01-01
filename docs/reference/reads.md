@@ -45,6 +45,7 @@ What the add-ons let a script read with `ctx.read("<id>", input)`. A read never 
 | `civil.road_points` | Plan points beside a road at stations and offsets, with the strip and height there |
 | `civil.road_report` | Read a road's strips, quantities, cross-sections and what is missing |
 | `civil.road_tracking` | Vehicle swept path along a road or into a connected branch |
+| `civil.route_options` | Generate constrained concept route alternatives in model millimetres |
 | `civil.site_compliance` | Live commercial site compliance summary (zoning/FAR/open-space/parking/ADA/ITE trips, phased E&SC takeoffs, and landscaping) |
 | `civil.site_constraints` | Compare exact site evidence to authored criteria without approving a design |
 | `civil.site_diagnostics` | Civil site CRS, terrain cover depth along runs, 3D utility crossings, and cross-service handoffs |

@@ -23,6 +23,7 @@ import { GROUND_CLASS, GROUND_ROW } from "./corridor-ground";
 import { DETAIL_CLASSES, DETAIL_IFC, DETAIL_KIND } from "./corridor-details";
 import { CORRIDOR_IFC } from "./corridor-ifc";
 import { CORRIDOR_KIND_ROW } from "./corridor-graphics";
+import { generateRouteOptions } from "./route-optioneering";
 import { CORRIDOR_READS } from "./corridor-report";
 import { GRADING_SURFACE_KIND_ROW } from "./surfaces";
 import { CREATE_FEATURE_LINE_COMMAND, FEATURE_LINE_KIND_ROW } from "./feature-lines";
@@ -297,7 +298,7 @@ export const CIVIL_PACK: Pack = definePack(CIVIL_MANIFEST, [
   contribute(CHART_KIND_POINT, [INLET_CAPACITY_CHART_KIND]),
   contribute(LIBRARY_ROWS_POINT, CIVIL_SCHEDULE_TEMPLATES),
   contribute(FORM_SCHEDULE_POINT, CIVIL_FORM_SCHEDULES),
-  contribute(PACK_READ_POINT, [...CIVIL_PACK_READS, ...CORRIDOR_READS]),
+  contribute(PACK_READ_POINT, [...CIVIL_PACK_READS, ...CORRIDOR_READS, { id: "civil.route_options", label: "Generate constrained concept route alternatives in model millimetres", run: generateRouteOptions }]),
   contribute(EXPORT_TARGET_POINT, [CIVIL_LANDXML_EXPORT_TARGET]),
   contribute(CALC_SHEET_POINT, [SITE_YIELD_SHEET, MASSING_FIT_SHEET, MASSING_COMPARE_SHEET, ZONING_ENVELOPE_SHEET, FEATURE_LINE_EXCHANGE_SHEET, ROAD_QUANTITIES_SHEET, POOL_SHEET, STREET_REFERENCE_SHEET, PLANT_LIST_SHEET, SLOPE_TIE_IN_SHEET, ROAD_GROUND_SHEET, ROAD_JUNCTION_SHEET, SHEET_PILE_WALL_SHEET, BIORETENTION_BASIN_SHEET]),
   contribute(BLOCK_DEPENDENCY_POINT, [PARCEL_YIELD_BLOCK_DEPENDENCY]),

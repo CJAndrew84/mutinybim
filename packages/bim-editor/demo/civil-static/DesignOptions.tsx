@@ -11,6 +11,8 @@ import { withBranch } from '../../src/contracts/building-model/branch-href'
 import type { openLocal } from './store'
 import { exactLocalVersion, localScenarioOption } from './scenario-history'
 import { scenarioMetrics } from './scenario-metrics'
+import { RouteOptions } from './RouteOptions'
+import { ScenarioMeshes } from './ScenarioMeshes'
 import { ScenarioPlans } from './ScenarioPlans'
 import { bindPinnedPacks } from '@permitzip/bim-editor/contracts/building-model/installed-packs'
 import { appliedIfc } from './applied-ifc'
@@ -21,6 +23,7 @@ type Comparison = { name: string, model: ModelState, metrics: ReturnType<typeof 
 const scenarioSchema = z.array(z.strictObject({
   name: z.string().min(1).max(160), base: z.string().min(1),
   picked: z.record(z.string(), z.string().max(160)), rationale: z.string().max(4000),
+  preferred:z.string().max(400).optional(), rates:z.object({source:z.string().max(400),cost:z.string().max(40),carbon:z.string().max(40)}).optional(),
 })).max(40)
 type SavedScenario = z.infer<typeof scenarioSchema>[number]
 const fmt = (value: number | null) => value === null ? 'Not measured' : value.toLocaleString('en-GB', { maximumFractionDigits: 2 })
@@ -50,12 +53,18 @@ export function DesignOptions({ session, branchId, userId, locked, ifcExport }: 
   const [rationale, setRationale] = useState('')
   const [rows, setRows] = useState<readonly Comparison[]>([])
   const [preview, setPreview] = useState<ReturnType<typeof previewDesignScenario>>()
+  const [preferred,setPreferred]=useState('')
+  const [costRate,setCostRate]=useState('')
+  const [carbonRate,setCarbonRate]=useState('')
+  const [rateSource,setRateSource]=useState('')
+  const rate=(value:string)=>value.trim()&&Number.isFinite(Number(value))&&Number(value)>=0?Number(value):null
+  const estimate=(quantity:number|null,unit:string)=>{const value=rate(unit);return quantity===null||!rateSource.trim()||value===null?null:quantity*value}
   const [studyName, setStudyName] = useState('')
   const [saved, setSaved] = useState<readonly SavedScenario[]>([])
   const [estimates, setEstimates] = useState<AlignFinderEstimate>()
   const storageKey = 'mutiny-scenarios-v1:' + session.slot
   const [evidence, setEvidence] = useState<readonly AlignFinderEvidence[]>([])
-  const clear = () => { setRows([]); setPreview(undefined) }
+  const clear = () => { setRows([]); setPreview(undefined); setPreferred('') }
   const run = async (task: () => Promise<void>) => {
     setBusy(true); setError('')
     try { await task() } catch (e) { setError(msg(e)) } finally { setBusy(false) }
@@ -85,7 +94,7 @@ export function DesignOptions({ session, branchId, userId, locked, ifcExport }: 
     await refresh()
   }
   async function review() {
-    clear()
+    setRows([]);setPreview(undefined)
     await session.drain()
     const pin = bases.find(v => v.versionId === base)
     if (!pin) throw new Error('Save and select a Main base version.')
@@ -111,7 +120,7 @@ export function DesignOptions({ session, branchId, userId, locked, ifcExport }: 
     const stored = localStorage.getItem(storageKey)
     const latest = stored === null ? [] : scenarioSchema.parse(JSON.parse(stored))
     if (latest.some(item => item.name === studyName.trim())) throw new Error('Choose a new scenario name to preserve the prior decision.')
-    const next = scenarioSchema.parse([...latest, {name:studyName.trim(), base, picked, rationale}])
+    const next = scenarioSchema.parse([...latest, {name:studyName.trim(), base, picked, rationale, preferred, rates:{source:rateSource,cost:costRate,carbon:carbonRate}}])
     localStorage.setItem(storageKey, JSON.stringify(next))
     setSaved(next)
   }
@@ -158,7 +167,7 @@ export function DesignOptions({ session, branchId, userId, locked, ifcExport }: 
         <h3 className="font-semibold">Build a scenario</h3>
         {saved.length > 0 && <label className="grid gap-1">Saved scenarios<NativeSelect aria-label="Reopen scenario" value="" disabled={busy} onChange={e => {
           const item = saved.find(s => s.name === e.target.value)
-          if (item) { setStudyName(item.name); setBase(item.base); setPicked(item.picked); setRationale(item.rationale); clear() }
+          if (item) { setStudyName(item.name); setBase(item.base); setPicked(item.picked); setRationale(item.rationale); clear(); setPreferred(item.preferred??''); setRateSource(item.rates?.source??'');setCostRate(item.rates?.cost??'');setCarbonRate(item.rates?.carbon??'') }
         }}><option value="">Reopen a saved selection</option>{saved.map(s => <option key={s.name}>{s.name}</option>)}</NativeSelect></label>}
         <label className="grid gap-1">Frozen Main version<NativeSelect aria-label="Frozen Main version" value={base} disabled={busy} onChange={e => { setBase(e.target.value); setPicked({}); clear() }}>
           <option value="">Select version</option>{bases.map(v => <option key={v.versionId} value={v.versionId}>{v.name} · r{v.revision}</option>)}
@@ -175,6 +184,7 @@ export function DesignOptions({ session, branchId, userId, locked, ifcExport }: 
       {rows.length > 0 && <section className="grid gap-2 text-sm">
         <h3 className="font-semibold">Comparison of measured model evidence</h3>
         <ScenarioPlans rows={rows} />
+        <ScenarioMeshes rows={rows} />
         {preview && !preview.ok && <p role="alert">{preview.reason} Individual options remain available for review.</p>}
         <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-xs">
           <thead><tr><th className="p-2">Metric</th>{rows.map(r => <th className="p-2" key={r.name}>{r.name}</th>)}</tr></thead>
@@ -183,20 +193,31 @@ export function DesignOptions({ session, branchId, userId, locked, ifcExport }: 
             ['Alignment length (m)', (r: Comparison) => fmt(r.metrics.alignmentLengthM)],
             ['Pavement plan area (m²)', (r: Comparison) => fmt(r.metrics.pavementAreaM2)],
             ['Pavement volume (m³)', (r: Comparison) => fmt(r.metrics.pavementVolumeM3)],
-            ['Geometry findings (screen)', (r: Comparison) => fmt(r.metrics.designFindings)],
+            ['Geometry findings (configured criteria)', (r: Comparison) => fmt(r.metrics.designFindings)],
+            ['Corridors with configured criteria', (r: Comparison) => fmt(r.metrics.corridorsWithCriteria)],
             ['Drainage assessment', (r: Comparison) => r.metrics.drainage],
+            ['Sampled formation cut (m³)', (r: Comparison) => fmt(r.metrics.formationCutM3)],
+            ['Sampled formation fill (m³)', (r: Comparison) => fmt(r.metrics.formationFillM3)],
+            ['Native utility crossings / approaches', (r: Comparison) => fmt(r.metrics.utilityCrossings)],
+            ['Utility clearance findings', (r: Comparison) => fmt(r.metrics.utilityClearanceFindings)],
+            ['Pavement direct-cost subtotal (£)', (r: Comparison) => fmt(estimate(r.metrics.pavementVolumeM3,costRate))],
+            ['Pavement material carbon (kgCO₂e)', (r: Comparison) => fmt(estimate(r.metrics.pavementVolumeM3,carbonRate))],
           ] as const).map(([label, fn]) => <tr key={label} className="border-t border-(--mutiny-border)"><th className="p-2 font-medium">{label}</th>{rows.map(r => <td key={r.name} className="p-2">{fn(r)}</td>)}</tr>)}
             {[...new Set(rows.flatMap(r => r.metrics.records.map(([k]) => k)))].map(kind => <tr key={kind} className="border-t border-(--mutiny-border)"><th className="p-2 font-normal">{kind} records</th>{rows.map(r => <td key={r.name} className="p-2">{r.metrics.records.find(([k]) => k === kind)?.[1] ?? 0}</td>)}</tr>)}
             <tr><th className="p-2">Deliverable</th>{rows.map(r => <td key={r.name} className="p-2"><Button size="sm" variant="outline" disabled={busy || locked} onClick={() => void run(() => exportIfc(r))}>IFC 4.3</Button></td>)}</tr>
           </tbody></table></div>
-        <p className="text-xs text-muted-foreground">Quantities are corridor-only; overlaps, linked IFC, clash checks, earthworks, programme, cost and carbon are not verified in this comparison.</p>
+        <p className="text-xs text-muted-foreground">Formation estimates require complete sampled ground coverage; overlapping corridors are not unioned. Utility checks use native runs and default 300/500 mm clearance assumptions, not full federated IFC clashes. Cost/carbon are pavement-only subtotals using your rates, not tender estimates.</p>
+        <div className="grid gap-2 sm:grid-cols-3"><label>Rate source / date<Input value={rateSource} onChange={e=>setRateSource(e.target.value)} placeholder="Catalogue or project estimate"/></label><label>Pavement £/m³<Input type="number" min="0" value={costRate} onChange={e=>setCostRate(e.target.value)}/></label><label>Pavement kgCO₂e/m³<Input type="number" min="0" value={carbonRate} onChange={e=>setCarbonRate(e.target.value)}/></label></div>
+        <label className="grid gap-1">Preferred option for review<NativeSelect value={preferred} onChange={e=>setPreferred(e.target.value)}><option value="">No preference recorded</option>{rows.map(r=><option key={r.name} value={r.name}>{r.name}</option>)}</NativeSelect></label>
         <Input aria-label="Scenario name" placeholder="Name scenario to retain the exact selection" value={studyName} onChange={e => setStudyName(e.target.value)} />
         <Button variant="outline" disabled={busy || !preview?.ok || !studyName.trim()} onClick={() => void run(async () => saveScenario())}>Save scenario locally</Button>
         <Input aria-label="Decision rationale" placeholder="Record preferred scenario rationale and open questions" value={rationale} onChange={e => setRationale(e.target.value)} />
         <Button variant="outline" disabled={busy || !preview?.ok || !rationale.trim()} onClick={() => {
-          if (preview?.ok) download(JSON.stringify({ status: 'reviewed_preview_only', receipt: preview.receipt, rationale, metrics: rows.map(r => ({ name: r.name, ...r.metrics })) }, null, 2), 'design-scenario-review.json')
+          if (preview?.ok) download(JSON.stringify({ schema: 'mutinybim.scenario-review/2', status: 'reviewed_preview_only', preferred:preferred||null, receipt: preview.receipt, rationale, sourceModel:baseId, rates:{source:rateSource||null,pavementGbpM3:rate(costRate),pavementCarbonKgM3:rate(carbonRate)}, metrics: rows.map(r => ({ name: r.name, ...r.metrics,pavementCostGbp:estimate(r.metrics.pavementVolumeM3,costRate),pavementCarbonKg:estimate(r.metrics.pavementVolumeM3,carbonRate) })) }, null, 2), 'design-scenario-review.json')
         }}>Export decision record (not approval)</Button>
+        <p className="text-xs text-muted-foreground">For controlled delivery, upload the review JSON and separately exported IFCs into your authenticated MutinyCDE project as WIP. Approval and programme links are managed in the CDE; this preview does not approve or publish there.</p>
       </section>}
+      <RouteOptions session={session} pin={bases.find(v=>v.versionId===base)} userId={userId} busy={busy} run={run} refresh={refresh} />
       <section className="grid gap-2 rounded-md border border-(--mutiny-border) p-3 text-sm">
         <h3 className="font-semibold">AlignFinder · concept candidates</h3>
         <p className="text-xs text-muted-foreground">Import AlignFinder Geometry JSON to compare route length, grade feasibility and outstanding findings. Approximate WGS84 concept geometry is not inserted into the engineering model.</p>
