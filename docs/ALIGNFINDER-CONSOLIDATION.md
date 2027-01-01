@@ -84,3 +84,15 @@ ed3ecb0cbbafce7b6c5d6a00311282633983eb40215d1e89b70c9e9b4d17d4ae  worldcover.js
 The shared engine adds optional native screening and visit-limit hooks. The
 workbench app adds the explicit candidate bridge while preserving its JSON
 export. The other original files are unchanged.
+
+## Imported benchmark library
+
+The original two test scenarios are now directly visible in Civil's Options
+dialog. The canonical `alignfinder-shared/benchmarks.js` data is shared by
+the launcher and browser workbench; the source preset values and nodes were
+extracted from the original `app.js`. Named links load into the embedded
+workbench and do not create or change a native project. Geographic test
+results require data generation; no historical saved calculated results
+were present in the deployed source. HS2 is the source app's illustrative
+Birmingham–Leeds study, not the official route. Railway concepts cannot be
+converted to native road geometry, even after local refinement.

@@ -8,6 +8,8 @@ const candidateSchema = z.looseObject({
   concept_only: z.literal(true),
   strategic: z.boolean(),
   source: z.unknown(),
+  preset: z.string().optional(),
+  assumptions: z.looseObject({ preset: z.string().optional() }).optional(),
   projection: z.string().min(1),
   alignment: z.array(routePoint).min(2).max(100000),
   length_m: z.number().positive(),

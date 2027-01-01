@@ -19,6 +19,8 @@ export type AlignFinderNativeStudy=z.infer<typeof alignFinderNativeSchema>;
 export function alignFinderNative(model:ModelState, input:unknown) {
   const cfg=alignFinderNativeSchema.parse(input),evidence=readAlignFinderEvidence(cfg.evidenceJson);
   if(evidence.strategic||!evidence.grade_feasible)throw Error("Strategic or unresolved AlignFinder output cannot become native geometry.");
+  const preset=evidence.preset??evidence.assumptions?.preset;
+  if(preset==="rail"||preset==="hsr")throw Error("Railway concepts cannot be transferred to a native road corridor.");
   const [a,b,c]=cfg.controls,rad=Math.PI/180,earth=6371008800;
   const local=(lon:number,lat:number)=>({x:(lon-a.longitude)*rad*earth*Math.cos(a.latitude*rad),y:(lat-a.latitude)*rad*earth});
   const v=local(b.longitude,b.latitude),den=v.x*v.x+v.y*v.y;

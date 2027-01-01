@@ -720,3 +720,29 @@ Environment-led 201.264 m (89.797 / 43.286 m³) and Geometry-led 194.552 m
 (87.846 / 41.543 m³). All three fitted. Synthetic utility clearance checks
 passed (368.595–370 mm against 250 mm screening demand); the independent
 transfer check was 0.312 mm. These are synthetic/formation-only assumptions.
+
+### AlignFinder benchmark study library — 1 January 2027
+
+Civil's Options dialog exposes the original AlignFinder Chesterfield–Staveley
+bypass and illustrative Birmingham–Leeds HS2 benchmark as named geographic
+studies. Their exact endpoints, mandatory nodes, terminal tie-in settings,
+local/high-speed presets, grid and scale settings are shared by the Civil
+launcher and the original specialist workbench. Existing provider defaults
+remain unchanged, with no automatic fetch or run. They do not overwrite
+Mill Lane R08 or imply a surveyed model. HS2 remains strategic screening
+with section refinement; a rail result (including a refined local section)
+cannot be silently promoted into a native road corridor. Export rail
+concept evidence for review until native railway transfer is supported.
+
+`node scripts/check-alignfinder-benchmarks.mjs` checks the source benchmark
+coordinates, browser launch and the shared solver on explicitly synthetic
+flat terrain. Live provider datasets and official route verification
+remain outside this test.
+
+Synthetic flat-terrain QA produced three Chesterfield–Staveley candidates
+(5,280 / 5,166 / 5,240 m, zero unfitted bends, both terminal tie-ins retained).
+The strategic HS2 study returned three screening candidates (151,877 /
+151,988 / 153,812 m; one, one and three unfitted bends respectively).
+All passed the synthetic grade screen; the unresolved strategic bends are
+explicitly retained rather than reported as engineering-compliant. These
+are regression fixtures, not actual proposed routes or terrain results.

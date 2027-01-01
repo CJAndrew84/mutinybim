@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { useEffect, useRef, useState } from "react";
 import { Button, Input, NativeSelect, Textarea } from "@permitzip/bim-ui";
-import { alignFinderNative, readAlignFinderEvidence, corridorCommand, generateRouteOptions, routeGroundOptions, type RouteCandidate } from "@permitzip/bim-pack-civil/ui";
+import { alignFinderBenchmarks, type AlignFinderBenchmark, alignFinderNative, readAlignFinderEvidence, corridorCommand, generateRouteOptions, routeGroundOptions, type RouteCandidate } from "@permitzip/bim-pack-civil/ui";
 import { executeCommand, withUpgradePolicy, type ModelState, type SavedVersion } from "@permitzip/bim-kernel";
 import { serverProtocol, peerHas } from "@permitzip/bim-sync";
 import { exactLocalVersion } from "./scenario-history";
@@ -47,6 +47,14 @@ export function RouteOptions({session,pin,userId,busy,run,refresh}:{session:Sess
   const [fileName,setFileName]=useState("");
   const [workbench,setWorkbench]=useState(false);
   const frame=useRef<HTMLIFrameElement>(null);
+  const details=useRef<HTMLDetailsElement>(null);
+  const [study,setStudy]=useState<{id:AlignFinderBenchmark["id"];sequence:number}>();
+  useEffect(()=>{
+    if(!benchmarkRequest)return;
+    setStudy(benchmarkRequest);setWorkbench(true);
+    if(details.current){details.current.open=true;details.current.scrollIntoView({block:"start"});}
+  },[benchmarkRequest]);
+  const selectedStudy=study?alignFinderBenchmarks.get(study.id):undefined;
   useEffect(()=>{
     const receive=(event:MessageEvent<unknown>)=>{
       if(busy||event.origin!==window.location.origin||event.source!==frame.current?.contentWindow)return;
@@ -55,6 +63,7 @@ export function RouteOptions({session,pin,userId,busy,run,refresh}:{session:Sess
       try {
         const evidence=readAlignFinderEvidence(data.evidenceJson);
         if(evidence.strategic||!evidence.grade_feasible)throw Error("Select a grade-feasible local option, not a strategic envelope.");
+        if(evidence.preset==="rail"||evidence.preset==="hsr")throw Error("Railway studies remain concept evidence; native road transfer is not supported.");
         setExternal(data.evidenceJson);setFileName("Selected in the integrated AlignFinder workbench");
         setCandidates([]);setResultBase("");setCreated([]);
         setNotice("Concept received. Enter independent coordinate controls and elevation datum, then preview the native transfer.");
@@ -127,10 +136,11 @@ export function RouteOptions({session,pin,userId,busy,run,refresh}:{session:Sess
     <label className="grid gap-1 text-xs">Crossing footprints: kind (road/rail/water/utility/other), min E, min N, max E, max N, feature level, clearance, deck depth (m), over/under/auto<Textarea disabled={busy} value={crossings} onChange={e=>{setCrossings(e.target.value);clear();}}/></label></>}
     <fieldset><legend>Source ground TINs (all if none specifically selected)</legend><div className="flex flex-wrap gap-2">{available.map(g=><label key={g.id} className="flex items-center gap-1 text-xs"><input type="checkbox" checked={ground.includes(g.id)} disabled={busy} onChange={e=>{setGround(old=>e.target.checked?[...old,g.id]:old.filter(id=>id!==g.id));clear();}}/>{g.name}</label>)}</div></fieldset>
     <Button disabled={busy||!pin||!available.length} onClick={()=>void run(generate)}>Generate route alternatives</Button>
-    <details className="border border-(--mutiny-border) rounded p-2"><summary>Integrated AlignFinder workbench and native transfer</summary>
+    <details ref={details} className="border border-(--mutiny-border) rounded p-2"><summary>Integrated AlignFinder workbench and native transfer</summary>
       <p className="my-2 text-xs">The complete AlignFinder specialist interface runs here using the same shared routing engine as Civil. Use geographic data, crossing assessment, AGS, ground intelligence, cost and carbon catalogues, and strategic staging. Send a selected local concept directly to Civil; independent control points and datum are required before native promotion.</p>
-      <Button onClick={()=>setWorkbench(open=>!open)}>{workbench?"Close AlignFinder workbench":"Open AlignFinder workbench"}</Button>
-      {workbench&&<iframe ref={frame} src="/alignfinder/index.html?embedded=1" title="Integrated AlignFinder optioneering workbench" className="my-2 h-[75vh] min-h-[480px] w-full rounded border border-(--mutiny-border)" allow="fullscreen"/>}
+      <Button onClick={()=>{setWorkbench(open=>!open);setStudy(undefined);}}>{workbench?"Close AlignFinder workbench":"Open AlignFinder workbench"}</Button>
+      {workbench&&selectedStudy&&<p className="my-2 font-medium">{selectedStudy.label} · {selectedStudy.description}</p>}
+      {workbench&&<iframe key={study?study.id+":"+study.sequence:"general"} ref={frame} src={"/alignfinder/index.html?embedded=1"+(study?"&benchmark="+study.id:"")} title="Integrated AlignFinder optioneering workbench" className="my-2 h-[75vh] min-h-[480px] w-full rounded border border-(--mutiny-border)" allow="fullscreen"/>}
       <p className="text-xs">Alternatively import an existing Geometry JSON file.</p>
       <Input type="file" accept=".json,application/json" disabled={busy} aria-label="AlignFinder geometry JSON" onChange={e=>{const file=e.target.files?.[0];if(file)void run(async()=>{if(file.size>20000000)throw Error("Geometry exceeds 20 MB.");setExternal(await file.text());setFileName(file.name);clear();});}}/>
       {fileName&&<p className="text-xs">{fileName}</p>}

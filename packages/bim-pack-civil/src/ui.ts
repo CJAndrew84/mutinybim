@@ -98,3 +98,4 @@ export * from "./alignfinder-evidence";
 export * from "./route-optioneering";
 
 export * from "./alignfinder-native";
+export { default as alignFinderBenchmarks, type AlignFinderBenchmark } from "./alignfinder-shared/benchmarks.js";

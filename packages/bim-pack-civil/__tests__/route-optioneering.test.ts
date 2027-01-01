@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { DEFAULT_SETTINGS, asRevision, type ModelState } from "@permitzip/bim-kernel";
+import { alignFinderNative } from "../src/alignfinder-native";
 import { generateRouteOptions, routeGround, type RouteStudy } from "../src/route-optioneering";
 const ground = { id:"ground",kind:"civil.corridor_ground",classId:"civil.corridor_ground",name:"Synthetic plane",version:0,authoredRev:{},
   hostIds:["road"],points:[{x:-60000,y:-60000,z:0},{x:60000,y:-60000,z:0},{x:60000,y:60000,z:0},{x:-60000,y:60000,z:0}],faces:[[0,1,2],[0,2,3]] };
@@ -27,4 +28,13 @@ test("profile optimiser screens explicit clearances and refuses infeasible verti
   expect(routes.some(r=>r.design&&r.crossingAudit?.some(a=>a.pass&&a.minimumClearanceMm>=500))).toBe(true);
   const impossible=generateRouteOptions(model,{...study,vertical:{...vertical,crossings:vertical.crossings.map(c=>({...c,clearanceMm:50000}))}});
   expect(impossible.every(r=>!r.design)).toBe(true);
+});
+
+test("strategic and refined railway concepts cannot become native road corridors",()=>{
+  const data={concept_only:true,strategic:false,source:"benchmark",projection:"local concept",alignment:[[0,0,0],[0.001,0,0]],length_m:100,grade_feasible:true,issues:[]};
+  const controls=[{longitude:0,latitude:0,xMm:0,yMm:0},{longitude:.001,latitude:0,xMm:111195,yMm:0},{longitude:0,latitude:.001,xMm:0,yMm:111195}];
+  const input={controls,datumOffsetMm:0,toleranceMm:100,widthMm:6000,depthMm:350,maxGradePct:5,groundIds:["ground"]};
+  expect(()=>alignFinderNative(model,{...input,evidenceJson:JSON.stringify({...data,strategic:true})})).toThrow(/Strategic/);
+  expect(()=>alignFinderNative(model,{...input,evidenceJson:JSON.stringify({...data,preset:"hsr"})})).toThrow(/Railway/);
+  expect(()=>alignFinderNative(model,{...input,evidenceJson:JSON.stringify({...data,assumptions:{preset:"rail"}})})).toThrow(/Railway/);
 });

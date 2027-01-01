@@ -4,7 +4,7 @@ import { Layers } from 'lucide-react'
 import { z } from 'zod'
 import { Button, Input, NativeSelect } from '@permitzip/bim-ui'
 import { type BranchRef, type SavedVersion, type ModelState } from '@permitzip/bim-kernel'
-import { readAlignFinderEvidence, readAlignFinderEstimate, type AlignFinderEvidence, type AlignFinderEstimate } from '@permitzip/bim-pack-civil/ui'
+import { alignFinderBenchmarks, type AlignFinderBenchmark, readAlignFinderEvidence, readAlignFinderEstimate, type AlignFinderEvidence, type AlignFinderEstimate } from '@permitzip/bim-pack-civil/ui'
 import { previewRegisteredScenario as previewDesignScenario } from '@permitzip/bim-sync'
 import type { EditorIfcExportPort } from '@permitzip/bim-editor-host'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../../src/ui/dialog'
@@ -44,6 +44,7 @@ export function DesignOptions({ session, branchId, userId, locked, ifcExport }: 
   const { host, model } = session
   const baseId = model.modelId
   const [open, setOpen] = useState(false)
+  const [benchmarkRequest,setBenchmarkRequest]=useState<{id:AlignFinderBenchmark['id'];sequence:number}>()
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [branches, setBranches] = useState<readonly BranchRef[]>([])
@@ -147,6 +148,7 @@ export function DesignOptions({ session, branchId, userId, locked, ifcExport }: 
   return <Dialog open={open} onOpenChange={value => {
     if (busy) return
     setOpen(value)
+    if (!value) setBenchmarkRequest(undefined)
     if (value) void run(refresh)
   }}>
     <DialogTrigger asChild><Button variant="ghost" size="sm" disabled={locked} aria-label="Design options and scenarios" title="Design options and scenarios">
@@ -156,6 +158,14 @@ export function DesignOptions({ session, branchId, userId, locked, ifcExport }: 
       <DialogHeader><DialogTitle>Design options and scenarios</DialogTitle>
         <DialogDescription>Use native branches for isolated design edits. Compare exact saved versions; scenario previews never change Main.</DialogDescription>
       </DialogHeader>
+      <section className="grid gap-2 rounded-md border border-(--mutiny-border) p-3 text-sm">
+        <h3 className="font-semibold">AlignFinder test studies</h3>
+        <div className="grid gap-2 sm:grid-cols-2">{alignFinderBenchmarks.studies.map(study=><div key={study.id} className="grid gap-1 rounded border border-(--mutiny-border) p-2">
+          <Button variant="outline" disabled={busy} onClick={()=>setBenchmarkRequest(old=>({id:study.id,sequence:(old?.sequence??0)+1}))}>{study.label}</Button>
+          <p className="text-xs text-muted-foreground">{study.description}</p>
+        </div>)}</div>
+        <p className="text-xs text-muted-foreground">Loads the original geographic study without changing the active Civil model. Export unsaved study results before switching. Generate to run with the selected data provider.</p>
+      </section>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <section className="grid gap-2 rounded-md border border-(--mutiny-border) p-3 text-sm">
         <h3 className="font-semibold">Active model · {activeName}</h3>
@@ -230,7 +240,7 @@ export function DesignOptions({ session, branchId, userId, locked, ifcExport }: 
         }}>Export decision record (not approval)</Button>
         <p className="text-xs text-muted-foreground">For controlled delivery, upload the review JSON and separately exported IFCs into your authenticated MutinyCDE project as WIP. Project and programme identifiers are unverified references for the recipient. Approval and actual links are managed in the CDE; this preview does not approve or publish there.</p>
       </section>}
-      <RouteOptions session={session} pin={bases.find(v=>v.versionId===base)} userId={userId} busy={busy} run={run} refresh={refresh} />
+      <RouteOptions benchmarkRequest={benchmarkRequest} session={session} pin={bases.find(v=>v.versionId===base)} userId={userId} busy={busy} run={run} refresh={refresh} />
       <section className="grid gap-2 rounded-md border border-(--mutiny-border) p-3 text-sm">
         <h3 className="font-semibold">AlignFinder · concept candidates</h3>
         <p className="text-xs text-muted-foreground">Import AlignFinder Geometry JSON to compare route length, grade feasibility and outstanding findings. Approximate WGS84 concept geometry is not inserted into the engineering model.</p>
