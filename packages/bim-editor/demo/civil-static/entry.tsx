@@ -14,6 +14,7 @@ import { CivilDockContext, type CivilLayer } from '../../src/editor/civil/civil-
 import { planLinks, usePlacedLayers } from './plan-links'
 import { ReferencePosition } from './ReferencePosition'
 import { NewProject } from './NewProject'
+import { DesignOptions } from './DesignOptions'
 import { Popover, PopoverTrigger, PopoverContent } from '../../src/ui/popover'
 import { editorIfcExport } from '../browser-exports'
 import { mutinyToShadcnVars } from '../theme'
@@ -152,6 +153,7 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
     ifcState.state === 'updating' ? 'Updating IFC for revision ' + ifcState.revision :
       'Download IFC revision ' + ifcState.revision + ' without linked references'
   const projectActions = <>
+    <DesignOptions session={session} branchId={branch} userId={userId} locked={locked} ifcExport={ifcExport} />
     <Popover>
       <PopoverTrigger asChild>
         <Button size="sm" variant="ghost" aria-label="Project files" title="Project files, examples and references">

@@ -1,0 +1,223 @@
+// SPDX-License-Identifier: Apache-2.0
+import { useState } from 'react'
+import { Layers } from 'lucide-react'
+import { z } from 'zod'
+import { Button, Input, NativeSelect } from '@permitzip/bim-ui'
+import { previewDesignScenario, type BranchRef, type SavedVersion, type ModelState } from '@permitzip/bim-kernel'
+import { readAlignFinderEvidence, readAlignFinderEstimate, type AlignFinderEvidence, type AlignFinderEstimate } from '@permitzip/bim-pack-civil/ui'
+import type { EditorIfcExportPort } from '@permitzip/bim-editor-host'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../../src/ui/dialog'
+import { withBranch } from '../../src/contracts/building-model/branch-href'
+import type { openLocal } from './store'
+import { exactLocalVersion, localScenarioOption } from './scenario-history'
+import { scenarioMetrics } from './scenario-metrics'
+import { ScenarioPlans } from './ScenarioPlans'
+import { bindPinnedPacks } from '@permitzip/bim-editor/contracts/building-model/installed-packs'
+import { appliedIfc } from './applied-ifc'
+
+type Session = Awaited<ReturnType<typeof openLocal>>
+type Choice = { branch: BranchRef, version: SavedVersion }
+type Comparison = { name: string, model: ModelState, metrics: ReturnType<typeof scenarioMetrics> }
+const scenarioSchema = z.array(z.strictObject({
+  name: z.string().min(1).max(160), base: z.string().min(1),
+  picked: z.record(z.string(), z.string().max(160)), rationale: z.string().max(4000),
+})).max(40)
+type SavedScenario = z.infer<typeof scenarioSchema>[number]
+const fmt = (value: number | null) => value === null ? 'Not measured' : value.toLocaleString('en-GB', { maximumFractionDigits: 2 })
+const msg = (e: unknown) => e instanceof Error ? e.message : 'Could not review options.'
+const download = (data: string, name: string) => {
+  const anchor = document.createElement('a')
+  anchor.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }))
+  anchor.download = name
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(anchor.href), 1000)
+}
+
+export function DesignOptions({ session, branchId, userId, locked, ifcExport }: {
+  session: Session, branchId: string | null, userId: string, locked: boolean, ifcExport: EditorIfcExportPort
+}) {
+  const { host, model } = session
+  const baseId = model.modelId
+  const [open, setOpen] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const [branches, setBranches] = useState<readonly BranchRef[]>([])
+  const [bases, setBases] = useState<readonly SavedVersion[]>([])
+  const [choices, setChoices] = useState<readonly Choice[]>([])
+  const [base, setBase] = useState('')
+  const [picked, setPicked] = useState<Record<string, string>>({})
+  const [name, setName] = useState('')
+  const [rationale, setRationale] = useState('')
+  const [rows, setRows] = useState<readonly Comparison[]>([])
+  const [preview, setPreview] = useState<ReturnType<typeof previewDesignScenario>>()
+  const [studyName, setStudyName] = useState('')
+  const [saved, setSaved] = useState<readonly SavedScenario[]>([])
+  const [estimates, setEstimates] = useState<AlignFinderEstimate>()
+  const storageKey = 'mutiny-scenarios-v1:' + session.slot
+  const [evidence, setEvidence] = useState<readonly AlignFinderEvidence[]>([])
+  const clear = () => { setRows([]); setPreview(undefined) }
+  const run = async (task: () => Promise<void>) => {
+    setBusy(true); setError('')
+    try { await task() } catch (e) { setError(msg(e)) } finally { setBusy(false) }
+  }
+  async function refresh() {
+    await session.drain()
+    const stored = localStorage.getItem(storageKey)
+    if (stored !== null) setSaved(scenarioSchema.parse(JSON.parse(stored)))
+    const list = await host.registry.list(baseId)
+    setBranches(list)
+    const versions = await host.registry.versions(baseId)
+    setBases(versions)
+    setBase(old => versions.some(v => v.versionId === old) ? old : versions[0]?.versionId ?? '')
+    setChoices((await Promise.all(list.filter(b => !b.parentBranchId).map(async branch =>
+      (await host.registry.versions(branch.modelId)).map(version => ({ branch, version }))))).flat())
+  }
+  async function save() {
+    if (!name.trim()) throw new Error('Name the saved version first.')
+    const id = branchId ? baseId + '~' + branchId : baseId
+    await session.drain()
+    const line = await host.open(id)
+    if (!line) throw new Error('The active option is not available.')
+    const head = await line.store.head()
+    await host.registry.saveVersion({ modelId: id, revision: head.revision, name: name.trim(), savedBy: userId })
+    await session.drain()
+    setName('')
+    await refresh()
+  }
+  async function review() {
+    clear()
+    await session.drain()
+    const pin = bases.find(v => v.versionId === base)
+    if (!pin) throw new Error('Save and select a Main base version.')
+    const selected = Object.entries(picked).filter(([, group]) => group.trim())
+    if (!selected.length || selected.length > 12) throw new Error('Select between one and twelve saved options.')
+    const options = await Promise.all(selected.map(([key, group]) => {
+      const choice = choices.find(c => c.version.versionId === key)
+      if (!choice) throw new Error('A selected version is no longer available.')
+      return localScenarioOption(host, baseId, group, choice.version)
+    }))
+    const baseline = (await exactLocalVersion(host, pin, baseId)).snapshot
+    if (options.some(o => o.branch.baseRevision !== pin.revision || o.branch.parentBranchId))
+      throw new Error('Each option must descend directly from the selected Main base.')
+    const all = [{ name: 'Main · ' + pin.name, model: baseline },
+      ...options.map(o => ({ name: o.group + ' · ' + o.branch.name + ' / ' + o.version.name, model: o.snapshot }))]
+    const result = previewDesignScenario(baseline, pin, options)
+    if (result.ok) all.push({ name: 'Combined scenario', model: result.model })
+    setRows(all.map(row => ({ ...row, metrics: scenarioMetrics(row.model) })))
+    setPreview(result)
+  }
+  function saveScenario() {
+    if (!studyName.trim() || !preview?.ok) throw new Error('Preview a valid named scenario first.')
+    const stored = localStorage.getItem(storageKey)
+    const latest = stored === null ? [] : scenarioSchema.parse(JSON.parse(stored))
+    if (latest.some(item => item.name === studyName.trim())) throw new Error('Choose a new scenario name to preserve the prior decision.')
+    const next = scenarioSchema.parse([...latest, {name:studyName.trim(), base, picked, rationale}])
+    localStorage.setItem(storageKey, JSON.stringify(next))
+    setSaved(next)
+  }
+  async function exportIfc(row: Comparison) {
+    const writer = appliedIfc(ifcExport, baseId, () => undefined)
+    // Preview gets a distinct export identity; it is not a branch or a saved model.
+    const head = row.name === 'Combined scenario' ? { ...row.model, modelId: baseId + '~scenario-' + crypto.randomUUID() } : row.model
+    bindPinnedPacks(head)
+    const file = await writer.download(head)
+    const anchor = document.createElement('a')
+    anchor.href = file.url
+    anchor.download = file.name
+    anchor.click()
+  }
+  const activeName = branches.find(b => b.branchId === branchId)?.name ?? 'Main'
+  const eligible = choices.filter(c => c.branch.baseRevision === bases.find(v => v.versionId === base)?.revision)
+  return <Dialog open={open} onOpenChange={value => {
+    if (busy) return
+    setOpen(value)
+    if (value) void run(refresh)
+  }}>
+    <DialogTrigger asChild><Button variant="ghost" size="sm" disabled={locked} aria-label="Design options and scenarios" title="Design options and scenarios">
+      <Layers /><span className="hidden xl:inline">Options</span>
+    </Button></DialogTrigger>
+    <DialogContent className="flex max-h-[88dvh] w-[min(96vw,76rem)] max-w-none flex-col overflow-y-auto">
+      <DialogHeader><DialogTitle>Design options and scenarios</DialogTitle>
+        <DialogDescription>Use native branches for isolated design edits. Compare exact saved versions; scenario previews never change Main.</DialogDescription>
+      </DialogHeader>
+      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
+      <section className="grid gap-2 rounded-md border border-(--mutiny-border) p-3 text-sm">
+        <h3 className="font-semibold">Active model · {activeName}</h3>
+        <div className="flex flex-wrap items-center gap-2">
+          <Input className="min-w-36 flex-1" aria-label="Saved version name" placeholder="Name this version" value={name} onChange={e => setName(e.target.value)} />
+          <Button disabled={locked || busy || !name.trim()} onClick={() => void run(save)}>Save version</Button>
+          <Button variant="outline" disabled={busy} onClick={() => void run(refresh)}>Refresh versions</Button>
+        </div>
+        <p className="text-xs text-muted-foreground">Save Main first, then create each alternative from that revision using the existing Branch picker. Open and edit alternatives normally; save a named version when ready.</p>
+        <div className="flex flex-wrap gap-1">
+          {[{ branchId: null, name: 'Main' }, ...branches].map(b => <Button key={b.branchId ?? 'main'} variant={branchId === b.branchId ? 'default' : 'outline'} size="sm" disabled={busy || locked || b.branchId === branchId}
+            onClick={() => void run(async () => { await session.drain(); location.assign(withBranch(location.href, b.branchId)) })}>{b.name}</Button>)}
+        </div>
+      </section>
+      <section className="grid gap-2 rounded-md border border-(--mutiny-border) p-3 text-sm">
+        <h3 className="font-semibold">Build a scenario</h3>
+        {saved.length > 0 && <label className="grid gap-1">Saved scenarios<NativeSelect aria-label="Reopen scenario" value="" disabled={busy} onChange={e => {
+          const item = saved.find(s => s.name === e.target.value)
+          if (item) { setStudyName(item.name); setBase(item.base); setPicked(item.picked); setRationale(item.rationale); clear() }
+        }}><option value="">Reopen a saved selection</option>{saved.map(s => <option key={s.name}>{s.name}</option>)}</NativeSelect></label>}
+        <label className="grid gap-1">Frozen Main version<NativeSelect aria-label="Frozen Main version" value={base} disabled={busy} onChange={e => { setBase(e.target.value); setPicked({}); clear() }}>
+          <option value="">Select version</option>{bases.map(v => <option key={v.versionId} value={v.versionId}>{v.name} · r{v.revision}</option>)}
+        </NativeSelect></label>
+        {!eligible.length && <p className="text-muted-foreground">No saved direct options at this revision yet.</p>}
+        {eligible.map(({ branch, version }) => <div className="flex flex-wrap items-center gap-2" key={version.versionId}>
+          <span className="min-w-48 flex-1">{branch.name} · {version.name} (r{version.revision})</span>
+          <Input aria-label={'Option set for ' + version.name} placeholder="Option set e.g. Drainage" className="w-52" disabled={busy} value={picked[version.versionId] ?? ''}
+            onChange={e => { setPicked(old => ({ ...old, [version.versionId]: e.target.value })); clear() }} />
+        </div>)}
+        <p className="text-xs text-muted-foreground">Name the option set to include a version. One option per set; shared-record edits require native merge review.</p>
+        <Button disabled={busy || locked || !base || !Object.values(picked).some(s => s.trim())} onClick={() => void run(review)}>Compare and preview scenario</Button>
+      </section>
+      {rows.length > 0 && <section className="grid gap-2 text-sm">
+        <h3 className="font-semibold">Comparison of measured model evidence</h3>
+        <ScenarioPlans rows={rows} />
+        {preview && !preview.ok && <p role="alert">{preview.reason} Individual options remain available for review.</p>}
+        <div className="overflow-x-auto"><table className="w-full border-collapse text-left text-xs">
+          <thead><tr><th className="p-2">Metric</th>{rows.map(r => <th className="p-2" key={r.name}>{r.name}</th>)}</tr></thead>
+          <tbody>{([
+            ['Civil corridors', (r: Comparison) => fmt(r.metrics.corridorCount)],
+            ['Alignment length (m)', (r: Comparison) => fmt(r.metrics.alignmentLengthM)],
+            ['Pavement plan area (m²)', (r: Comparison) => fmt(r.metrics.pavementAreaM2)],
+            ['Pavement volume (m³)', (r: Comparison) => fmt(r.metrics.pavementVolumeM3)],
+            ['Geometry findings (screen)', (r: Comparison) => fmt(r.metrics.designFindings)],
+            ['Drainage assessment', (r: Comparison) => r.metrics.drainage],
+          ] as const).map(([label, fn]) => <tr key={label} className="border-t border-(--mutiny-border)"><th className="p-2 font-medium">{label}</th>{rows.map(r => <td key={r.name} className="p-2">{fn(r)}</td>)}</tr>)}
+            {[...new Set(rows.flatMap(r => r.metrics.records.map(([k]) => k)))].map(kind => <tr key={kind} className="border-t border-(--mutiny-border)"><th className="p-2 font-normal">{kind} records</th>{rows.map(r => <td key={r.name} className="p-2">{r.metrics.records.find(([k]) => k === kind)?.[1] ?? 0}</td>)}</tr>)}
+            <tr><th className="p-2">Deliverable</th>{rows.map(r => <td key={r.name} className="p-2"><Button size="sm" variant="outline" disabled={busy || locked} onClick={() => void run(() => exportIfc(r))}>IFC 4.3</Button></td>)}</tr>
+          </tbody></table></div>
+        <p className="text-xs text-muted-foreground">Quantities are corridor-only; overlaps, linked IFC, clash checks, earthworks, programme, cost and carbon are not verified in this comparison.</p>
+        <Input aria-label="Scenario name" placeholder="Name scenario to retain the exact selection" value={studyName} onChange={e => setStudyName(e.target.value)} />
+        <Button variant="outline" disabled={busy || !preview?.ok || !studyName.trim()} onClick={() => void run(async () => saveScenario())}>Save scenario locally</Button>
+        <Input aria-label="Decision rationale" placeholder="Record preferred scenario rationale and open questions" value={rationale} onChange={e => setRationale(e.target.value)} />
+        <Button variant="outline" disabled={busy || !preview?.ok || !rationale.trim()} onClick={() => {
+          if (preview?.ok) download(JSON.stringify({ status: 'reviewed_preview_only', receipt: preview.receipt, rationale, metrics: rows.map(r => ({ name: r.name, ...r.metrics })) }, null, 2), 'design-scenario-review.json')
+        }}>Export decision record (not approval)</Button>
+      </section>}
+      <section className="grid gap-2 rounded-md border border-(--mutiny-border) p-3 text-sm">
+        <h3 className="font-semibold">AlignFinder · concept candidates</h3>
+        <p className="text-xs text-muted-foreground">Import AlignFinder Geometry JSON to compare route length, grade feasibility and outstanding findings. Approximate WGS84 concept geometry is not inserted into the engineering model.</p>
+        <Input type="file" accept=".json,application/json" aria-label="Import AlignFinder Geometry JSON" disabled={busy} onChange={e => {
+          const file = e.target.files?.[0]; e.target.value = ''
+          if (file) void run(async () => { const data = readAlignFinderEvidence(await file.text()); setEvidence(old => [...old, data].slice(-12)) })
+        }} />
+        <Input type="file" accept=".json,application/json" aria-label="Import AlignFinder Estimate JSON" disabled={busy} onChange={e => {
+          const file = e.target.files?.[0]; e.target.value = ''
+          if (file) void run(async () => setEstimates(readAlignFinderEstimate(await file.text())))
+        }} />
+        {estimates && <div className="overflow-x-auto"><table className="w-full text-left text-xs"><thead><tr><th>AlignFinder option</th><th>Direct subtotal (£)</th><th>Material carbon (kgCO₂e)</th></tr></thead><tbody>
+          {estimates.options.map((option, i) => <tr key={i} className="border-t border-(--mutiny-border)"><td className="p-2">{option.name}</td><td>{option.estimate?.status === 'partial' ? fmt(option.estimate.cost ?? null) : 'Not measured'}</td><td>{option.estimate?.status === 'partial' ? fmt(option.estimate.carbonKg ?? null) : 'Not measured'}</td></tr>)}
+        </tbody></table><p className="text-xs text-muted-foreground">Imported partial concept estimates using AlignFinder's catalogue and assumptions, not a MutinyBIM cost estimate.</p></div>}
+        {evidence.map((candidate, i) => <div key={i} className="flex flex-wrap gap-3 border-t border-(--mutiny-border) pt-2">
+          <strong>Candidate {i + 1}</strong><span>{fmt(candidate.length_m)} m</span><span>{candidate.strategic ? 'Strategic' : 'Local'}</span>
+          <span>Grade {candidate.grade_feasible ? 'feasible (concept)' : 'unresolved'}</span><span>{candidate.issues.length} findings</span>
+          <span className="text-xs">{candidate.projection}</span>
+          <Button variant="ghost" size="sm" onClick={() => setEvidence(old => old.filter((_, n) => n !== i))}>Remove</Button>
+        </div>)}
+      </section>
+    </DialogContent>
+  </Dialog>
+}

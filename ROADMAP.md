@@ -85,3 +85,9 @@ Larger work for discipline experts:
 
 Anything that needs the kernel to grow is labelled `kernel gap`. A maintainer
 pairs on those.
+
+### Civil optioneering
+
+See [Civil Design Options and Scenarios](docs/CIVIL-ROADMAP.md#design-options-and-scenarios--1-january-2027)
+for the standalone trial, AlignFinder exchange boundary and outstanding hosted,
+coordination, appraisal and issuance gates.

@@ -543,3 +543,76 @@ Run Jest with `--runInBand --runTestsByPath` against the relevant tests below. P
 - **bim-editor** · `civil-road-network.test.tsx`, `civil-local-store.test.ts`, `edit-access.test.ts`, `document-tabs-ui.test.tsx`, `civil-native-panels.test.tsx`, `civil-workspace.test.tsx`, `civil-native-tools.test.tsx`.
 - **bim-pack-civil** · `mixed-road-network.test.ts`, `shared-road-stations.test.ts`, `junction-seams.test.ts`, `road-junctions.test.ts`, `roads.test.ts`, `alignment-design.test.ts`, `civil-exchange.test.ts`, `horizontal-design.test.ts`, `vertical-design.test.ts`, `corridor-geometry.test.ts`, `project-landxml.test.ts`, `connected-junction.test.ts`, `c5v-pack.test.ts`.
 - **bim-ifc** · `road-alignment-export.test.ts`, `civil-corridor-export.test.ts`, `civil-road-export.test.ts`, `alignment-kinds.test.ts`, `alignment-boundaries.test.ts`, `site-safety-zones-ifc.test.ts`.
+
+## Design options and scenarios · 1 January 2027
+
+Both Civil branches were reviewed at `78e891828881462e0755280089ecb9b1872bbada`.
+The native stack already has branch/saved-version isolation, exact-plan option
+evidence, catalog and selection adapters, ordered variants, visual branch
+comparison, and a thermal option comparison/scripting API. See
+[Natively reviewing options](NATIVE-DESIGN-OPTIONS.md) and
+[ordered variants](ORDERED-SAVED-VARIANTS.md). Do not introduce a separate
+authoritative model/history store.
+
+The standalone Civil test bed adds **Options** to the model toolbar, using
+native branch histories. Save Main, use the Branch picker to fork from that
+revision, save named option versions, select a frozen Main version and enter
+an option-set name for each selected saved option. Compare individual options,
+preview a conservative combination, save its selection in browser-local storage,
+or export a decision record. Main is not modified. A native merge review remains
+necessary to make a preferred branch part of Main.
+
+| Phase | Status / delivered | Remaining gates |
+| --- | --- | --- |
+| 1 Core | Shared kernel preview with pinned base/branch checks, distinct option sets, bounded changes, overlap refusal and native landing validation in memory only. | Hosted permissions, persistent project-wide catalog and revision/merge policy. |
+| 2 Manager | Local Civil test-bed dialog; native branch switching and named versions; retained local selections. | Shared editor host integration, primary/archive option metadata, collaboration, concurrent catalog edits. |
+| 3 Dependencies | Option isolation uses normal Civil commands. Mill Lane R08 left junction radius 6.2 → 7.2 m regenerated Dale Road and Mill Lane on the option alone. | Verify dependent systems across combined scenarios including live drainage, external target strings and multi-pack regeneration; no cross-discipline coordination guarantee. |
+| 4 Visualisation | Same-origin side-by-side corridor envelopes and overlay; existing native branch comparison available for 3D. | Dedicated simultaneous full-geometry 3D views and linked IFC comparisons. |
+| 5 Scenarios | Select one saved alternative per named set; combined detached preview for nonoverlapping record edits; refuse connection/settings changes or overlapping records. | Conflict-aware full combinations, multi-scenario appraisal and host persistence. |
+| 6 Appraisal | Measured corridor length, pavement plan area/volume, geometry findings, drainage currency and record counts. AlignFinder Geometry and Estimate JSON import for concept candidate evidence. | Ground/earthworks, hydraulics, clashes, standard compliance, full model quantities, independently sourced cost/carbon rates; no invented values. |
+| 7 Deliverables | Exact pinned options and detached preview use the existing IFC writer; review JSON exports exact selected pins. | Option-specific sheet/schedule publishing, independent IFC round trips and controlled delivery. |
+| 8 CDE | Review JSON explicitly marked preview only, rationale retained separately from model approval. | MutinyCDE authenticated integration, workflow, programme linkage and immutable approvals. |
+
+AlignFinder v0.11.3.7 current public application was inspected. Its bounded
+heading-aware A* route search, exclusion/weighting, terrain provenance,
+mandatory nodes, crossing optimisation, geometry checks, earthworks and
+catalogue estimate workspaces inform the next phases. Geometry JSON uses
+longitude/latitude and concept formation elevation in an approximate local
+projection. Do not silently convert it to the site's engineering CRS or treat
+it as survey data. Estimate JSON is partial direct cost and material carbon,
+not a verified project estimate. Imported evidence is kept in the dialog and
+never modifies the live model. Route generation and validated CRS transfer are
+subsequent integration gates.
+
+### Mill Lane R08 focused evidence
+
+Disposable synthetic Proposed seed, revision 1, with two corridor records.
+Main and untouched branch retained radius 6.2 m, while option revision 2 used
+7.2 m. A separate drainage study branch added an independent concept catchment
+record. The combined preview contained both changes while Main remained
+unchanged. No storm hydraulic assessment was present, so no hydraulic claim.
+
+| Metric | Main | Road option / combined |
+| --- | ---: | ---: |
+| Alignment length (m) | 316.429 | 316.429 |
+| Corridor plan area (m²) | 2445.012 | 2447.885 |
+| Pavement volume (m³) | 1161.381 | 1162.745 |
+
+Four IFC4.3 serializations (Main, edited road, untouched control, combined)
+were generated and parsed without dangling STEP references or exporter
+warnings. Branch identity changes the IFC bytes, so byte differences alone
+are not evidence of geometry changes. Compare measured corridor geometry and
+independent reader evidence separately. This is synthetic concept data, not
+a production engineering or programme approval.
+
+The first focused Jest run passed 17 tests in four suites (scenario kernel,
+AlignFinder geometry import, corridor dependencies, IFC cache isolation).
+Full package typecheck was terminated by the environment (exit 137).
+Hosted multi-user authorization, full script discovery, Showcase and local MCP
+round-trip, and physical GPU 3D remain required before full feature release.
+
+Reproduce with `node --import tsx scripts/check-mill-lane-scenario.ts /path/to/model.json /path/to/disposable-output`.
+The IFC point-list/triangulated-face-set entity signatures matched exactly for
+Main and unchanged control and differed for the radius edit; the edited and
+combined scenario mesh signatures matched. This comparison excludes IFC
+metadata; it is not a desktop application acceptance test.
