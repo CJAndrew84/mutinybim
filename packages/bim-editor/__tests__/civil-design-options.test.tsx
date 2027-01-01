@@ -19,7 +19,7 @@ async function sessionForTest(): Promise<Awaited<ReturnType<typeof openLocal>>> 
   const model: ModelState = { modelId: 'mill-lane-proposed', revision: asRevision(0), elements: {}, connections: [], settings: DEFAULT_SETTINGS }
   const host = await InMemoryBranchHost.start(model)
   return {
-    model, host, slot: 'qa-design-options',
+    model, host, slot: 'qa-design-options', geographicEvidence: [],
     drain: () => host.drain(),
     drainForBackup: () => host.drain(),
     saveStatus: () => 'idle',

@@ -106,3 +106,8 @@ and the [Civil consolidation release gate](docs/CIVIL-ROADMAP.md#alignfinder-sou
   direct evidence/checked local-road transfer replace the embedded AlignFinder UI.
   Full specialist controls, arbitrary geographic studies, rail promotion and
   mobile hardware verification remain open; see [Civil roadmap](docs/CIVIL-ROADMAP.md).
+- **Civil native geographic projects (2027-01-01):** open selected results in
+  a separate native workspace as isolated editable alignment options on sampled
+  existing terrain. Evidence-only comparison no longer implies model insertion.
+  Road/rail corridors, surveyed CRS, and primary viewer centreline 3D remain
+  follow-up gates.

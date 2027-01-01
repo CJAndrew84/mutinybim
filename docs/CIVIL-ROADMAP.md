@@ -802,3 +802,22 @@ a bounded CPU-projected 3D terrain mesh, with working orbit/elevation/zoom and r
 visibility rather than a blank canvas. The browser's Chesterfield output also
 reported one unresolved vertical finding for each alternative: none can be
 promoted without further refinement. No device-specific mobile certification.
+
+### Open geographic options in native Civil — 1 January 2027
+
+"Add comparison evidence" is evidence-only. "Open selected options in Civil
+workspace" now creates a separate locally stored concept project with native
+approximate existing DEM terrain, original geographic evidence and one isolated
+saved native alignment branch per selected candidate. Main remains terrain-only.
+The active workspace is not modified. Native centreline plan and vertical
+profile use the original solver stations (coincident points deduplicated; long
+routes split at native command limits with continuous chainage). Strategic
+rail and unresolved road options remain editable concept alignments, not
+engineered corridor solids or approved railway geometry. Geography uses the
+study's approximate local projection, not surveyed OSGB or engineering datum.
+Native scenario plans and metrics now report native centreline lengths separately
+from corridor lengths. Main 3D shows terrain, not yet concept centreline solids.
+
+Real-data test `node --import tsx scripts/check-geographic-workspace.ts` created
+and reopened all six branches: Chesterfield 2/1/1 native alignment parts,
+HS2 9/9/5 parts; native terrain was present in each option.

@@ -103,6 +103,15 @@ export async function importLocal(file: File): Promise<string> {
   return slot
 }
 
+/** Persist a completely prepared standalone geographic study, never replacing a
+ * model or a branch in the currently open workspace. */
+export async function createGeographicWorkspace(host: InMemoryBranchHost, geographicEvidence: readonly string[]): Promise<string> {
+  const slot=crypto.randomUUID(),db=await database();
+  try { await put(db,slot,0,JSON.stringify({...await host.snapshot(),geographicEvidence})); }
+  finally { db.close(); }
+  return slot;
+}
+
 export async function openLocal(onFailure: (error: unknown) => void) {
   const requested = new URLSearchParams(location.search).get('workspace')
   if (requested && !z.uuid().safeParse(requested).success) throw new Error('Invalid local workspace.')
@@ -119,6 +128,8 @@ type SaveStatus = 'idle' | 'saving' | 'saved' | 'failed'
 
 async function openSession(db: IDBDatabase, slot: string, first: ModelState | undefined, onFailure: (error: unknown) => void) {
   const { version, snapshot } = await fetchSlot(db, slot, first?.modelId)
+  const parsedEvidence=z.array(z.string().max(20_000_000)).max(4).safeParse(snapshot?Reflect.get(snapshot,"geographicEvidence"):undefined)
+  const geographicEvidence:readonly string[]=parsedEvidence.success?parsedEvidence.data:[]
   let model: ModelState | undefined = snapshot?.main.head ?? first
   if (!model) throw new Error('This link points to a model stored in another browser. Open the site model or import a local JSON file.')
   // Upgrade only the connected example. The immutable source files, history,
@@ -147,7 +158,7 @@ async function openSession(db: IDBDatabase, slot: string, first: ModelState | un
     if (status === 'failed') return writing
     update('saving')
     const attempt = writing.then(async () => {
-      await put(db, slot, current, JSON.stringify(await host.snapshot()))
+      await put(db, slot, current, JSON.stringify({...await host.snapshot(),geographicEvidence}))
       current++
     })
     writing = attempt
@@ -165,7 +176,7 @@ async function openSession(db: IDBDatabase, slot: string, first: ModelState | un
   host.onChange(what => { if (what === 'records') void save() })
   const drain = async () => { await host.drain(); await writing }
   return {
-    model, host, slot, drain,
+    model, host, slot, drain, geographicEvidence,
     saveStatus: (): SaveStatus => status,
     subscribeSave(notify: () => void) {
       subscribers.add(notify)

@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { DEFAULT_SETTINGS } from '@permitzip/bim-kernel'
 import { civilProjectJson, readCivilProject } from '@permitzip/bim-pack-civil/ui'
-import { openLocal } from '../demo/civil-static/store'
+import { openLocal, createGeographicWorkspace } from '../demo/civil-static/store'
 
 const seed = { modelId: 'civil-project', revision: 0, elements: {}, connections: [], settings: DEFAULT_SETTINGS }
 const raw = JSON.stringify({
@@ -123,4 +123,22 @@ it.each(['stale', 'quota', 'orphan'] as const)('rejects %s writes and allows onl
   expect(restored.revision).toBe(1)
   expect(session.saveStatus()).toBe('failed')
   expect(db.slot).toEqual(before)
+})
+
+
+it('creates and reopens a separate geographic snapshot with original evidence, preserving it after native edits', async () => {
+  const state=browser()
+  const initial=await openLocal(jest.fn())
+  const evidence=['{"concept_only":true,"source":"geographic test"}']
+  const slot=await createGeographicWorkspace(initial.host,evidence)
+  const previous=location.href
+  try {
+    history.replaceState(null,'','/?workspace='+slot)
+    const reopened=await openLocal(jest.fn())
+    expect(reopened.slot).toBe(slot)
+    expect(reopened.geographicEvidence).toEqual(evidence)
+    await addLevel(reopened,'L2')
+    await reopened.drain()
+    expect(JSON.parse(String(state.slot.snapshots)).geographicEvidence).toEqual(evidence)
+  } finally { history.replaceState(null,'',previous) }
 })

@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { ModelState } from '@permitzip/bim-kernel'
-import { listCorridors, previewCorridor, designChecks, readStormDesign, routeGround, routeGroundOptions, sampleFormation, networkClearances } from '@permitzip/bim-pack-civil/ui'
+import { pathLength, type ModelState } from '@permitzip/bim-kernel'
+import { alignmentPath, listCorridors, previewCorridor, designChecks, readStormDesign, routeGround, routeGroundOptions, sampleFormation, networkClearances } from '@permitzip/bim-pack-civil/ui'
 
 /** Compare quantities only where the model's existing geometry engine measured
  * them. Cost, carbon and regulatory compliance are deliberately not invented. */
 export function scenarioMetrics(model: ModelState) {
   const roads = listCorridors(model)
+  const nativePaths=Object.values(model.elements).flatMap(e=>{const a=alignmentPath(model.elements,e.id);return a?[a.path]:[];})
   const reports = roads.map(road => previewCorridor(road.design, model))
   const sum = (fn: (r: typeof reports[number]) => number) => reports.length ? reports.reduce((n, r) => n + fn(r), 0) : null
   const byKind = new Map<string, number>()
@@ -30,7 +31,7 @@ export function scenarioMetrics(model: ModelState) {
   const clearances=runCount>0?networkClearances(model):null
   return {
     modelId: model.modelId, revision: model.revision,
-    corridorCount: roads.length, alignmentLengthM: sum(r => r.lengthMm / 1000),
+    corridorCount: roads.length, nativeAlignmentLengthM:nativePaths.length?nativePaths.reduce((total,path)=>total+pathLength(path)/1000,0):null, alignmentLengthM: sum(r => r.lengthMm / 1000),
     pavementAreaM2: sum(r => r.planAreaM2), pavementVolumeM3: sum(r => r.volumeM3),
     formationCutM3: formation?.cutM3??null, formationFillM3: formation?.fillM3??null,
     utilityCrossings: clearances?.length??null, utilityClearanceFindings: clearances?.filter(c=>c.status!=='clear').length??null,

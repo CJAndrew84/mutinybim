@@ -4,12 +4,13 @@ import { Layers } from 'lucide-react'
 import { z } from 'zod'
 import { Button, Input, NativeSelect } from '@permitzip/bim-ui'
 import { type BranchRef, type SavedVersion, type ModelState } from '@permitzip/bim-kernel'
-import { readAlignFinderEvidence, readAlignFinderEstimate, type AlignFinderEvidence, type AlignFinderEstimate } from '@permitzip/bim-pack-civil/ui'
+import { readAlignFinderEvidence, readAlignFinderEstimate, type GeographicStudy, type GeographicRoute, type AlignFinderEvidence, type AlignFinderEstimate } from '@permitzip/bim-pack-civil/ui'
 import { previewRegisteredScenario as previewDesignScenario } from '@permitzip/bim-sync'
 import type { EditorIfcExportPort } from '@permitzip/bim-editor-host'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '../../src/ui/dialog'
 import { withBranch } from '../../src/contracts/building-model/branch-href'
-import type { openLocal } from './store'
+import { createGeographicWorkspace, type openLocal } from './store'
+import { geographicProject } from './geographic-project'
 import { exactLocalVersion, localScenarioOption } from './scenario-history'
 import { scenarioMetrics } from './scenario-metrics'
 import { RouteOptions } from './RouteOptions'
@@ -91,7 +92,14 @@ function DesignOptionsPanel({ session, branchId, userId, locked, ifcExport }: De
   const [saved, setSaved] = useState<readonly SavedScenario[]>([])
   const [estimates, setEstimates] = useState<AlignFinderEstimate>()
   const storageKey = 'mutiny-scenarios-v1:' + session.slot
-  const [evidence, setEvidence] = useState<readonly AlignFinderEvidence[]>([])
+  const [evidence, setEvidence] = useState<readonly AlignFinderEvidence[]>(()=>{try {return session.geographicEvidence.map(readAlignFinderEvidence);}catch{return [];}})
+  async function openGeographicWorkspace(study:GeographicStudy,routes:readonly GeographicRoute[]){
+    await session.drain();
+    const result=await geographicProject(study,routes,crypto.randomUUID(),userId);
+    const slot=await createGeographicWorkspace(result.host,result.branches.map(b=>b.evidence));
+    const first=result.branches[0];if(!first)throw new Error("No option was created.");
+    location.assign(withBranch("/?workspace="+encodeURIComponent(slot),first.branch.branchId));
+  }
   const clear = () => { setRows([]); setPreview(undefined); setPreferred('') }
   const run = async (task: () => Promise<void>) => {
     setBusy(true); setError('')
@@ -178,7 +186,7 @@ function DesignOptionsPanel({ session, branchId, userId, locked, ifcExport }: De
       <DialogHeader><DialogTitle>Design options and scenarios</DialogTitle>
         <DialogDescription>Use native branches for isolated design edits. Compare exact saved versions; scenario previews never change Main.</DialogDescription>
       </DialogHeader>
-      <GeographicOptions busy={busy} onEvidence={json=>setGeographicTransfer(old=>({json,sequence:(old?.sequence??0)+1}))} onCompare={json=>void run(async()=>setEvidence(old=>[...old,readAlignFinderEvidence(json)].slice(-12)))}/>
+      <GeographicOptions busy={busy} onEvidence={json=>setGeographicTransfer(old=>({json,sequence:(old?.sequence??0)+1}))} onCompare={json=>{const item=readAlignFinderEvidence(json);setEvidence(old=>old.some(e=>JSON.stringify(e)===JSON.stringify(item))?old:[...old,item].slice(-12));}} onOpenWorkspace={(study,routes)=>void run(()=>openGeographicWorkspace(study,routes))}/>
       {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       <section className="grid gap-2 rounded-md border border-(--mutiny-border) p-3 text-sm">
         <h3 className="font-semibold">Active model · {activeName}</h3>
@@ -220,7 +228,8 @@ function DesignOptionsPanel({ session, branchId, userId, locked, ifcExport }: De
           <thead><tr><th className="p-2">Metric</th>{rows.map(r => <th className="p-2" key={r.name}>{r.name}</th>)}</tr></thead>
           <tbody>{([
             ['Civil corridors', (r: Comparison) => fmt(r.metrics.corridorCount)],
-            ['Alignment length (m)', (r: Comparison) => fmt(r.metrics.alignmentLengthM)],
+            ['Corridor alignment length (m)', (r: Comparison) => fmt(r.metrics.alignmentLengthM)],
+            ['Native centreline length (m)', (r: Comparison) => fmt(r.metrics.nativeAlignmentLengthM)],
             ['Pavement plan area (m²)', (r: Comparison) => fmt(r.metrics.pavementAreaM2)],
             ['Pavement volume (m³)', (r: Comparison) => fmt(r.metrics.pavementVolumeM3)],
             ['Geometry findings (configured criteria)', (r: Comparison) => fmt(r.metrics.designFindings)],
@@ -256,7 +265,7 @@ function DesignOptionsPanel({ session, branchId, userId, locked, ifcExport }: De
       <RouteOptions geographicTransfer={geographicTransfer} session={session} pin={bases.find(v=>v.versionId===base)} userId={userId} busy={busy} run={run} refresh={refresh} />
       <section className="grid gap-2 rounded-md border border-(--mutiny-border) p-3 text-sm">
         <h3 className="font-semibold">Geographic concept evidence</h3>
-        <p className="text-xs text-muted-foreground">Add native geographic options or import Geometry JSON to compare route length, grade feasibility and outstanding findings. Approximate WGS84 concept geometry is not inserted into the engineering model.</p>
+        <p className="text-xs text-muted-foreground">Add native geographic options or import Geometry JSON to compare route length, grade feasibility and outstanding findings. Evidence-only records do not insert model elements. Open selected options in Civil workspace above to create separate native concept alignments.</p>
         <Input type="file" accept=".json,application/json" aria-label="Import AlignFinder Geometry JSON" disabled={busy} onChange={e => {
           const file = e.target.files?.[0]; e.target.value = ''
           if (file) void run(async () => { const data = readAlignFinderEvidence(await file.text()); setEvidence(old => [...old, data].slice(-12)) })
