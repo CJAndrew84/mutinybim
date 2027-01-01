@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { asRevision, DEFAULT_SETTINGS, executeCommand, withUpgradePolicy, type ModelState, type Command } from "@permitzip/bim-kernel";
-import { geographicEvidence, type GeographicStudy, type GeographicRoute } from "@permitzip/bim-pack-civil/ui";
+import { geographicEvidence, geographicCorridors, type GeographicStudy, type GeographicRoute } from "@permitzip/bim-pack-civil/ui";
 import { InMemoryBranchHost, peerHas, serverProtocol } from "@permitzip/bim-sync";
 import { bindPinnedPacks } from "@permitzip/bim-editor/contracts/building-model/installed-packs";
 
@@ -55,9 +55,10 @@ export async function geographicProject(s:GeographicStudy,routes:readonly Geogra
   const base=await host.registry.saveVersion({modelId:main.modelId,revision:main.revision,name:"Approximate existing terrain",savedBy:userId});
   const branches=[];
   for(const [i,r] of routes.entries()){
-    const commands=geographicAlignmentCommands(s,r);
-    // Preflight every native command before creating the branch.
-    let checked=main;for(const cmd of commands)checked=execute(checked,cmd);
+    const formation=geographicCorridors(s,r);
+    const commands=formation.commands(levelId);
+    // Loft preflight was already performed by the shared corridor generator.
+    // The isolated workspace is persisted only after every command commits.
     const branch=await host.registry.create({baseModelId:main.modelId,baseRevision:main.revision,name:r.name+" · concept only",createdBy:userId});
     const line=await host.open(branch.modelId);if(!line)throw Error("Could not open new concept option.");
     for(const [j,command] of commands.entries()){
@@ -66,21 +67,17 @@ export async function geographicProject(s:GeographicStudy,routes:readonly Geogra
       if(result.status!=="committed")throw Error("Concept alignment command was refused: "+JSON.stringify(result));
     }
     const head=await line.store.head();
-    const version=await host.registry.saveVersion({modelId:branch.modelId,revision:head.revision,name:r.name+" · sampled concept",savedBy:userId});
-    branches.push({branch,version,evidence:geographicEvidence(s,r),count:commands.length});
+    const version=await host.registry.saveVersion({modelId:branch.modelId,revision:head.revision,name:r.name+" · native concept formation",savedBy:userId});
+    branches.push({branch,version,evidence:geographicEvidence(s,r),count:commands.length,joins:formation.joins,sourceLengthMm:formation.sourceLengthMm,lengthMm:formation.lengthMm});
   }
   // A separate visual comparison branch never changes the common terrain or
   // mutually exclusive option branches. Each candidate retains its own IDs there.
   let comparison = branches[0]!.branch;
   if(routes.length>1){
     comparison=await host.registry.create({baseModelId:main.modelId,baseRevision:main.revision,name:GEOGRAPHIC_COMPARISON,createdBy:userId});
-    const line=await host.open(comparison.modelId);if(!line)throw Error("Could not open the comparison.");
-    for(const [i,r] of routes.entries())for(const [j,cmd] of geographicAlignmentCommands(s,r).entries()){
-      const command={...cmd,id:"geographic-route-"+(i+1)+"-"+(j+1)};
-      const current=await line.store.head();
-      const result=await line.sequencer.submit({actor:{id:userId,name:"Local designer",kind:"human"},baseRevision:current.revision,idempotencyKey:id+"-comparison-"+i+"-"+j,command});
-      if(result.status!=="committed")throw Error("Comparison alignment was refused: "+JSON.stringify(result));
-    }
+    // The comparison is a read-only marker; geometry is resolved from current
+    // source branch heads by the native viewer, not duplicated in its history.
+
   }
   await host.drain();
   return {host,main,base,branches,comparison};

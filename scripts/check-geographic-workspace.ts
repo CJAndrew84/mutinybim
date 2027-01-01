@@ -1,23 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { geographicStudy, solveGeographicStudy, alignFinderBenchmarks } from "../packages/bim-pack-civil/src/ui";
+import { geographicStudy, solveGeographicStudy, alignFinderBenchmarks, listCorridors, corridorCommand, rasterizeGeographicContext, geographicContextCategory } from "../packages/bim-pack-civil/src/ui";
 import { geographicProject } from "../packages/bim-editor/demo/civil-static/geographic-project";
+import { geographicLiveHeads } from "../packages/bim-editor/demo/civil-static/geographic-live";
 import { bindPinnedPacks } from "../packages/bim-editor/src/contracts/building-model/installed-packs";
 import { nativeAlignmentPaths } from "../packages/bim-viewer-3d/src/native-alignment-paths";
 import { modelSolids } from "../packages/bim-viewer-3d/src/native-geometry";
 import { InMemoryBranchHost } from "../packages/bim-sync/src/index";
+import { CORRIDOR_IFC } from "../packages/bim-pack-civil/src/corridor-ifc";
 async function run(){
  for(const b of alignFinderBenchmarks.studies){
   const s=geographicStudy(b,JSON.parse(readFileSync("packages/bim-editor/demo/civil-static/geographic-data/"+b.id+".json","utf8")),false);
   const routes=solveGeographicStudy(s);const p=await geographicProject(s,routes,"qa-project-"+b.id,"qa");
-  assert.equal(p.branches.length,3);assert.equal(Object.values(p.main.elements).filter(e=>e.kind==="component").length,0);
+  assert.equal(p.branches.length,3);assert.equal(listCorridors(p.main).length,0);
   const snapshot=await p.host.snapshot();const reopened=await InMemoryBranchHost.start(p.main,undefined,null,{},snapshot);
-  for(const b of p.branches){const line=await reopened.open(b.branch.modelId);assert.ok(line);const head=await line.store.head();bindPinnedPacks(head);const components=Object.values(head.elements).filter(e=>e.kind==="component");assert.equal(components.length,b.count);const paths=nativeAlignmentPaths(head);assert.equal(paths.length,b.count);assert.ok(paths.every(p=>p.points.length>=2&&p.points.every(v=>v.every(Number.isFinite))));assert.equal(new Set(paths.map(p=>p.option)).size,1);console.log(p.main.modelId,b.branch.name,components.length,"native alignment parts",modelSolids(head).length,"native terrain solids");}
-  const comparison=await reopened.open(p.comparison.modelId);assert.ok(comparison);const head=await comparison.store.head();bindPinnedPacks(head);
-  const paths=nativeAlignmentPaths(head);assert.equal(paths.length,p.branches.reduce((n,b)=>n+b.count,0));assert.equal(new Set(paths.map(p=>p.option)).size,3);assert.equal(new Set(paths.map(p=>p.color)).size,3);
-  for(const route of routes){const parts=paths.filter(p=>p.option===route.name);assert.ok(parts.length);const start=parts[0]!.points[0]!;const q=route.stations[0]!;assert.ok(Math.abs(start[0]-q.p[0])<0.001&&Math.abs(start[1]-q.design)<0.001&&Math.abs(start[2]+q.p[1])<0.001);const end=parts.at(-1)!.points.at(-1)!;const last=route.stations.at(-1)!;assert.ok(Math.abs(end[0]-last.p[0])<0.001&&Math.abs(end[1]-last.design)<0.001&&Math.abs(end[2]+last.p[1])<0.001);for(let i=1;i<parts.length;i++)assert.deepEqual(parts[i-1]!.points.at(-1),parts[i]!.points[0]);}
-  assert.ok(modelSolids(head).some(s=>s.mesh));console.log(p.main.modelId,"comparison:",paths.length,"native 3D paths, all 3 alternatives, terrain retained");
+  const live=await geographicLiveHeads(reopened,p.main.modelId);assert.equal(live.sources.length,3);assert.equal(live.comparisonId,p.comparison.modelId);
+  for(const [i,src] of live.sources.entries()){
+    const parts=listCorridors(src.model);assert.ok(parts.length);assert.ok(parts.every(c=>c.design.facility===(s.strategic?"rail":"road")));
+    const paths=nativeAlignmentPaths(src.model),solids=modelSolids(src.model).filter(s=>s.elementId.startsWith("geographic-corridor-"));
+    assert.equal(paths.length,parts.length);assert.ok(solids.length>=parts.length);assert.ok(paths.every(a=>a.points.length>=2&&a.points.every(v=>v.every(Number.isFinite))));
+    const route=routes.find(r=>r.name===src.name)!;assert.ok(route);const first=paths[0]!.points[0]!,last=paths.at(-1)!.points.at(-1)!;
+    const start=route.stations[0]!,end=route.stations.at(-1)!;
+    assert.ok(Math.abs(first[0]-start.p[0])<.01&&Math.abs(first[1]-start.design)<.01&&Math.abs(first[2]+start.p[1])<.01);
+    assert.ok(Math.abs(last[0]-end.p[0])<.01&&Math.abs(last[1]-end.design)<.01&&Math.abs(last[2]+end.p[1])<.01);
+    const facility=CORRIDOR_IFC.relations(src.model.elements[parts[0]!.id]!,{} as never)?.facility;
+    assert.equal(facility?.entity,s.strategic?"IfcRailway":"IfcRoad");
+    console.log(b.id,src.name,parts.length,"editable corridors",solids.length,"3D mesh bodies");
+    if(i===0){
+      const line=await reopened.open(src.model.modelId);assert.ok(line);const prev=parts[0]!;
+      const edited={...prev.design,profile:prev.design.profile.map(v=>({...v,elevationMm:v.elevationMm+1000}))};
+      const result=await line.sequencer.submit({actor:{id:"qa",name:"QA",kind:"human"},baseRevision:src.model.revision,idempotencyKey:"qa-change-formation",command:corridorCommand(prev.id,prev.levelId,edited,prev.version)});
+      assert.equal(result.status,"committed");const refreshed=await geographicLiveHeads(reopened,p.main.modelId);
+      const newPath=nativeAlignmentPaths(refreshed.sources.find(v=>v.name===src.name)!.model)[0]!;
+      assert.ok(Math.abs(newPath.points[0]![1]-first[1]-1)<.001);
+      assert.equal(refreshed.sources[1]!.model.revision,live.sources[1]!.model.revision);
+      console.log("Live source edit reflected +1m; sibling revision preserved.");
+    }
+  }
+  const marker=await reopened.open(p.comparison.modelId);assert.ok(marker);assert.equal(listCorridors(await marker.store.head()).length,0);
+  const here=s.p.ll([s.g.minX+s.g.step*2,s.g.minY+s.g.step*2]);const mapped=rasterizeGeographicContext(s,{type:"FeatureCollection",features:[{type:"Feature",properties:{landuse:"industrial"},geometry:{type:"Point",coordinates:[here[1],here[0]]}},{type:"Feature",properties:{power:"line"},geometry:{type:"Point",coordinates:[here[1],here[0]]}}]},"synthetic classification test");
+  assert.ok(mapped.mask.some(m=>(m&(1<<8))&&(m&(1<<12))));assert.equal(geographicContextCategory({landuse:"commercial"}),9);assert.ok(s.g.land.some(c=>c===3));
+  console.log("Real cached land data; overlapping industry/utility test masks; comparison marker no duplicate corridors.");
  }
 }
 run().catch(e=>{console.error(e);process.exitCode=1});

@@ -203,6 +203,7 @@ export function axisXml(frame: Frame, design: Axis, lengthMm: number, parent?: s
     const { scale, rotationDeg } = frame;
     const elevation = (z: number) => frame.toGrid({ x: 0, y: 0, z }).z * 1000;
     const settings = {
+      facility: section.facility,
       template: section.template.map(p => ({
         offsetMm: p.offsetMm * scale, deltaMm: p.deltaMm * scale,
         ...(p.target && { target: transformTarget(p.target, scale, elevation) }),

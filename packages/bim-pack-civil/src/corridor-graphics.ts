@@ -22,7 +22,7 @@ function centreline(el: BimElement) {
 }
 
 /** A closed mesh in the viewer. File exports use the exact same faces as closed, pitched prisms. */
-export function corridorSolid(g: CorridorGeometry, depth: number, whole: boolean, bottomMm?: readonly number[]): KindSolidShape {
+export function corridorSolid(g: CorridorGeometry, depth: number, whole: boolean, bottomMm?: readonly number[], materialId: string = CIVIL_MATERIAL.asphaltPaving): KindSolidShape {
   const top = g.sections.flatMap(s => s.points);
   if (bottomMm && bottomMm.length !== top.length) throw new Error("Incomplete corridor base.");
   const bottom = top.map((p, i) => ({ ...p, z: bottomMm?.[i] ?? p.z - depth }));
@@ -56,13 +56,13 @@ export function corridorSolid(g: CorridorGeometry, depth: number, whole: boolean
   });
   return {
     ...body, form: "mesh", positionsMm: points.flatMap(p => [p.x, p.y, p.z]), indices, convex,
-    uvs: points.flatMap(p => [p.x / 4000, p.y / 4000]), materialId: CIVIL_MATERIAL.asphaltPaving,
+    uvs: points.flatMap(p => [p.x / 4000, p.y / 4000]), materialId,
   };
 }
 
 const surfaceCache = new WeakMap<BimElement, ReturnType<typeof gradingSurfaceQuery>>();
 export const CORRIDOR_KIND_ROW: ElementKindItem = {
-  kind: CORRIDOR_KIND, label: "Road corridor", nature: "physical", play: false, classId: CORRIDOR_KIND,
+  kind: CORRIDOR_KIND, label: "Civil corridor", nature: "physical", play: false, classId: CORRIDOR_KIND,
   upgrade: { newForOlderPeers: true },
   shape: {
     fields: [
@@ -149,7 +149,7 @@ export const CORRIDOR_KIND_ROW: ElementKindItem = {
     if (!r.ok) return null;
     const d = r.item.design;
     const whole = ctx.whole === true;
-    return combineRoadParts(corridorSolid(r.geometry, d.depthMm, whole),
+    return combineRoadParts(corridorSolid(r.geometry, d.depthMm, whole, undefined, d.facility==="rail"?CIVIL_MATERIAL.concreteSidewalk:CIVIL_MATERIAL.asphaltPaving),
       [...kerbStrips(d, r.geometry).map(k => corridorSolid(k, 0, whole, k.bottomMm)),
         ...assemblyGeometry(d, r.geometry).flatMap(part => part.component.kind === "kerb" ? [] :
           [corridorSolid(part.geometry, part.component.heightMm, whole)]),

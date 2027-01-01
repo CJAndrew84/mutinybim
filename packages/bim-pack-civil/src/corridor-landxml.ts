@@ -18,7 +18,7 @@ export function corridorLandXml(input: CorridorDesign, generatedAt?: Date): stri
     ...documentStart(undefined, undefined, generatedAt),
     "<Surfaces>", finishedSurfaceXml(frame, design, geometry), "</Surfaces>",
     '<Alignments name="Corridors">', axisXml(frame, design, geometry.lengthMm, undefined, undefined,
-      design.offsets?.length || design.targetSources?.length || design.template.some(t => t.target) ? design : undefined), "</Alignments></LandXML>",
+      design.facility || design.offsets?.length || design.targetSources?.length || design.template.some(t => t.target) ? design : undefined), "</Alignments></LandXML>",
   ].join("\n");
 }
 
@@ -26,6 +26,7 @@ const offsetName = z.string().trim().min(1).max(80);
 const side = z.enum(["left", "right"]);
 const offsetSchedule = z.array(z.strictObject({ stationMm: z.number(), offsetMm: z.number() })).min(1).max(500);
 const sectionSchema = z.strictObject({
+  facility: z.enum(["road","rail"]).optional(),
   targetSources: z.array(targetSourceSchema).max(16).optional(),
   template: z.array(z.strictObject({
     offsetMm: z.number(), deltaMm: z.number(),
@@ -58,7 +59,7 @@ function sectionDefaults(route: LandXmlAlignment, defaults: CorridorDesign, fram
   // An alignment import is a new design. Never inherit identifiers, links, assets or caches from either model.
   if (!route.sectionJson) return {
     template: defaults.template.map(({ offsetMm, deltaMm }) => ({ offsetMm, deltaMm })),
-    intervalMm: defaults.intervalMm, depthMm: defaults.depthMm,
+    intervalMm: defaults.intervalMm, depthMm: defaults.depthMm, facility: defaults.facility,
   };
   const section = feature(route.sectionJson, sectionSchema, "section");
   if (section.offsets && section.pointControls) throw new Error("Ambiguous LandXML offset schedules.");
@@ -73,7 +74,7 @@ function sectionDefaults(route: LandXmlAlignment, defaults: CorridorDesign, fram
     })),
     ...(section.targetSources && { targetSources: section.targetSources.map(source =>
       transformSource(source, 1 / scale, p => frame.toLocal({ x: p.x / 1000, y: p.y / 1000, z: p.z / 1000 }))) }),
-    depthMm: section.depthMm / scale, intervalMm: section.intervalMm / scale,
+    depthMm: section.depthMm / scale, intervalMm: section.intervalMm / scale, facility: section.facility,
     widths: section.widths?.map(p => ({ stationMm: p.stationMm / scale, leftMm: p.leftMm / scale, rightMm: p.rightMm / scale })),
     ...(offsets ? { offsets: offsets.map(o => ({ ...o,
       controls: o.controls.map(c => ({ stationMm: c.stationMm / scale, offsetMm: c.offsetMm / scale })),

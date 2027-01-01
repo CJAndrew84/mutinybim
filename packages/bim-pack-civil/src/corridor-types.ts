@@ -35,6 +35,8 @@ export interface TemplateTarget {
 
 export interface CorridorDesign {
   readonly name: string;
+  /** Facility type for concept formation and IFC4.3 spatial grouping. Defaults to road for earlier models. */
+  readonly facility?: "road" | "rail";
   readonly startStationMm: number;
   /** Bulge on the outgoing segment is tan(signed sweep / 4), positive anticlockwise. */
   readonly alignment: readonly { readonly xMm: number; readonly yMm: number; readonly bulge?: number; readonly transition?: { readonly lengthMm: number; readonly startCurvaturePerM: number; readonly endCurvaturePerM: number } }[];
@@ -121,6 +123,7 @@ const kerb = z.strictObject({ widthMm: z.number().min(1).max(2000), upstandMm: z
 const halfWidth = z.number().min(1).max(1e6);
 export const corridorDesignSchema: z.ZodType<CorridorDesign> = z.strictObject({
   name: z.string().trim().min(1).max(120).regex(/^[^\u0000-\u001f]+$/u, "Use a single-line corridor name."),
+  facility: z.enum(["road", "rail"]).optional(),
   startStationMm: coordinate,
   alignment: alignmentSchema,
   profile: profileSchema,

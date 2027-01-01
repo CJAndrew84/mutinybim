@@ -173,6 +173,10 @@ async function openSession(db: IDBDatabase, slot: string, first: ModelState | un
   }
   host = await InMemoryBranchHost.start(model, { schedules: kernelScheduleEvaluator(), meetingVoice: false }, null, {},
     snapshot ? { ...snapshot, main: { ...snapshot.main, head: model } } : undefined, { save })
+  if(model.modelId.includes("-concept-")){
+    const comparison=(await host.registry.list(model.modelId)).find(b=>b.name==="All alternatives · concept comparison");
+    if(comparison){const line=await host.open(comparison.modelId);line?.sequencer.setWriteGate(()=>"Live comparison is read-only. Select an individual option branch to edit its corridor.");}
+  }
   host.onChange(what => { if (what === 'records') void save() })
   const drain = async () => { await host.drain(); await writing }
   return {

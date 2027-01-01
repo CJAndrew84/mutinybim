@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { pathPieces, profileElevationAt, spiralAt, type ModelState, type ElementId } from "@permitzip/bim-kernel";
+import { pathPieces, profileElevationAt, spiralAt, kindRowOf, withModelInForce, type ModelState, type ElementId } from "@permitzip/bim-kernel";
 import { kernelToScene, type Vec3Tuple } from "./coords";
 
 export interface NativeAlignmentPath {
@@ -15,6 +15,14 @@ export interface NativeAlignmentPath {
 export function nativeAlignmentPaths(model: ModelState): NativeAlignmentPath[] {
   const result: NativeAlignmentPath[] = [];
   for (const el of Object.values(model.elements)) {
+    if (el.id.startsWith("geographic-corridor-")) {
+      const geometry=withModelInForce(model.modelId,()=>kindRowOf(el.kind)?.shape?.polyline3d?.(el,model.elements));
+      if(geometry?.length){
+        const name=String(Reflect.get(el,"name")??el.id),option=name.split(" · ")[0]??name;
+        result.push({id:el.id,name,option,color:conceptColor(option),points:geometry.map(p=>kernelToScene(p.x,p.y,p.z))});
+      }
+      continue;
+    }
     if (el.kind !== "component" || el.classId !== "civil.alignment" || !el.id.startsWith("geographic-route-") || el.placement?.kind !== "path") continue;
     const path = el.placement;
     const level = model.elements[path.levelId];
@@ -32,8 +40,10 @@ export function nativeAlignmentPaths(model: ModelState): NativeAlignmentPath[] {
       station += piece.lengthMm;
     }
     const option=el.typeName.split(" · ")[0] ?? el.typeName;
-    const color=option==="Balanced"?"#38bdf8":option==="Environment-led"?"#a3e635":option==="Geometry-led"?"#fb923c":"#e879f9";
+    const color=conceptColor(option);
     result.push({id:el.id,name:el.typeName,option,color,points});
   }
   return result;
 }
+
+export const conceptColor=(name:string)=>name==="Balanced"?"#38bdf8":name==="Environment-led"?"#a3e635":name==="Geometry-led"?"#fb923c":"#e879f9";

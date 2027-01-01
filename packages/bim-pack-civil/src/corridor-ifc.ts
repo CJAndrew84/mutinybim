@@ -58,7 +58,7 @@ function sampledLevels(profile: CorridorDesign["profile"]) {
 }
 
 export const CORRIDOR_IFC: IfcRelationRow = {
-  id: "civil.corridor_layout", label: "Road and alignment", kinds: [CORRIDOR_KIND],
+  id: "civil.corridor_layout", label: "Civil facility and alignment", kinds: [CORRIDOR_KIND],
   relations(el) {
     const record = decodeCorridor(el);
     if (!record.ok) throw new Error(record.reason);
@@ -76,6 +76,6 @@ export const CORRIDOR_IFC: IfcRelationRow = {
         axes.push(sampled ? { ...layout, vertical: sampledLevels(profile) } : layout);
       } else strings.push(path);
     }
-    return { objects: [], relations: [], facility: { entity: "IfcRoad", name, axes, strings } };
+    return { objects: [], relations: [], facility: { entity: record.item.design.facility === "rail" ? "IfcRailway" : "IfcRoad", name, axes, strings } };
   },
 };

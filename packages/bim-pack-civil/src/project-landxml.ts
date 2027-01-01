@@ -56,7 +56,7 @@ export function designsLandXml(designs: readonly CorridorDesign[], options: Desi
     reserveRoadName(alignmentNames, design.name);
     const g = buildCorridor(design);
     const road = { design, geometry: g, withSurface: options.includeSurfaces !== false };
-    axes.push(axisXml(frame, design, g.lengthMm, undefined, road));
+    axes.push(axisXml(frame, design, g.lengthMm, undefined, road, design.facility ? design : undefined));
     roads.push(roadwayXml(frame, road));
     if (road.withSurface) {
       reserveRoadName(surfaceNames, design.name);

@@ -875,6 +875,7 @@ export class ModelViewer3D {
   private referenceMaterialFrames = 0;
   private readonly nativeRoot = new THREE.Group();
   private readonly nativeAlignmentRoot = new THREE.Group();
+  private readonly geographicReviewRoot = new THREE.Group();
   /** Placement / move preview: drawn over the model, never picked. */
   private readonly ghostRoot = new THREE.Group();
   private readonly positionPreviewRoot = new THREE.Group();
@@ -1207,7 +1208,7 @@ export class ModelViewer3D {
     // The scene and the model's drawings stay where they are put, so a frame doesn't work out thousands of places again.
     this.scene.matrixAutoUpdate = this.nativeRoot.matrixAutoUpdate = false;
     this.visualAssetRoot.name = "visual-asset-root";
-    this.scene.add(this.referenceRoot, this.nativeRoot, this.nativeAlignmentRoot, this.visualAssetRoot, this.siteContextRenderer.group, this.tufts.group, this.nearFiles.group, this.surfaceDecalRenderer.group, this.planarReflectionController.group, this.markerRoot, this.ghostRoot, this.positionPreviewRoot, this.walkPlay.root, this.avatars.group, this.marks.group, this.travelGhostRoot, this.savedOpRouteRoot, this.redlineBeforeRoot, this.redlineAfterRoot, this.proposedGoesRoot, this.proposedComesRoot, this.groupRoot, this.highlightRoot, this.xrayRoot, this.joinRoot, this.planSymbolRoot, this.cadUnderlayRoot, this.scalarHeatmapRoot, this.lightEmitterRoot, this.selectedRoot, this.referencePickRoot, this.originAxes, this.origin);
+    this.scene.add(this.referenceRoot, this.nativeRoot, this.nativeAlignmentRoot, this.geographicReviewRoot, this.visualAssetRoot, this.siteContextRenderer.group, this.tufts.group, this.nearFiles.group, this.surfaceDecalRenderer.group, this.planarReflectionController.group, this.markerRoot, this.ghostRoot, this.positionPreviewRoot, this.walkPlay.root, this.avatars.group, this.marks.group, this.travelGhostRoot, this.savedOpRouteRoot, this.redlineBeforeRoot, this.redlineAfterRoot, this.proposedGoesRoot, this.proposedComesRoot, this.groupRoot, this.highlightRoot, this.xrayRoot, this.joinRoot, this.planSymbolRoot, this.cadUnderlayRoot, this.scalarHeatmapRoot, this.lightEmitterRoot, this.selectedRoot, this.referencePickRoot, this.originAxes, this.origin);
 
     const { width, height } = this.size();
     this.perspective = new THREE.PerspectiveCamera(45, width / height, CLOSEST_NEAR_M, DEFAULT_FAR_M);
@@ -2529,6 +2530,40 @@ export class ModelViewer3D {
     this.syncCropCaps();
     this.invalidateShadows();
     this.renderDirty = true;
+  }
+
+  /** Read-only geographic review, built from actual branch mesh bodies and
+   * sourced terrain classification. Kept outside the model/IFC/picking path. */
+  setGeographicReview(review: {context?: {positions:Float32Array;colors:Float32Array}; options:readonly {
+    color:string; solids:readonly Solid[]; paths:readonly (readonly Vec3Tuple[])[];
+  }[]} | null): void {
+    for(const child of [...this.geographicReviewRoot.children]){
+      if(child instanceof THREE.Mesh || child instanceof Line2){child.geometry.dispose();const m=child.material;for(const material of Array.isArray(m)?m:[m])material.dispose();}
+      this.geographicReviewRoot.remove(child);
+    }
+    this.nativeAlignmentRoot.visible=!review;
+    if(review){
+      if(review.context){
+        const g=new THREE.BufferGeometry();
+        g.setAttribute("position",new THREE.BufferAttribute(review.context.positions,3));
+        g.setAttribute("color",new THREE.BufferAttribute(review.context.colors,3));
+        const mesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false}));
+        mesh.renderOrder=90;this.geographicReviewRoot.add(mesh);
+      }
+      for(const option of review.options){
+        for(const solid of option.solids){
+          const g=solidGeometry(solid),m=new THREE.MeshBasicMaterial({color:option.color,side:THREE.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false});
+          const mesh=new THREE.Mesh(g,m);placeSolid(mesh,solid);mesh.renderOrder=95;this.geographicReviewRoot.add(mesh);
+        }
+        for(const points of option.paths){
+          if(points.length<2)continue;
+          const g=new LineGeometry().setPositions(points.flatMap(p=>[...p]));
+          const line=new Line2(g,new LineMaterial({color:option.color,linewidth:2.5,depthTest:false,depthWrite:false,toneMapped:false}));
+          line.renderOrder=100;this.geographicReviewRoot.add(line);
+        }
+      }
+    }
+    this.requestRedraw();
   }
 
   private clearNativeAlignments(): void {
@@ -7706,6 +7741,7 @@ export class ModelViewer3D {
     this.controls.dispose();
     const disposed = new Set<THREE.BufferGeometry>();
     for (const entry of this.nativeEntries) disposeObject(entry.object, disposed);
+    this.setGeographicReview(null);
     this.clearNativeAlignments();
     disposeObject(this.ghostRoot);
     this.clearPositionPreview();

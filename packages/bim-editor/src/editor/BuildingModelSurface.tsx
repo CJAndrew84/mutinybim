@@ -6141,7 +6141,7 @@ function EditorSurfaceContent({ projectId, projectName, projectNumber, userName,
               </Alert>
             </div>
           )}
-          {!loadError && !showDrawing && !scheduleGridOpen && model?.modelId.includes('-concept-') && <NativeConceptView store={modelStore} fallback={!!viewerError} />}
+          {!loadError && !showDrawing && !scheduleGridOpen && model?.modelId.includes('-concept-') && <NativeConceptView store={modelStore} fallback={!!viewerError} viewer={viewer} />}
           {!loadError && viewerError && !showDrawing && !scheduleGridOpen && !model?.modelId.includes('-concept-') && (
             <div className="absolute inset-x-4 top-4 z-10 max-w-lg" data-testid="viewer-webgl-unavailable">
               <Alert>

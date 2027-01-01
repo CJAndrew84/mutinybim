@@ -1,46 +1,131 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useMemo, useState } from "react";
-import { modelSolids, nativeAlignmentPaths, type Vec3Tuple } from "@permitzip/bim-viewer-3d";
+import { createContext,useContext,useEffect,useMemo,useRef,useState } from "react";
+import { modelSolids, nativeAlignmentPaths, conceptColor, type Vec3Tuple, type ModelViewer3D } from "@permitzip/bim-viewer-3d";
+import { contextCategories,type GeographicStudy } from "@permitzip/bim-pack-civil/ui";
 import type { ModelSelector, ModelStore } from "../model-store";
 import { useModelSelector } from "../use-model-selector";
 import type { ModelState } from "@permitzip/bim-kernel";
+import { Button } from "@permitzip/bim-ui";
 
 const selectConcept: ModelSelector<ModelState|null> = s => s.model?.modelId.includes("-concept-") ? s.model : null;
+export interface GeographicReviewData {
+  comparisonId?:string; sources:readonly {name:string;model:ModelState}[];
+  study?:GeographicStudy;overlay?:{mask:readonly number[];source:string};
+  status:string;busy:boolean;loadMapped:()=>void;importMapped:(f:File)=>void;clearMapped:()=>void;
+}
+export const GeographicReviewContext=createContext<GeographicReviewData|undefined>(undefined);
+const palette=["#78838a","#8d9957","#286441","#98918c","#247caa","#1eac77","#958c9d","#c782b9","#b45b49","#dbad52","#66616a","#8b71d1","#edcf35"];
+// Specific mapped classes outrank the undifferentiated land-cover baseline.
+const priority=[12,11,10,8,9,7,5,4,3,6,2,1,0];
+type Triangle={a:Vec3Tuple;b:Vec3Tuple;c:Vec3Tuple;color:string};
+export function geographicReviewTriangles(study:GeographicStudy,overlay:readonly number[]|undefined,filter:number,maxSide:number):Triangle[]{
+  const g=study.g,stride=Math.max(1,Math.ceil(Math.max(g.w,g.h)/maxSide)),out:Triangle[]=[];
+  const vertex=(x:number,y:number):Vec3Tuple=>[g.minX+x*g.step,g.z[y*g.w+x]??0,-g.minY-y*g.step];
+  for(let y=0;y<g.h-1;y+=stride)for(let x=0;x<g.w-1;x+=stride){
+    const x2=Math.min(x+stride,g.w-1),y2=Math.min(y+stride,g.h-1);
+    let mapped=0,base=0;const counts=Array<number>(7).fill(0);
+    for(let j=y;j<y2;j++)for(let i=x;i<x2;i++){
+      const index=j*g.w+i,land=g.land[index]??0;counts[land]=(counts[land]??0)+1;base|=(g.mask[index]??0)|(1<<land);mapped|=overlay?.[index]??0;
+    }
+    const dominant=counts.indexOf(Math.max(...counts));
+    const category=filter===-1?(priority.find(code=>mapped&(1<<code))??dominant):filter;
+    const color=filter===-1||((base|mapped)&(1<<category))?palette[category]??palette[0]!:"#485b51";
+    const a=vertex(x,y),b=vertex(x2,y),c=vertex(x2,y2),d=vertex(x,y2);
+    out.push({a,b,c,color},{a,b:c,c:d,color});
+  }
+  return out;
+}
+const hexRgb=(hex:string)=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
 
-/** Native model-derived fallback, not the solver's pre-transfer view. */
-export function NativeConceptView({store,fallback}:{store:ModelStore;fallback:boolean}) {
-  const model=useModelSelector(store,selectConcept);
-  const [yaw,setYaw]=useState(40), [pitch,setPitch]=useState(47), [zoom,setZoom]=useState(1);
-  const paths=useMemo(()=>model?nativeAlignmentPaths(model):[],[model]);
-  const terrain=useMemo(()=>fallback&&model?modelSolids(model).filter(s=>s.mesh):[],[model,fallback]);
+/** The same native corridor bodies feed the GPU and software projections.
+ * No copies in the comparison branch, nor fabricated collision/export bodies. */
+export function NativeConceptView({store,fallback,viewer}:{store:ModelStore;fallback:boolean;viewer:ModelViewer3D|null}) {
+  const model=useModelSelector(store,selectConcept),data=useContext(GeographicReviewContext);
+  const [yaw,setYaw]=useState(40),[pitch,setPitch]=useState(47),[zoom,setZoom]=useState(1),[filter,setFilter]=useState(-1),[heat,setHeat]=useState(true),[lines,setLines]=useState(true),[hidden,setHidden]=useState<string[]>([]);
+  const file=useRef<HTMLInputElement>(null);
+  const comparison=!!model&&model.modelId===data?.comparisonId;
+  const isSource=!!model&&data?.sources.some(s=>s.model.modelId===model.modelId);
+  const options=useMemo(()=>{
+    const sources=comparison?(data?.sources??[]):model&&isSource?[{name:data?.sources.find(s=>s.model.modelId===model.modelId)?.name??"Option",model}]:[];
+    return sources.map(source=>({name:source.name,color:conceptColor(source.name),revision:source.model.revision,
+      paths:nativeAlignmentPaths(source.model),solids:modelSolids(source.model).filter(s=>s.elementId.startsWith("geographic-corridor-"))}));
+  },[comparison,model,isSource,data?.sources]);
+  const shown=useMemo(()=>options.filter(o=>!hidden.includes(o.name)),[options,hidden]);
+  const study=data?.study;
+  const triangles=useMemo(()=>study&&heat?geographicReviewTriangles(study,data?.overlay?.mask,filter,fallback?45:120):[],[study,heat,data?.overlay?.mask,filter,fallback]);
+  const mesh=useMemo(()=>{
+    if(!triangles.length)return undefined;
+    const positions=new Float32Array(triangles.length*9),colors=new Float32Array(positions.length);
+    triangles.forEach((t,i)=>{positions.set([...t.a,...t.b,...t.c],i*9);const c=hexRgb(t.color);colors.set([...c,...c,...c],i*9);});
+    return {positions,colors};
+  },[triangles]);
+  useEffect(()=>{
+    if(!viewer||!model||fallback)return;
+    viewer.setGeographicReview({context:mesh,options:shown.map(o=>({color:o.color,solids:o.solids,paths:lines?o.paths.map(p=>p.points):[]}))});
+    return()=>viewer.setGeographicReview(null);
+  },[viewer,model,fallback,mesh,shown,lines]);
+  const terrain=useMemo(()=>fallback&&model&&!triangles.length?modelSolids(model).filter(s=>s.mesh&&!s.elementId.startsWith("geographic-corridor-")):[],[model,fallback,triangles.length]);
   const drawing=useMemo(()=>{
-    if(!fallback||!paths.length)return null;
+    if(!fallback||!model)return null;
     let xmin=Infinity,xmax=-Infinity,zmin=Infinity,zmax=-Infinity,ymin=Infinity;
     const bound=(p:Vec3Tuple)=>{xmin=Math.min(xmin,p[0]);xmax=Math.max(xmax,p[0]);zmin=Math.min(zmin,p[2]);zmax=Math.max(zmax,p[2]);ymin=Math.min(ymin,p[1]);};
-    for(const p of paths)for(const v of p.points)bound(v);
+    for(const t of triangles){bound(t.a);bound(t.b);bound(t.c);}
+    for(const o of shown)for(const p of o.paths)for(const v of p.points)bound(v);
     for(const s of terrain){bound([s.center[0]-s.size[0]/2,s.center[1]-s.size[1]/2,s.center[2]-s.size[2]/2]);bound([s.center[0]+s.size[0]/2,s.center[1]+s.size[1]/2,s.center[2]+s.size[2]/2]);}
+    if(!Number.isFinite(xmin))return null;
     const a=yaw*Math.PI/180,b=pitch*Math.PI/180,scale=650*zoom/Math.max(1,xmax-xmin,zmax-zmin);
     const project=(v:Vec3Tuple)=>{const x=v[0]-(xmin+xmax)/2,z=v[2]-(zmin+zmax)/2,y=v[1]-ymin;const u=x*Math.cos(a)-z*Math.sin(a),w=x*Math.sin(a)+z*Math.cos(a);return {x:500+u*scale,y:300+(w*Math.sin(b)-y*Math.cos(b))*scale,depth:w*Math.cos(b)+y*Math.sin(b)};};
     const polygon:{points:string;depth:number;shade:string}[]=[];
-    const fmt=(v:{x:number;y:number})=>v.x.toFixed(2)+","+v.y.toFixed(2);
+    const fmt=(v:{x:number;y:number})=>v.x.toFixed(1)+","+v.y.toFixed(1);
+    const tri=(a:Vec3Tuple,b:Vec3Tuple,c:Vec3Tuple,shade:string)=>{const p=[a,b,c].map(project);return {points:p.map(fmt).join(" "),depth:p.reduce((n,q)=>n+q.depth,0)/3,shade};};
+    for(const t of triangles)polygon.push(tri(t.a,t.b,t.c,t.color));
     for(const s of terrain){
-      const m=s.mesh!; const vertex=(i:number)=>project([s.center[0]+m.positions[i*3]!,s.center[1]+m.positions[i*3+1]!,s.center[2]+m.positions[i*3+2]!]);
-      for(let i=0;i<m.indices.length;i+=3){const a=vertex(m.indices[i]!),b=vertex(m.indices[i+1]!),c=vertex(m.indices[i+2]!);polygon.push({points:[a,b,c].map(fmt).join(" "),depth:(a.depth+b.depth+c.depth)/3,shade:i%2?"#526b50":"#597456"});}
+      const m=s.mesh!;const vertex=(i:number):Vec3Tuple=>[s.center[0]+m.positions[i*3]!,s.center[1]+m.positions[i*3+1]!,s.center[2]+m.positions[i*3+2]!];
+      for(let i=0;i<m.indices.length;i+=3)polygon.push(tri(vertex(m.indices[i]!),vertex(m.indices[i+1]!),vertex(m.indices[i+2]!),"#597456"));
     }
     polygon.sort((a,b)=>b.depth-a.depth);
-    return {polygon,lines:paths.map(p=>({...p,projected:p.points.map(v=>fmt(project(v))).join(" ")}))};
-  },[fallback,paths,terrain,yaw,pitch,zoom]);
-  if(!paths.length)return null;
-  const legend=[...new Map(paths.map(p=>[p.option,p.color])).entries()];
-  return <div className={fallback?"absolute inset-0 z-10 flex flex-col bg-[#17252c] text-white":"pointer-events-none absolute bottom-4 left-4 z-10 rounded border bg-background/95 p-2"} data-testid="native-concept-3d">
-    {fallback&&<><svg viewBox="0 0 1000 600" role="img" aria-label="Native 3D concept alignments on existing terrain" className="min-h-0 flex-1 w-full">
-      {drawing?.polygon.map((p,i)=><polygon key={i} points={p.points} fill={p.shade} stroke="#344838" strokeWidth=".4"/>)}
-      {drawing?.lines.map(p=><polyline key={p.id} data-option={p.option} points={p.projected} stroke={p.color} strokeWidth="4" vectorEffect="non-scaling-stroke" fill="none"/>)}
-    </svg><div className="flex flex-wrap gap-3 p-2 text-xs">
-      <label>Rotate <input type="range" min="0" max="360" value={yaw} onChange={e=>setYaw(+e.target.value)}/></label>
-      <label>Tilt <input type="range" min="15" max="85" value={pitch} onChange={e=>setPitch(+e.target.value)}/></label>
-      <label>Zoom <input type="range" min=".5" max="3" step=".1" value={zoom} onChange={e=>setZoom(+e.target.value)}/></label>
-    </div></>}
-    <div className="flex flex-wrap items-center gap-3 p-2 text-xs"><strong>{legend.length} concept alternatives</strong>{legend.map(([name,color])=><span key={name} className="flex items-center gap-1"><span style={{background:color}} className="inline-block size-3 rounded-full"/>{name}</span>)}<span>{fallback?"Software 3D · ":""}Centreline overlay (not corridor solids)</span></div>
+    const corridors=shown.map(o=>{let path="";for(const s of o.solids){const m=s.mesh;if(!m)continue;
+      const vertex=(i:number)=>fmt(project([s.center[0]+m.positions[i*3]!,s.center[1]+m.positions[i*3+1]!,s.center[2]+m.positions[i*3+2]!]));
+      for(let i=0;i<m.indices.length;i+=3)path+="M"+vertex(m.indices[i]!)+"L"+vertex(m.indices[i+1]!)+"L"+vertex(m.indices[i+2]!)+"Z";
+    }return {...o,path};});
+    return {polygon,corridors,lines:shown.flatMap(o=>o.paths.map(p=>({...p,projected:p.points.map(v=>fmt(project(v))).join(" ")})))};
+  },[fallback,model,shown,terrain,triangles,yaw,pitch,zoom]);
+  if(!model)return null;
+  if(!data&&!options.length&&!fallback)return null;
+  const counts=contextCategories.map((_,code)=>{
+    if(!study)return 0;
+    let count=0;for(let i=0;i<study.g.n;i++)if(((study.g.mask[i]??0)|(1<<(study.g.land[i]??0))|(data?.overlay?.mask[i]??0))&(1<<code))count++;
+    return count;
+  });
+  const exposure=filter>=0&&study&&counts[filter]?shown.map(o=>{
+    let metres=0;
+    for(const path of o.paths)for(let i=1;i<path.points.length;i++){
+      const a=path.points[i-1]!,b=path.points[i]!,distance=Math.hypot(b[0]-a[0],b[2]-a[2]),n=Math.max(1,Math.ceil(distance/(study.g.step/2)));
+      for(let j=0;j<n;j++){const t=(j+.5)/n,idx=study.g.index([a[0]+(b[0]-a[0])*t,-a[2]-(b[2]-a[2])*t]);if(idx>=0&&(((study.g.mask[idx]??0)|(1<<(study.g.land[idx]??0))|(data?.overlay?.mask[idx]??0))&(1<<filter)))metres+=distance/n;}
+    }
+    return {name:o.name,km:metres/1000};
+  }):[];
+  const panel=<div className="rounded border bg-background/95 text-foreground p-2 text-xs shadow-sm max-w-[min(75vw,420px)]" data-testid="geographic-context-panel">
+    <div className="flex flex-wrap gap-x-3 gap-y-1 items-center"><strong>{comparison?"Live comparison":options.length?"Native option":"Existing context"} · {options.length} alternatives</strong>{options.map(o=><label key={o.name} className="flex items-center gap-1"><input type="checkbox" checked={!hidden.includes(o.name)} onChange={e=>setHidden(old=>e.target.checked?old.filter(v=>v!==o.name):[...old,o.name])}/><span style={{background:o.color}} className="inline-block size-3 rounded-full"/>{o.name} <span className="text-muted-foreground">r{o.revision}</span></label>)}</div>
+    <div className="flex flex-wrap gap-2 items-center mt-1"><label><input type="checkbox" checked={heat} onChange={e=>setHeat(e.target.checked)}/> Heatmap</label><label><input type="checkbox" checked={lines} onChange={e=>setLines(e.target.checked)}/> Centreline</label>
+      <select aria-label="Context layer" className="max-w-full border rounded px-1 bg-background text-foreground" value={filter} onChange={e=>setFilter(+e.target.value)} disabled={!heat||!study}><option value="-1">All context</option>{contextCategories.map((c,i)=><option key={c} value={i}>{c} · {counts[i]?counts[i]+" cells":"not mapped"}</option>)}</select>
+    </div>
+    {exposure.length>0&&<p className="mt-1">Mapped centreline exposure (approx.): {exposure.map(e=>e.name+" "+e.km.toFixed(2)+" km").join(" · ")}. Not clearance or land take.</p>}
+    <details className="mt-1"><summary>Context layers &amp; evidence</summary>
+      <div className="mt-2 grid grid-cols-2 gap-1 max-h-32 overflow-auto">{contextCategories.map((c,i)=><span key={c} className="flex gap-1 items-center"><span className="inline-block size-3 shrink-0 rounded-sm" style={{background:palette[i]}}/>{c}{counts[i]?"":" · no mapped data"}</span>)}</div>
+      <p className="mt-2">{study?.data.landSource??"Land-cover snapshot loading"} · {study?.data.landSampling}. Mapped cells are screening proxies, not surveyed boundaries.</p>
+      {data?.overlay&&<p className="mt-1">Mapped source: {data.overlay.source} · © OpenStreetMap contributors / Overture where applicable.</p>}
+      {data&&<div className="mt-2 flex flex-wrap gap-1"><Button size="sm" variant="outline" disabled={data.busy||!study} onClick={data.loadMapped}>Load mapped context</Button><Button size="sm" variant="outline" disabled={data.busy||!study} onClick={()=>file.current?.click()}>Import GIS GeoJSON</Button>{data.overlay&&<Button size="sm" variant="ghost" onClick={data.clearMapped}>Clear mapped layers</Button>}<input ref={file} type="file" className="hidden" accept=".json,.geojson,application/geo+json" onChange={e=>{const f=e.target.files?.[0];if(f)data.importMapped(f);e.target.value="";}}/></div>}
+      <p role="status" className="mt-1">{data?.status}</p><p className="mt-1">Residential, industrial, commercial, roads and rail need vector mapping. Utilities require imported records; absence is unknown. Strategic downloads may exceed mobile limits.</p>
+    </details>
+    <div className="mt-1 text-muted-foreground">{fallback?"Software 3D · ":""}{options.reduce((n,o)=>n+o.solids.length,0)} native corridor mesh bodies · {comparison?"live branch heads · read-only":"edit within individual branch"} · concept formations / visibility through terrain</div>
+  </div>;
+  return <div className={fallback?"absolute inset-0 z-10 flex flex-col bg-[#17252c] text-white":"pointer-events-none absolute inset-0 z-10"} data-testid="native-concept-3d">
+    {fallback&&<><svg viewBox="0 0 1000 600" role="img" aria-label="Native 3D concept corridors and classified context" className="min-h-0 flex-1 w-full">
+      {drawing?.polygon.map((p,i)=><polygon key={i} points={p.points} fill={p.shade} stroke="#344838" strokeWidth=".25"/>)}
+      {drawing?.corridors.map(o=><path key={o.name} data-corridor-option={o.name} d={o.path} fill={o.color}/>)}
+      {lines&&drawing?.lines.map((p,i)=><polyline key={p.id+"-"+i} data-option={p.option} points={p.projected} stroke={p.color} strokeWidth="2.5" vectorEffect="non-scaling-stroke" fill="none"/>)}
+    </svg><div className="flex flex-wrap gap-2 p-2 text-xs"><label>Rotate <input type="range" min="0" max="360" value={yaw} onChange={e=>setYaw(+e.target.value)}/></label><label>Tilt <input type="range" min="15" max="85" value={pitch} onChange={e=>setPitch(+e.target.value)}/></label><label>Zoom <input type="range" min=".5" max="6" step=".1" value={zoom} onChange={e=>setZoom(+e.target.value)}/></label></div></>}
+    <div className={fallback?"absolute top-2 left-2 right-2 flex justify-start pointer-events-none":"absolute top-2 left-2 pointer-events-none"}><div className="pointer-events-auto">{panel}</div></div>
   </div>;
 }

@@ -835,3 +835,42 @@ terrain and coloured alternatives with rotate, tilt and zoom controls. No
 physical corridor quantities, clash bodies or IFC solids are fabricated.
 The comparison is a snapshot of the selected concepts, not an automatic merge
 of subsequent edits to the independent branches.
+
+### Live geographic corridor federation and context — 1 January 2027
+
+- Geographic transfer now creates native editable `civil.save_corridor` records
+  in mutually exclusive option branches. The comparison branch is a read-only
+  marker; the viewer reads current branch heads on edit/record notifications
+  and renders their actual mesh bodies. The comparison is not an IFC export or
+  an editable/mergeable alternative. Individual branches retain their own
+  editable cross sections, plan, profile and IFC facility classification.
+- Concept road assumption: 12 m formation, 450 mm depth and 2.5% crossfall.
+  Strategic rail assumption: 15 m double-track formation, 600 mm depth and
+  illustrative track-bed/cess cross section. Rail facility exports as
+  `IfcRailway`, not `IfcRoad`. This is a formation only: no physical rails,
+  sleepers, cant, turnouts, bridge/tunnel design or verified endpoints. Original
+  AlignFinder evidence is retained; the native loft resamples at approximately
+  10 m road / 50 m rail, splits at native part limits, and retains endpoints.
+  Remaining geometric and environmental issues are not approved or silently
+  resolved. Corridor parts are independently editable; shared junction
+  continuity after arbitrary edits is not yet enforced.
+- Native 3D heatmap defaults to real ESA WorldCover and Terrarium snapshot data.
+  Toggle/inspect open land, agriculture, woodland, built-up, water, environmental,
+  residential, industrial, commercial, roads, rail and utilities. Detailed
+  categories are explicitly "not mapped" until mapped vector evidence exists;
+  no classification of buildings or buried utilities is inferred from imagery.
+  "Load mapped context" calls the existing bounded AlignFinder Overture reader;
+  "Import GIS GeoJSON" accepts WGS84 classified feature collections (including
+  utility and national environmental constraints). Overlapping category masks
+  and source provenance are retained locally. The heatmap and approximate
+  centreline exposure are display/screening tools; imported masks do not yet
+  reroute the generated alternatives automatically.
+- Real-data command test `node --import tsx scripts/check-geographic-workspace.ts`:
+  Chesterfield 2 corridor parts per option (6 native meshes), HS2 13 parts per
+  option (39 native meshes). All branch heads reopened, facilities classified,
+  endpoints preserved, +1 m profile edit reflected immediately in comparison,
+  sibling revision unchanged, and no duplicated corridors in the comparison.
+  Classification test verifies overlapping utility/industrial categories using
+  explicit synthetic test features, separate from actual WorldCover. Complete
+  mapped-vector availability, physical mobile GPU/touch performance, geodetic
+  accuracy and production construction/structure/track release gates remain open.

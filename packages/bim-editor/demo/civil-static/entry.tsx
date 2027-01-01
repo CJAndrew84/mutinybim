@@ -15,6 +15,7 @@ import { planLinks, usePlacedLayers } from './plan-links'
 import { ReferencePosition } from './ReferencePosition'
 import { NewProject } from './NewProject'
 import { DesignOptions } from './DesignOptions'
+import { GeographicWorkspaceContext } from './GeographicWorkspaceContext'
 import { Popover, PopoverTrigger, PopoverContent } from '../../src/ui/popover'
 import { editorIfcExport } from '../browser-exports'
 import { mutinyToShadcnVars } from '../theme'
@@ -60,6 +61,7 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
     const active = () => branch ? host.open(model.modelId + '~' + branch) : Promise.resolve(host.main)
     async function saved() {
       await session.drain()
+      if(branch && (await host.registry.list(model.modelId)).some(b=>b.branchId===branch && b.name==="All alternatives · concept comparison"))throw new Error("Select an individual option branch before exporting IFC.")
       const line = await active()
       if (!line) throw new Error('Close this copy and select Main before downloading.')
       const head = await line.store.head()
@@ -131,6 +133,7 @@ function Editor({ session, linked, layers: baseLayers }: { session: Session, lay
         return
       }
       await session.drainForBackup()
+      if(branch && (await host.registry.list(model.modelId)).some(b=>b.branchId===branch && b.name==="All alternatives · concept comparison"))throw new Error("Select an individual option branch to save its editable model.")
       const active = await selected.active()
       if (!active) throw new Error('Close this copy and select Main before downloading.')
       const head = await active.store.head()
@@ -223,7 +226,7 @@ openLocal(error => toast.error('Could not save locally. Download a recovery JSON
   writeLastOpenItem({ projectId: modelId, modelId, userId: 'local-' + session.slot }, { kind: 'model', mode: initialMode })
   root.render(
     <MutinyThemeProvider presentation="standalone" initialStudioPreset="mutiny" hostVars={mutinyToShadcnVars} applyToDocument className="flex h-dvh min-h-0 w-full flex-col overflow-hidden bg-(--mutiny-surface)">
-      <TooltipProvider><Overlays><Editor session={session} linked={linked} layers={layers} /></Overlays></TooltipProvider>
+      <TooltipProvider><Overlays><GeographicWorkspaceContext session={session}><Editor session={session} linked={linked} layers={layers} /></GeographicWorkspaceContext></Overlays></TooltipProvider>
       <Toaster />
     </MutinyThemeProvider>,
   )

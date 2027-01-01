@@ -100,3 +100,6 @@ export * from "./route-optioneering";
 export * from "./alignfinder-native";
 export { default as alignFinderBenchmarks, type AlignFinderBenchmark } from "./alignfinder-shared/benchmarks.js";
 export * from "./geographic-optioneering";
+export { geographicCorridors } from "./geographic-corridors";
+
+export * from "./geographic-context";
