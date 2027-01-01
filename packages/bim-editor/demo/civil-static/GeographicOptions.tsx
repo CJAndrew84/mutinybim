@@ -9,12 +9,39 @@ const colour=(i:number)=>colours[i%colours.length]??"#ffffff";
 const num=(n:number)=>Number.isFinite(n)?n.toLocaleString("en-GB",{maximumFractionDigits:2}):"Not measured";
 type View={yaw:number;pitch:number;zoom:number;vertical:number};
 
+/** CPU-rendered orthographic 3D terrain using the same real elevation grid.
+ * Designed for devices without WebGL; bounded mesh and route sample counts. */
+function TerrainFallback({study,routes,view}:{study:GeographicStudy;routes:readonly {route:GeographicRoute;index:number}[];view:View}) {
+  const projected=useMemo(()=>{
+    const g=study.g,extent=Math.max(g.w,g.h)*g.step,cx=g.minX+(g.w-1)*g.step/2,cy=g.minY+(g.h-1)*g.step/2,z0=Math.min(...study.data.elevations);
+    const yaw=view.yaw*Math.PI/180,pitch=view.pitch*Math.PI/180,co=Math.cos(yaw),si=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),scale=740*view.zoom/extent;
+    const project=(x:number,y:number,z:number)=>{
+      const dx=x-cx,dy=y-cy,dz=(z-z0)*view.vertical;
+      return {x:500+(-si*dx+co*dy)*scale,y:300-(-co*sp*dx-si*sp*dy+cp*dz)*scale,depth:co*cp*dx+si*cp*dy+sp*dz};
+    };
+    const pt=(x:number,y:number)=>project(g.minX+x*g.step,g.minY+y*g.step,g.z[y*g.w+x]??z0);
+    const stride=Math.max(1,Math.ceil(Math.max(g.w,g.h)/48)),palette=["#68796d","#506b42","#315335","#88817c","#346a86","#5f7847","#696b6a"];
+    const polygons:{id:string;points:string;depth:number;fill:string}[]=[];
+    for(let y=0;y<g.h-1;y+=stride)for(let x=0;x<g.w-1;x+=stride){
+      const x2=Math.min(x+stride,g.w-1),y2=Math.min(y+stride,g.h-1);
+      const p=[pt(x,y),pt(x2,y),pt(x2,y2),pt(x,y2)];
+      polygons.push({id:x+":"+y,points:p.map(q=>q.x.toFixed(1)+","+q.y.toFixed(1)).join(" "),depth:p.reduce((t,q)=>t+q.depth,0)/4,fill:palette[g.land[y*g.w+x]??0]??palette[0]!});
+    }
+    polygons.sort((a,b)=>a.depth-b.depth);
+    const lines=routes.map(({route,index})=>{const stride=Math.max(1,Math.ceil(route.stations.length/2500));return {index,points:route.stations.filter((_,i)=>i%stride===0||i===route.stations.length-1).map(q=>{const p=project(q.p[0],q.p[1],q.design);return p.x.toFixed(1)+","+p.y.toFixed(1);}).join(" ")};});
+    return {polygons,lines};
+  },[study,routes,view]);
+  return <svg role="img" aria-label="Native CPU 3D terrain and geographic option comparison" className="h-[min(45dvh,420px)] min-h-52 w-full bg-[#19262d]" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid meet">
+    {projected.polygons.map(p=><polygon key={p.id} points={p.points} fill={p.fill} stroke="#293c36" strokeWidth=".6"/>)}
+    {projected.lines.map(line=><polyline key={line.index} points={line.points} fill="none" stroke={colour(line.index)} strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>)}
+  </svg>;
+}
 function TerrainView({study,routes,view}:{study:GeographicStudy;routes:readonly {route:GeographicRoute;index:number}[];view:View}) {
   const el=useRef<HTMLDivElement>(null),renderer=useRef<{camera:OrthographicCamera;paint:()=>void;size:number}|null>(null);
   const [failed,setFailed]=useState(false);
   useEffect(()=>{
     const host=el.current;if(!host)return;
-    setFailed(false);
+    if(failed)return;
     let output:WebGLRenderer;
     try{output=new WebGLRenderer({antialias:true,alpha:false});}catch{setFailed(true);return;}
     const g=study.g;
@@ -50,9 +77,9 @@ function TerrainView({study,routes,view}:{study:GeographicStudy;routes:readonly 
     const paint=()=>{const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight),aspect=w/h;output.setSize(w,h,false);camera.left=-.7*Math.max(1,aspect);camera.right=-camera.left;camera.top=.7*Math.max(1,1/aspect);camera.bottom=-camera.top;camera.updateProjectionMatrix();output.render(scene,camera);};
     renderer.current={camera,paint,size:scale};camera.position.set(1,-1,1);camera.lookAt(0,0,0);const observer=new ResizeObserver(paint);observer.observe(host);paint();
     return()=>{observer.disconnect();renderer.current=null;geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());output.dispose();output.forceContextLoss();output.domElement.remove();};
-  },[study,routes,view.vertical]);
+  },[study,routes,view.vertical,failed]);
   useEffect(()=>{const r=renderer.current;if(!r)return;const yaw=view.yaw*Math.PI/180,pitch=view.pitch*Math.PI/180;r.camera.position.copy(new Vector3(Math.cos(yaw)*Math.cos(pitch),Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch)).multiplyScalar(2));r.camera.lookAt(0,0,0);r.camera.zoom=view.zoom;r.paint();},[view,study,routes]);
-  return <figure className="rounded border border-(--mutiny-border) overflow-hidden"><div ref={el} className="h-[min(45dvh,420px)] min-h-52 w-full" role="img" aria-label="Native 3D terrain and geographic option comparison"/>{failed&&<p role="status" className="p-2 text-xs">WebGL unavailable on this device. Switch to plan view to compare the options.</p>}</figure>;
+  return <figure className="rounded border border-(--mutiny-border) overflow-hidden"><div ref={el} className={failed?"hidden":"h-[min(45dvh,420px)] min-h-52 w-full"} role="img" aria-label="Native 3D terrain and geographic option comparison"/>{failed&&<><TerrainFallback study={study} routes={routes} view={view}/><p role="status" className="p-2 text-xs">Using CPU 3D terrain projection (no WebGL). Orbit, elevation and zoom remain available.</p></>}</figure>;
 }
 function Plan({study,routes}:{study:GeographicStudy;routes:readonly {route:GeographicRoute;index:number}[]}) {
   const g=study.g;

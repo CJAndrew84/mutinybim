@@ -796,3 +796,9 @@ and surveyed datum; native rail corridor promotion and mainstream 3D viewer
 integration. Mobile hardware/WebGL, touch performance and full model/IFC
 regeneration require separate end-to-end verification. The geographically
 referenced studies must not be inserted into Mill Lane's unrelated local CRS.
+
+Live browser QA exposed unavailable WebGL: the geographic comparison now includes
+a bounded CPU-projected 3D terrain mesh, with working orbit/elevation/zoom and route
+visibility rather than a blank canvas. The browser's Chesterfield output also
+reported one unresolved vertical finding for each alternative: none can be
+promoted without further refinement. No device-specific mobile certification.
