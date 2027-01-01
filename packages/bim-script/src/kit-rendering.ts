@@ -377,8 +377,9 @@ export interface WalkerBodySpec {
   /** True starts the walk seen from behind the walker, false from their eyes. Default: the way that person last chose. They can switch with 2. */
   readonly startBehind?: boolean;
   /**
-   * Who people look like when they chose no avatar: ids of part types with an avatar (PartBuilder.avatar), built-in ones, or people the host offers,
-   * such as "people.construction-man". Each person keeps one of them. One nobody here has is passed over. []: the plain person.
+   * Who people look like when they chose no avatar: ids of part types with an avatar (PartBuilder.avatar), built-in ones, people the host offers,
+   * such as "people.construction-man", or the low-poly workers "low-poly.woman", "low-poly.man" and "low-poly.foreman". Each person keeps one of them.
+   * One nobody here has is passed over. []: the low-poly workers, who also stand in for the others on a computer without a real graphics card.
    * Default: the host's own, people in work clothes on MutinyBIM.
    */
   readonly wear?: readonly string[];
@@ -391,11 +392,11 @@ export interface WalkerBodySpec {
   /** Half its width against walls. Default 320 mm. */
   readonly radius?: Measure;
   readonly crouchEyeHeight?: Measure;
-  /** Default 3.2 m. */
+  /** Default 1.6 m, and 3.2 m while a game is on. People fly at this too, or at 3.2 m. */
   readonly walkSpeed?: Measure;
-  /** Default 9.6 m. */
+  /** Default 5.8 m, and 9.6 m while a game is on. People fly at this too with Shift held, or at 9.6 m. */
   readonly sprintSpeed?: Measure;
-  /** Default 1.7 m. */
+  /** Default 1 m, and 1.7 m while a game is on. */
   readonly crouchSpeed?: Measure;
   /** Default 1.4 m. */
   readonly ladderSpeed?: Measure;
@@ -704,7 +705,7 @@ export interface RenderingKit {
   walkMap(elevation: Measure): ReturnType<typeof walkMap>;
   /** Build a private snapshot for inspection. No host permissions are changed. */
   showcaseSnapshot(): ReturnType<typeof prepareShowcase>;
-  /** Ask the authenticated host for status or propose one release change, including automatic covers for authorized company listings. */
+  /** Ask the authenticated host for status or propose one release change, including automatic or staged PNG covers for authorized company listings. */
   showcaseRelease(request: ShowcaseRequest): void;
   /** Lists registered `kernel.material` entries including full PBR & texture metadata. */
   materials(filter?: MaterialFilter): readonly RenderingMaterialInfo[];

@@ -94,17 +94,26 @@ describe("civil pack contract", () => {
       "civil.hec22_hgl",
       "civil.inlet_capacity",
       "civil.detention_routing",
+      "civil.weir_orifice_spillway",
       "civil.design_storm",
+      "civil.culvert_hydraulics",
       "civil.fire_flow",
       "civil.utility_demand",
       "civil.pressure_hydraulics",
       "civil.sanitary_hydraulics",
+      "civil.sanitary_lift_station",
       "civil.site_statistics",
       "civil.esc_quantities",
       "civil.landscape_compliance",
       "civil.swept_path",
       "civil.sheet_pile_wall",
       "civil.bioretention_basin",
+      "civil.aashto_pavement_design",
+      "civil.roadway_sight_distance",
+      "civil.slope_stability",
+      "civil.deep_foundation_pile",
+      "civil.soil_consolidation",
+      "civil.gravity_sewer",
     ]);
     expect(inside.fieldProviders).toEqual(["civil.site"]);
     expect(inside.schedules).toEqual([
@@ -159,7 +168,10 @@ describe("civil pack contract", () => {
       "civil.path_review",
       "civil.plant_shade",
       "civil.plant_spread",
+      "civil.area_ground",
+      "civil.irrigation_plan",
       "civil.design_alignment",
+      "civil.storm_basis",
       "civil.assembly_library",
       "civil.assembly_schedule",
       "civil.exchange",
@@ -170,12 +182,15 @@ describe("civil pack contract", () => {
       "civil.corridors",
       "civil.corridor",
       "civil.corridor_landxml",
+      "civil.route_options",
+      "civil.alignfinder_native",
     ]);
     expect(inside.charts).toEqual(["civil.inlet_capacity_curve"]);
 
     // First-party: Civil is always active beside Electrical, Architecture and Structural.
     expect(activePackSet().has("civil")).toBe(true);
     expect(activeClassRegistry().getClass("civil.manhole")?.ifc).toEqual({ entity: "IfcDistributionChamberElement", predefinedType: "MANHOLE", import: { rule: "kernel.part", options: { nativeRoundPartCategory: "pipe_accessory", nativeRoundPartSystem: "civil.storm" } } });
+    expect(activeClassRegistry().getClass("civil.irrigation_zone")?.ifc).toEqual({ entity: "IfcSpatialZone", predefinedType: "USERDEFINED", objectType: "SITE_IRRIGATION_ZONE" });
     expect(serviceById("civil.storm")?.id).toBe("civil.storm");
     expect(pipeMaterialRow("civil.rcp")?.fallback).toBe("pe");
     expect(withPackSet(set, () => serviceById("storm"))).toBe(serviceById("storm"));
@@ -198,7 +213,7 @@ describe("civil pack contract", () => {
       { packId: "mechanical", packName: "Mechanical", version: "1.0.0", count: classesIn("mechanical").length },
       { packId: "architecture", packName: "Architecture", version: "1.0.0", count: classesIn("arch").length },
       { packId: "struct", packName: "Structural", version: "0.1.0", count: classesIn("struct").length },
-      { packId: "civil", packName: "Civil", version: "0.1.0", count: 57 },
+      { packId: "civil", packName: "Civil", version: "0.1.0", count: 63 },
     ]);
   });
 

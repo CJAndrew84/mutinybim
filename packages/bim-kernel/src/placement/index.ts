@@ -5,3 +5,4 @@ export * from "./clothoid";
 export * from "./geometric-math";
 export * from "./terrain-query";
 export * from "./plan-rings";
+export { planGridCells, type PlanGridCell } from "./plan-grid";

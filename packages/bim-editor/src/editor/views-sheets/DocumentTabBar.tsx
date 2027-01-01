@@ -13,6 +13,7 @@ import PanelsTopLeft from 'lucide-react/icons/panels-top-left'
 import Scan from 'lucide-react/icons/scan'
 import DraftingCompass from 'lucide-react/icons/drafting-compass'
 import X from 'lucide-react/icons/x'
+import { pdfDrop } from './pdf-tabs'
 import { openItemKey, type DocumentTabText } from './document-tabs'
 import type { OpenItem } from './types'
 import type { WorkflowDocument } from '../contributions/types'
@@ -34,7 +35,7 @@ interface VisibleTab extends DocumentTabText {
 }
 
 function tabIcon(item: OpenItem) {
-  return item.kind === 'hub' ? LayoutDashboard : item.kind === 'sheet' ? FileText : item.kind === 'view' ? PanelsTopLeft : item.mode === '3d' ? Box : Scan
+  return item.kind === 'hub' ? LayoutDashboard : item.kind === 'pdf' || item.kind === 'sheet' ? FileText : item.kind === 'view' ? PanelsTopLeft : item.mode === '3d' ? Box : Scan
 }
 
 /**
@@ -45,12 +46,14 @@ export function DocumentTabBar({
   tabs,
   active,
   onActivate,
+  onDropFile,
   onClose,
   workflow,
 }: {
   readonly workflow?: WorkflowDocumentTab | null
   readonly tabs: readonly DocumentTab[]
   readonly active: OpenItem
+  readonly onDropFile?: (item: OpenItem) => void
   readonly onActivate: (item: OpenItem) => void
   readonly onClose: (item: OpenItem) => void
 }) {
@@ -83,7 +86,7 @@ export function DocumentTabBar({
 
   return (
     <>
-      <ScrollStrip className="max-sm:hidden" label="open documents" role="group" aria-label="Open sheets and views" data-testid="document-tabs" rowClassName="gap-1 px-1.5">
+      <ScrollStrip {...pdfDrop(onDropFile ?? onActivate)} className="max-sm:hidden" label="open documents" role="group" aria-label="Open sheets and views" data-testid="document-tabs" rowClassName="gap-1 px-1.5">
         {shown.map((tab) => {
           const { key, icon: Icon, close } = tab
           const on = key === activeKey

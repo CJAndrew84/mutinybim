@@ -61,7 +61,7 @@ const VALUE_CHARS = 60;
 export const OPERATION_FAMILIES: Readonly<Record<string, OperationFamily>> = {
   // create
   "add_architecture": "create", "add_construction_stage": "create", "add_drawing_item": "create",
-  "add_field_block": "create", "add_local_rule": "create", "add_question": "create", "add_sheet_markup": "create",
+  "add_field_block": "create", "add_local_rule": "create", "add_schedule_section": "create", "add_question": "create", "add_sheet_markup": "create",
   "add_submittal": "create", "architecture.state_barriers": "create", "civil.build_grading_surface": "create", "civil.create_feature_line": "create",
   "civil.create_alignment": "create", "civil.layout_road": "create", "civil.grade_road": "create", "civil.layout_junction": "create", "civil.layout_pool": "create",
   "civil.design_storm": "create", "civil.save_network": "create",
@@ -83,7 +83,7 @@ export const OPERATION_FAMILIES: Readonly<Record<string, OperationFamily>> = {
   "record_determination": "create", "record_divergence": "create", "record_reference_measurement": "create",
   "save_catalog_entry": "create", "save_connection_type": "create", "save_part_types": "create",
   "split_load": "create", "split_load_point": "create", "split_space": "create",
-  "struct.create_column_head_contact": "create", "struct.save_pad_calc": "create", "struct.save_wood_design": "create", "supersede_determination": "create",
+  "struct.create_column_head_contact": "create", "struct.save_pad_calc": "create", "struct.save_fabrication_issue": "create", "struct.save_wood_design": "create", "supersede_determination": "create",
   "upsert_operating_schedule": "create", "upsert_performance_curve": "create",
   // delete
   "clear_sheet_markups": "delete", "delete_catalog_entry": "delete", "delete_ceilings": "delete",
@@ -95,7 +95,7 @@ export const OPERATION_FAMILIES: Readonly<Record<string, OperationFamily>> = {
   "delete_stacks": "delete", "delete_tag_style": "delete", "delete_text_note": "delete",
   "delete_graphic_style": "delete", "delete_graphic_style_set": "delete", "delete_text_style": "delete", "delete_underlays": "delete", "delete_view": "delete",
   "delete_view_template": "delete", "delete_zones": "delete", "demolish_elements": "delete",
-  "remove_viewport": "delete", "struct.delete_pad_calc": "delete", "struct.delete_wood_design": "delete", "unplace_part": "delete",
+  "join_schedule": "delete", "remove_viewport": "delete", "struct.delete_pad_calc": "delete", "struct.delete_wood_design": "delete", "unplace_part": "delete",
   // geometry
   "align_elements": "geometry", "attach_run_face": "geometry", "auto_connect_runs": "geometry",
   "calibrate_underlay": "geometry", "change_elevation": "geometry", "civil.bucket_cut": "geometry", "civil.edit_alignment": "geometry", "connect_into": "geometry",
@@ -137,7 +137,7 @@ export const OPERATION_FAMILIES: Readonly<Record<string, OperationFamily>> = {
   "set_part_clearances": "property", "set_part_type": "property", "set_pipe_insulation": "property",
   "set_print_black_only": "property", "set_print_capitals": "property", "set_project_parameters": "property", "set_project_publication": "property",
   "set_question_status": "property", "set_record_notes": "property", "set_requirement_state": "property",
-  "set_routing_zone_rules": "property", "set_run_insulation": "property", "set_run_support": "property", "set_cast_in": "property",
+  "set_routing_zone_rules": "property", "set_schedule_section": "property", "set_run_insulation": "property", "set_run_support": "property", "set_cast_in": "property",
   "upsert_surface_coverage_target": "property",
   "set_sheet_properties": "property", "set_site_crs": "property", "set_site_location": "property",
   "set_site_visual_context": "property", "set_stack_checks": "property", "set_stage_plan": "property",

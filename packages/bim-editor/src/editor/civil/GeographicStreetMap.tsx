@@ -2,13 +2,14 @@
 import { useMemo, useRef, useState } from 'react'
 import { Button } from '@permitzip/bim-ui'
 import { geographicPalette, geographicPriority, type GeographicStudy } from '@permitzip/bim-pack-civil/ui'
-import { fitMap, mapHeight, mapWidth, visibleTiles, worldPixel, zoomMap, type MapPoint } from './geographic-map'
+import { mapCentre, fitMap, mapHeight, mapWidth, visibleTiles, worldPixel, zoomMap, type MapPoint } from './geographic-map'
 
 type Route = { name: string; color: string; points: readonly MapPoint[] }
 
 /** Browser-display-only OSM raster map. Source data for routing remains separate.
  * Mount only after a user explicitly chooses Street map. */
-export function GeographicStreetMap({ study, routes, filter, overlay, heat = true }: {
+export function GeographicStreetMap({ study, routes, filter, overlay, heat = true, onBuildings }: {
+  onBuildings?: (focus: [number, number]) => void;
   study: GeographicStudy; routes: readonly Route[]; filter: number; overlay?: readonly number[]; heat?: boolean
 }) {
   const g = study.g
@@ -53,8 +54,9 @@ export function GeographicStreetMap({ study, routes, filter, overlay, heat = tru
       <Button size="sm" variant="outline" aria-label="Pan south" onClick={() => pan(0, 256)}>↓</Button>
       {heat && <label className="flex items-center gap-1">Heatmap opacity <input type="range" min="0" max=".8" step=".04" aria-label="Heatmap opacity" value={opacity} onChange={e => setOpacity(+e.target.value)} /></label>}
       <span>Zoom {view.z}</span>
+      {onBuildings&&<Button size="sm" variant="outline" onClick={()=>onBuildings(study.p.xy(mapCentre(view)))}>Load 3D buildings at centre</Button>}
     </div>
-    <svg role="img" aria-label="OpenStreetMap street context and proposed routes" viewBox={`0 0 ${mapWidth} ${mapHeight}`} className="min-h-0 w-full flex-1 rounded bg-[#d8e0d7]" style={{ touchAction: 'none', maxHeight: 'min(58dvh, 640px)' }}
+    <svg role="img" aria-label="OpenStreetMap street context and proposed routes" viewBox={`0 0 ${mapWidth} ${mapHeight}`} className="w-full shrink-0 rounded bg-[#d8e0d7]" style={{ touchAction: 'none', aspectRatio:'3 / 2', minHeight:'150px', maxHeight: 'min(58dvh, 640px)' }}
       onPointerDown={e => { const scale = e.currentTarget.getScreenCTM()?.a; if (!scale || !e.isPrimary) return; start.current = { x: e.clientX, y: e.clientY, scale, id: e.pointerId }; e.currentTarget.setPointerCapture(e.pointerId); setDrag({ x: 0, y: 0 }) }}
       onPointerMove={e => { const s = start.current; if (s?.id === e.pointerId) setDrag({ x: (e.clientX - s.x) / s.scale, y: (e.clientY - s.y) / s.scale }) }}
       onPointerUp={e => { const s = start.current; if (s?.id !== e.pointerId) return; start.current = null; setDrag(null); pan(-(e.clientX - s.x) / s.scale, -(e.clientY - s.y) / s.scale) }}
@@ -64,6 +66,10 @@ export function GeographicStreetMap({ study, routes, filter, overlay, heat = tru
         {image && <image href={image} x={a[0] - left} y={a[1] - top} width={b[0] - a[0]} height={b[1] - a[1]} opacity={opacity} preserveAspectRatio="none" style={{ imageRendering: 'pixelated' }}/>}
         {routes.map((r, i) => <g key={i}><polyline points={r.points.map(point).join(' ')} stroke="#17252c" strokeWidth="5" fill="none" strokeLinejoin="round" vectorEffect="non-scaling-stroke"/><polyline points={r.points.map(point).join(' ')} stroke={r.color} strokeWidth="3" fill="none" strokeLinejoin="round" vectorEffect="non-scaling-stroke"><title>{r.name}</title></polyline></g>)}
       </g>
+      {onBuildings&&<g pointerEvents="none" transform={`translate(${mapWidth/2} ${mapHeight/2})`}>
+        <circle r="11" stroke="white" strokeWidth="4" fill="none"/><circle r="11" stroke="#17252c" strokeWidth="2" fill="none"/>
+        <circle r="3" fill="#17252c"/>
+      </g>}
     </svg>
     <div className="flex flex-wrap justify-between gap-1"><a className="underline" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a><a className="underline" target="_blank" rel="noopener noreferrer" href="https://www.openstreetmap.org/fixthemap">Report map issue</a></div>
     {error && <p role="status">Street tiles unavailable. Local context and routes remain available; use the classified plan or 3D view.</p>}

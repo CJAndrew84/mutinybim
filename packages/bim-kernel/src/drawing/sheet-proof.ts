@@ -9,6 +9,7 @@
  * - `collision`: two printed labels (tags, marks, space labels, dimension
  *   text, notes) land on top of each other (#718), or a sheet note covers
  *   a viewport title, north arrow, schedule text or words in a sheet table.
+ *   Full proof also reports overlapping sheet tables, once per pair.
  *   Their boxes cross by at least 1 mm both ways, or one is at least half
  *   covered. A sheet note also collides when the centerline of a printed
  *   line crosses at least 1 mm of a shaded 3D face. A solid horizontal
@@ -43,12 +44,17 @@
  *   title strip.
  * - `faces_unordered`: a shaded view has so many surfaces passing through each
  *   other that they could not all be put in order (`paint-order.ts`).
+ * - `moved_label_off_view`: a run's own label that a person moved doesn't
+ *   print, because it or its entire run is outside the view's crop.
  * - `viewport_overhang`: a viewport's printed frame runs past the sheet's
  *   drawing area (inside the border, left of the title block), the same rule
  *   and words as the warning an edit gets (`frameOverhang`).
  * - `viewport_overlap`: two viewports' printed frames overlap (by more than
  *   0.5 mm both ways), e.g. a schedule whose footer notes or grand total run
  *   down onto the schedule placed under it.
+ * - `schedule_overflow`: a split schedule has more rows than its sections
+ *   have room for (the last one prints them all, past its height), or a
+ *   section is too short for the headings and one row.
  *
  * Pure: it builds scenes and reads the model, and changes nothing.
  */
@@ -69,8 +75,9 @@ import { roomBody } from "../spaces/room-body";
 import { elementLevel } from "../surfaces/faces";
 import { elementsOfKind } from "../store";
 import { formatScheduleCell } from "../schedules/cell-links";
-import { scheduleV2Paper } from "../schedules/paper";
-import { scheduleTable, type ScheduleTable } from "../schedules/schedule";
+import type { ScheduleTable } from "../schedules/schedule";
+import { scheduleSectionProblems, scheduleViewportPaper } from "../schedules/sections";
+import { scheduleViewPaper } from "../schedules/view";
 import { spaceOutlines } from "../spaces/space-geometry";
 import { spacesOnLevel } from "../spaces/space-index";
 import type { BimElement, ModelState, Vec2, ViewElement } from "../types";
@@ -82,9 +89,9 @@ import { estimatedTextBox, printedTextWidthMm } from "./printed-text";
 import { draftingItemShown } from "../view-categories";
 import { calloutHead, HEAD_RADIUS_MM } from "../annotation/callouts";
 export { estimatedTextBox } from "./printed-text";
-import { buildSheetSceneFor, drawView, sheetViewportOverhangs, sheetViewportOverlaps, frameForViewport, modelToPaper, paperToModel, planAutoPartMarks, sheetViewports, spaceLabelAnchorInView, spaceLabelLines, type SheetDrawOptions, type ViewFrame } from "./views";
+import { buildSheetSceneFor, drawView, printedIntersection, sheetViewportOverhangs, sheetViewportOverlaps, frameForViewport, modelToPaper, paperToModel, movedRunLabels, planAutoPartMarks, sheetViewports, spaceLabelAnchorInView, spaceLabelLines, type SheetDrawOptions, type ViewFrame } from "./views";
 
-export type SheetProofKind = "collision" | "tight" | "label_off_host" | "value_mismatch" | "part_mark_omitted" | "unit_leak" | "title_block_overflow" | "viewport_overhang" | "viewport_overlap" | "note_overhang" | "faces_unordered";
+export type SheetProofKind = "collision" | "tight" | "label_off_host" | "value_mismatch" | "part_mark_omitted" | "unit_leak" | "title_block_overflow" | "viewport_overhang" | "viewport_overlap" | "schedule_overflow" | "note_overhang" | "faces_unordered" | "moved_label_off_view";
 
 /** Where an imperial string on a metric sheet came from. */
 export type UnitLeakSource = "generated" | "typed" | "nominal";
@@ -456,6 +463,18 @@ function proofInScope(model: ModelState, sheetId: string, opts: SheetProofOption
       findings.push({ kind: "faces_unordered", ids: [rawView.id], viewId: rawView.id, at: round(frame.center), message: `Too many surfaces in view ${rawView.id} pass through each other to put in order, so a far one may print over a near one. Hide the parts that overlap, crop the view tighter, or print it in the hidden line style.` });
     }
 
+    if (!opts.labelsOnly) {
+      for (const l of movedRunLabels(model, rawView, frame)) {
+        const run = l.result === "outside_crop" ? model.elements[l.runId] : undefined;
+        if (run?.kind !== "run_segment") continue;
+        const at = modelToPaper(frame, { x: (run.start.x + run.end.x) / 2, y: (run.start.y + run.end.y) / 2 });
+        findings.push({
+          kind: "moved_label_off_view", ids: [l.runId], viewId: rawView.id, at: round(at),
+          message: `The ${l.label === "size" ? "size" : `code${l.which === undefined || l.which === 1 ? "" : ` ${l.which}`}`} label of run ${run.id} doesn't print because the label or its run is outside the crop of view ${rawView.name}. Move it closer, put it back (documents.resetRunLabel), or widen the crop.`,
+        });
+      }
+    }
+
     if (view.viewType === "schedule") {
       // Lint needs schedule ink only where a sheet note or rule could cover it.
       if (opts.labelsOnly && !hasSheetNotes && !checkRule) continue;
@@ -610,6 +629,31 @@ function proofInScope(model: ModelState, sheetId: string, opts: SheetProofOption
     for (const o of sheetViewportOverlaps(model, sheetId)) {
       findings.push({ kind: "viewport_overlap", ids: [...o.viewportIds, ...o.viewIds], at: round({ x: (o.box.min.x + o.box.max.x) / 2, y: (o.box.min.y + o.box.max.y) / 2 }), message: o.message });
     }
+    const split = new Map(sheetViewports(model, sheet).filter(({ viewport, view }) => viewport.scheduleSection && view.viewType === "schedule").map(({ view }) => [view.id, view]));
+    for (const view of split.values()) {
+      for (const problem of scheduleSectionProblems(model, view)) {
+        const vp = model.elements[problem.viewportId];
+        if (problem.sheetId !== sheetId || vp?.kind !== "viewport") continue;
+        findings.push({ kind: "schedule_overflow", ids: [problem.viewportId, view.id], at: round(vp.center), viewId: view.id, message: problem.message });
+      }
+    }
+    // A table fills its entire printed rectangle. Check the same footprints as
+    // inspectSheetLayout, even without sheet notes or coincident cell text.
+    const tables = sheetItems.filter(p => !p.text && p.item.shape === "field_block")
+      .sort((a, b) => a.box.min.x - b.box.min.x);
+    for (const [i, a] of tables.entries()) {
+      for (let j = i + 1; j < tables.length; j++) {
+        const b = tables[j];
+        if (!b || b.box.min.x >= a.box.max.x) break;
+        const hit = printedIntersection([a.box], [b.box], Math.max(0, tol));
+        if (!hit) continue;
+        findings.push({
+          kind: "collision", ids: [a.item.id, b.item.id],
+          at: round({ x: (hit.min.x + hit.max.x) / 2, y: (hit.min.y + hit.max.y) / 2 }),
+          message: `${blockName(a)} and ${blockName(b)} overlap on sheet ${sheet.number}. Move the tables apart.`,
+        });
+      }
+    }
     for (const printed of sheetItems) {
       const side = sidePast(printed.box, area);
       if (!side) continue;
@@ -622,7 +666,7 @@ function proofInScope(model: ModelState, sheetId: string, opts: SheetProofOption
     }
   }
 
-  const counts: Record<SheetProofKind, number> = { collision: 0, tight: 0, label_off_host: 0, value_mismatch: 0, part_mark_omitted: 0, unit_leak: 0, title_block_overflow: 0, viewport_overhang: 0, viewport_overlap: 0, note_overhang: 0, faces_unordered: 0 };
+  const counts: Record<SheetProofKind, number> = { collision: 0, tight: 0, label_off_host: 0, value_mismatch: 0, part_mark_omitted: 0, unit_leak: 0, title_block_overflow: 0, viewport_overhang: 0, viewport_overlap: 0, schedule_overflow: 0, note_overhang: 0, faces_unordered: 0, moved_label_off_view: 0 };
   for (const f of findings) counts[f.kind] += 1;
   return { sheetId, sheetNumber: sheet.number, findings, counts, crowdedLabels: crowded.size, views, ...(opts.callouts ? { callouts } : {}) };
 }
@@ -711,7 +755,7 @@ function attribute(
         if (!elementLook(model, view, space).visible) continue;
         const mid = spaceLabelAnchorInView(model, view, space);
         if (!mid) continue;
-        const lines = spaceLabelLines(model, space, mid, frame.scale, frame.rotationDeg).map((l) => ({ up: drawingCaps(l.text.trim()), at: toPaper(l.at) }));
+        const lines = spaceLabelLines(model, space, mid, frame.scale, frame.rotationDeg, view.props?.roomLabelFormat).map((l) => ({ up: drawingCaps(l.text.trim()), at: toPaper(l.at) }));
         if (lines.length > 0) spaceAt.push({ id: space.id, lines });
       }
     }
@@ -1074,18 +1118,14 @@ function tagValueProof(model: ModelState, view: ViewElement, labels: readonly Pr
   }
 }
 
-/** A list schedule as laid out on paper (v1 or v2): its evaluated rows and the cells' places; null for form schedules. */
-function scheduleLayout(model: ModelState, view: ViewElement): ScheduleTable | null {
+/** A list schedule (v1 or v2), or the section of it this frame holds, as laid out on paper: its evaluated rows and the cells' places; null for form schedules. */
+function scheduleLayout(model: ModelState, view: ViewElement, frame: ViewFrame): ScheduleTable | null {
   try {
-    if (view.props?.schedule) return scheduleTable(model, view.props.schedule, { phase: view.props });
-    if (view.props?.scheduleV2) {
-      const paper = scheduleV2Paper(model, view.props.scheduleV2, undefined, { phase: view.props });
-      return paper.kind === "list" ? paper.table : null;
-    }
+    const paper = frame.scheduleViewportId ? scheduleViewportPaper(model, view, frame.scheduleViewportId) : scheduleViewPaper(model, view.props);
+    return paper?.kind === "list" ? paper.table : null;
   } catch {
     return null;
   }
-  return null;
 }
 
 /** How far a printed line's anchor may sit outside its cell and still be read as in it, paper mm. */
@@ -1116,7 +1156,7 @@ export function spanIndex(v: number, spans: ReadonlyArray<readonly [number, numb
 export function scheduleTextProof(model: ModelState, view: ViewElement, frame: ViewFrame, texts: readonly TextPrim[]): { readonly owners: Array<readonly string[] | null>; readonly findings: SheetProofFinding[] } {
   const owners: Array<readonly string[] | null> = texts.map(() => null);
   const findings: SheetProofFinding[] = [];
-  const table = scheduleLayout(model, view);
+  const table = scheduleLayout(model, view, frame);
   if (!table) return { owners, findings };
   const ev = table.evaluated;
   const x0 = frame.center.x - frame.size.x / 2;

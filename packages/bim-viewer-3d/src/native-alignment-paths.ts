@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { pathPieces, profileElevationAt, spiralAt, kindRowOf, withModelInForce, type ModelState, type ElementId } from "@permitzip/bim-kernel";
+import { elementValues, pathPieces, profileElevationAt, spiralAt, kindRowOf, withModelInForce, type ModelState, type ElementId } from "@permitzip/bim-kernel";
 import { kernelToScene, type Vec3Tuple } from "./coords";
 
 export interface NativeAlignmentPath {
@@ -14,7 +14,7 @@ export interface NativeAlignmentPath {
  * collision or IFC geometry is invented. Applies to geographic concept paths. */
 export function nativeAlignmentPaths(model: ModelState): NativeAlignmentPath[] {
   const result: NativeAlignmentPath[] = [];
-  for (const el of Object.values(model.elements)) {
+  for (const el of elementValues(model.elements)) {
     if (el.id.startsWith("geographic-corridor-")) {
       const geometry=withModelInForce(model.modelId,()=>kindRowOf(el.kind)?.shape?.polyline3d?.(el,model.elements));
       if(geometry?.length){

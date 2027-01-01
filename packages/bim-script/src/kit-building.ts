@@ -35,6 +35,7 @@ import { placeWoodTrusses as placeWoodTrussesImpl, setWoodTrussData as setWoodTr
 import type { WoodTrussData } from "@permitzip/bim-pack-structural";
 import { lookInside as lookInsideImpl, type LookInsideResult, type LookInsideSpec } from "./kit-look-inside";
 import { changeHollowMetalWall, hollowMetalFrameWalls as hollowMetalFrameWallsImpl, hollowMetalFrameInputs as hollowMetalFrameInputsImpl, hollowMetalFrame as hollowMetalFrameImpl, type HollowMetalFrameInfo, type HollowMetalFrameSpec, type HollowMetalWallFrameInfo } from "./kit-hollow-metal";
+import { combiningOpenings } from "./kit-opening-combine";
 import { removeWallRecess as removeWallRecessImpl, wallRecess as wallRecessImpl, wallRecesses as wallRecessesImpl, type WallRecessesRead, type WallRecessSpec } from "./kit-wall-recess";
 export type { WallRecessesRead, WallRecessSpec } from "./kit-wall-recess";
 import {
@@ -64,6 +65,7 @@ import {
   fitWalls as fitWallsImpl,
   scanDeviation as scanDeviationImpl,
   scanLinks as scanLinksImpl,
+  scanOverlay as scanOverlayImpl,
   scanSlice as scanSliceImpl,
   type CompareScanProgressReport,
   type CompareScanProgressSpec,
@@ -76,6 +78,7 @@ import {
   type ScanDeviationReport,
   type ScanDeviationSpec,
   type ScanLinkRead,
+  type ScanOverlay,
   type ScanSlice,
   type WallCandidate,
   type WallOpeningsReport,
@@ -209,6 +212,7 @@ import {
   unitSystemOf,
   isWallEndSide,
   linkedWallFrame,
+  withLinkedWallMount,
   wallFaceFrame,
   wallFaceSideToward,
   wallStationOf,
@@ -242,6 +246,7 @@ import {
   type NativeSubsystemRecipe,
   type ParsedThermalValue,
   type PartHost,
+  type LinkedWallHost,
   type OccupantsBasis,
   type PinnedSpaceUse,
   type SpaceOccupancy,
@@ -269,7 +274,7 @@ import {
   BOTTOM_RAIL_KEY, doorLeafSizeProblem, doorLeafSizes, encodeGlazingDividers, LEAF_SIZE_KEYS, leafDoorOf, leafSizeProblem, STILE_KEY,
   doorHandoverReview, type DoorHandoverRead, hasLeafSizes, isCurtainWall, curtainWallPanels, type CurtainWallPanels, type CurtainWallPanelsProblem, ratedOpenings, type RatedOpenings, type RatedOpeningsRow, roomFinishSchedule, type RoomFinishSchedule, mullionValues, readGlazingDividers, resolveDoorOperation, type GlazingDividers, type LeafSize, type LeafSizes, type MullionSettings,
 } from "@permitzip/bim-pack-architecture";
-import { STRUCT_STEM_WALL_CLASS, STRUCT_WALL_CLASS, WALL_FC_KEY, WALL_MARK_KEY, WALL_MATERIAL_ID, WALL_REINF_NOTES_KEY, type SupportStatus, hasKeySide, KEY_SIDE_KEY, KEY_SIDES, type KeySide, SLAB_TYPE_KEYS, METAL_DECK_CLASS, deckOf, deckSpanCommand, N_PER_KIP, straightBarMat, type RebarMatSpec, FOOTING_OUTLINE_KEY, outlineChords, outlineCornersText, outlineProblem, BLOCKOUTS_KEY, blockoutsProblem, doubleTeeOfWidth, encodeBlockouts, isPrecastSection, memberSectionById, parseBlockouts, parseHssDesignation, precastSectionOf, SECTION_DEFINITION_KEY, sectionDefinitionText, sectionProblem, statedSectionNamed, STRUCTURAL_MATERIAL, type Blockout, type MemberSection, type PrecastSection, type WideFlangeDefinition } from "@permitzip/bim-pack-structural";
+import { STRUCT_STEM_WALL_CLASS, STRUCT_WALL_CLASS, WALL_FC_KEY, WALL_MARK_KEY, WALL_MATERIAL_ID, WALL_REINF_NOTES_KEY, type SupportStatus, hasKeySide, KEY_SIDE_KEY, KEY_SIDES, type KeySide, SLAB_TYPE_KEYS, METAL_DECK_CLASS, deckOf, DECK_STATEMENTS, deckSpanCommand, deckStatement, notDeckReason, type DeckStatement, N_PER_KIP, straightBarMat, type RebarMatSpec, FOOTING_OUTLINE_KEY, outlineChords, outlineCornersText, outlineProblem, BLOCKOUTS_KEY, blockoutsProblem, doubleTeeOfWidth, encodeBlockouts, isPrecastSection, memberSectionById, parseBlockouts, parseHssDesignation, precastSectionOf, SECTION_DEFINITION_KEY, sectionDefinitionText, sectionProblem, statedSectionNamed, STRUCTURAL_MATERIAL, type Blockout, type MemberSection, type PrecastSection, type WideFlangeDefinition } from "@permitzip/bim-pack-structural";
 import { elementRatings } from "@permitzip/bim-kernel/rated-routes";
 import { pinSpaceUse, pinnedUseForCommand } from "@permitzip/bim-calc";
 import { resolveSurfaceThermalAssembly, type AssemblySurface } from "@permitzip/bim-pack-thermal";
@@ -311,7 +316,7 @@ import { sunHours } from "./kit-sun-hours";
 import { ffeFinishLegend, ffeSchedule, ffeValues } from "./kit-ffe";
 import { roomProgramComparison, spaceAdjacency } from "./kit-room-program";
 import { turningSpace } from "./kit-turning-space";
-import { addSurveyBenchmark, reviewSurveyControl } from "./kit-survey-control";
+import { addSurveyBenchmark, compareBenchmarksTerrain, reviewSurveyControl } from "./kit-survey-control";
 import { compareMaterialFlowAlternatives } from "./kit-material-flow-alternatives";
 export type { CopyTargetSpec, CopyToLevelsResult, CopyToLevelsSpec, LevelCopyResult } from "./kit-level-copy";
 export type { MaterialFlowAlternativesSpec, MaterialFlowAlternativesReview } from "./kit-material-flow-alternatives";
@@ -2097,8 +2102,20 @@ export interface WallOpeningSpec extends OpeningSpec {
   readonly pastTop?: boolean;
   /** A name shared with the plain openings in this wall it may run into. Each keeps its own size and mark, and the wall is cut once. */
   readonly combine?: string;
+  /**
+   * The id, or ids, of plain openings already in this wall that this one is meant to run into. They get this opening's
+   * `combine` name (theirs, or a new one), and nothing else about them changes. Refused, with nothing changed, for a door or
+   * window, one in another wall, one this doesn't reach, or one that either would wholly cover.
+   */
+  readonly combineWith?: string | readonly string[];
 }
-const WALL_OPENING_OPTIONS = knownOptionKeys<WallOpeningSpec>({ diameter: true, pastTop: true, combine: true, ...OPENING_KEYS });
+const WALL_OPENING_OPTIONS = knownOptionKeys<WallOpeningSpec>({ diameter: true, pastTop: true, combine: true, combineWith: true, ...OPENING_KEYS });
+interface ResizeOpeningSpec {
+  readonly width?: Measure;
+  readonly height?: Measure;
+  /** Plain openings in the same wall this one may grow into, as `building.wallOpening` takes them. */
+  readonly combineWith?: string | readonly string[];
+}
 interface SetPartHostSpec { readonly parts: string | PlacedPart | readonly (string | PlacedPart)[]; readonly onSlab: string | null; readonly curb?: Measure | null }
 /** The kit accepts a single placement result, an id, or a list mixing the two. */
 function placedPartIds(parts: SetPartHostSpec["parts"]): string[] {
@@ -2335,6 +2352,12 @@ export interface ColumnAnnotationSpec {
 }
 /** Which way a structural deck runs and what its tag says, as `building.annotateDeck` takes it. */
 export interface DeckAnnotationSpec {
+  /**
+   * Say what an ordinary slab is, so its deck can be noted. `roof_deck` or `floor_deck`: bare steel deck, which changes
+   * its class. `slab_on_deck`: a concrete slab cast on metal deck, which stays the slab it is. Refused where the slab's
+   * own material, layers or bars say otherwise. Nothing is ever taken to be a deck without it.
+   */
+  readonly as?: DeckStatement;
   /** The way the deck spans, degrees: 0 left to right on the plan, 90 up it. Its supports and loads follow. */
   readonly spanDirectionDeg?: number;
   readonly profile?: string | null;
@@ -2353,7 +2376,7 @@ export interface DeckAnnotationSpec {
   readonly capacitySource?: string | null;
 }
 /** A bare steel deck over an area, as `building.metalDeck` takes it. */
-export interface MetalDeckSpec extends Omit<DeckAnnotationSpec, "spanDirectionDeg"> {
+export interface MetalDeckSpec extends Omit<DeckAnnotationSpec, "spanDirectionDeg" | "as"> {
   readonly level: string;
   readonly points: readonly PlanPoint[];
   readonly holes?: readonly (readonly PlanPoint[])[];
@@ -2384,7 +2407,7 @@ export interface SlabAnnotationSpec {
   readonly onGrade?: boolean | null;
 }
 const SLAB_ANNOTATION_OPTIONS: ReadonlySet<string> = new Set(["tag", "barSize", "barSpacing", "barDirection", "barLayer", "reference", "notes", "instructions", "onGrade"]);
-const DECK_ANNOTATION_OPTIONS: ReadonlySet<string> = new Set(["spanDirectionDeg", "profile", "gauge", "deckType", "reference", "instructions", "selfWeightPsf", "superimposedDeadPsf", "allowableLoadPsf", "maxSpan", "capacitySource"]);
+const DECK_ANNOTATION_OPTIONS: ReadonlySet<string> = new Set(["as", "spanDirectionDeg", "profile", "gauge", "deckType", "reference", "instructions", "selfWeightPsf", "superimposedDeadPsf", "allowableLoadPsf", "maxSpan", "capacitySource"]);
 const METAL_DECK_OPTIONS = knownOptionKeys<MetalDeckSpec>({ level: true, points: true, holes: true, spanDirectionDeg: true, depth: true, occupancy: true, baseOffset: true, id: true, mark: true, profile: true, gauge: true, deckType: true, reference: true, instructions: true, selfWeightPsf: true, superimposedDeadPsf: true, allowableLoadPsf: true, maxSpan: true, capacitySource: true });
 const COLUMN_ANNOTATION_OPTIONS: ReadonlySet<string> = new Set(["footing", "basePlate", "basePlateSize", "note", "gradeNote"]);
 
@@ -2651,6 +2674,8 @@ export const building = {
   reviewSurveyControl,
   /** Stages one benchmark from a new_point row of reviewSurveyControl, keeping the site's frame and other benchmarks. */
   addSurveyBenchmark,
+  /** Reads a terrain surface at each saved site benchmark: agrees, differs, or not_comparable with the reason. Never compares two height datums. Read only. */
+  compareBenchmarksWithTerrain: compareBenchmarksTerrain,
   /** Reads the project site's projected CRS, datum, grid scale factor, and benchmarks (`null` if unset). */
   siteCrs(ctx: ScriptContext): SiteCrs | null {
     return onWorking(ctx, "building.siteCrs", (model) => siteOf(model).crs ?? null);
@@ -3070,6 +3095,10 @@ export const building = {
    */
   scanLinks(ctx: ScriptContext): readonly ScanLinkRead[] {
     return scanLinksImpl(ctx);
+  },
+  /** Read the linked 3D overlay as flat x, y, z triples in model mm. Requires the link in reads.pointClouds. */
+  scanOverlay(ctx: ScriptContext, spec: { readonly link: string }): ScanOverlay {
+    return scanOverlayImpl(ctx, spec);
   },
   /** A horizontal cut through a linked point cloud at `at` (above `level` when given), `thickness` thick (default 50 mm). */
   scanSlice(ctx: ScriptContext, spec: { readonly link: string; readonly at: Measure; readonly thickness?: Measure; readonly level?: string }): ScanSlice {
@@ -4230,7 +4259,7 @@ export const building = {
    * Turn structural decks and set what their tag says. `spanDirectionDeg` is the way a deck runs and spans: its plan
    * symbol's lines and the load path both follow it. `profile` (`1.5B`), `gauge` (`22`), `deckType` (`TYPE "B"`),
    * `reference` (the sheet its general notes are on) and `instructions` print as typed; null clears one. A bare deck with
-   * none of them prints no tag.
+   * none of them prints no tag. An ordinary slab is refused, because nothing says it is a deck: `as` says so.
    */
   annotateDeck(ctx: ScriptContext, deckIds: string | readonly string[], spec: DeckAnnotationSpec): void {
     const ids = typeof deckIds === "string" ? [deckIds] : [...deckIds];
@@ -4251,12 +4280,22 @@ export const building = {
       values["struct.deck_max_span"] = span;
     }
     const deg = spec.spanDirectionDeg;
-    if (deg === undefined && Object.keys(values).length === 0) throw new ScriptRunError("building.annotateDeck: give at least one of spanDirectionDeg, profile, gauge, deckType, reference, instructions, selfWeightPsf, superimposedDeadPsf, allowableLoadPsf, maxSpan, capacitySource.");
+    const as = spec.as;
+    if (as !== undefined && !DECK_STATEMENTS.includes(as)) throw new ScriptRunError(`building.annotateDeck: as is ${DECK_STATEMENTS.map((k) => `"${k}"`).join(", ")}.`);
+    if (as === undefined && deg === undefined && Object.keys(values).length === 0) throw new ScriptRunError("building.annotateDeck: give at least one of as, spanDirectionDeg, profile, gauge, deckType, reference, instructions, selfWeightPsf, superimposedDeadPsf, allowableLoadPsf, maxSpan, capacitySource.");
     if (deg !== undefined && (!Number.isFinite(deg) || Math.abs(deg) > 360)) throw new ScriptRunError("building.annotateDeck: spanDirectionDeg is a number of degrees from -360 to 360.");
     withWorkingEdits(ctx, "building.annotateDeck", () => {
       for (const id of ids) {
-        const el = ctx.model.find(id);
-        if (el && !deckOf(el)) throw new ScriptRunError(`building.annotateDeck: ${id} is not a structural deck (class struct.metal_deck, struct.roof_deck or struct.floor_deck).`);
+        if (as !== undefined) {
+          const said = onWorking(ctx, "building.annotateDeck", (model) => deckStatement(model.elements, model.elements[id], as));
+          if ("refused" in said) throw new ScriptRunError(`building.annotateDeck: ${id} ${said.refused}${/say it is a slab on deck/.test(said.refused) ? ' (as: "slab_on_deck")' : ""}.`);
+          if (said.command) ctx.edit(said.command);
+        }
+        const el = as === undefined ? ctx.model.find(id) : onWorking(ctx, "building.annotateDeck", (model) => model.elements[id]);
+        if (el && !deckOf(el)) {
+          const why = onWorking(ctx, "building.annotateDeck", (model) => notDeckReason(model.elements, model.elements[id] ?? el));
+          throw new ScriptRunError(`building.annotateDeck: ${id} ${why}.${el.kind === "slab" ? ' Say what it is and this will note it: as: "slab_on_deck" for concrete on metal deck, which stays a slab, or as: "roof_deck" or "floor_deck" for bare steel deck. For an ordinary slab, use building.annotateSlab.' : ""}`);
+        }
         if (deg === undefined) continue;
         const turn = deckSpanCommand(el, deg);
         if (!turn) throw new ScriptRunError(`building.annotateDeck: ${id} isn't in what this script read, so it can't be turned. Include slabs in the script's reads.`);
@@ -4731,15 +4770,36 @@ export const building = {
   compareWallAlternatives(ctx: ScriptContext, spec: WallAlternativesSpec): WallAlternativesResult {
     return compareWallAlternatives(ctx, spec);
   },
-  /** Resize about the existing centre station and sill. Give both dimensions for a round opening. */
-  resizeOpening(ctx: ScriptContext, openingId: string, size: { readonly width?: Measure; readonly height?: Measure }): void {
+  /**
+   * Resize about the existing centre station and sill. Give both dimensions for a round opening. A plain opening may grow
+   * into others in its wall when `combineWith` names them; each keeps its own record and the wall is cut once.
+   */
+  resizeOpening(ctx: ScriptContext, openingId: string, size: ResizeOpeningSpec): void {
+    if (size.combineWith !== undefined) {
+      const { combineWith, ...rest } = size;
+      const read = <T>(pick: (el: Opening) => T): T => onWorking(ctx, "building.resizeOpening", (model) => {
+        const el = model.elements[openingId];
+        if (el?.kind !== "opening" || el.openingType !== "opening") throw new Error(`Only a plain wall opening can grow into another; "${openingId}" isn't one this script read.`);
+        return pick(el);
+      });
+      const own = read((el) => el.values?.[OPENING_COMBINE_KEY]);
+      combiningOpenings(ctx, "building.resizeOpening", () => read((el) => el.hostId), combineWith, typeof own === "string" ? own : undefined, (combine) => {
+        if (own !== combine) ctx.edit({ type: "set_element_values", elementIds: [openingId], values: { [OPENING_COMBINE_KEY]: combine } });
+        building.resizeOpening(ctx, openingId, rest);
+        return openingId;
+      });
+      return;
+    }
     ctx.edit({
       type: "set_opening_size", elementIds: [openingId],
       ...(size.width !== undefined ? { widthMm: mm(size.width, "Opening width") } : {}),
       ...(size.height !== undefined ? { heightMm: mm(size.height, "Opening height") } : {}),
     });
   },
-  /** Slide a hosted door or window along its host wall by a plan delta (without moving the host wall). */
+  /**
+   * Slide a door, window or plain opening along its host wall by a plan delta (without moving the host wall). A plain opening can go
+   * right up to either end. A door or window stops 50 mm short, unless it is asked to land exactly at the end or already stood nearer.
+   */
   moveOpening(ctx: ScriptContext, openingId: string, delta: PlanPoint): void {
     ctx.edit({ type: "move_elements", ids: [openingId], delta: planMm(delta, "Opening delta") });
   },
@@ -5594,9 +5654,17 @@ export const building = {
    * and a part seated in it (a unit's wall plenum) meets no wall; one that clips its rim is still a hard clash that says the opening is too small or off-centre.
    * Cut as a beam pocket, a girder or column through it meets no wall in the structure check (`struct.member_clash`). Give `diameter` or both `width` and `height`, plus `sill`; returns its id.
    * `pastTop: true` lets one run past the wall's top (a sleeve centred on it), and `combine` lets plain openings with the same name overlap.
+   * A jamb may lie right on either end of the wall. Past the end by more than 0.5 mm is refused.
+   * `combineWith` names openings already in the wall that this one may run into, such as after the wall was raised.
    */
   wallOpening(ctx: ScriptContext, spec: WallOpeningSpec): string {
     assertKnownOptions(spec, WALL_OPENING_OPTIONS, "wallOpening");
+    if (spec.combineWith !== undefined) {
+      const { combineWith, ...rest } = spec;
+      const typed = spec.values?.[OPENING_COMBINE_KEY];
+      return combiningOpenings(ctx, "building.wallOpening", () => spec.wall, combineWith, spec.combine ?? (typeof typed === "string" ? typed : undefined),
+        (combine) => building.wallOpening(ctx, { ...rest, combine }));
+    }
     if (asRoof(ctx.model.get(spec.wall))) throw new Error(`${spec.wall} is a roof. Cut it with building.roofOpening.`);
     const arranged: Values = {
       ...(spec.pastTop === undefined ? {} : { [OPENING_PAST_TOP_KEY]: spec.pastTop }),
@@ -6776,9 +6844,9 @@ export interface PlaceSpec {
    */
   readonly onWall?: WallMountSpec | "nearest";
   /**
-   * Mounts flush on a linked IFC wall finish face (`{ linkedModelId?, globalId?, toward?, maxDistance?, offset? }`
+   * Mounts flush on a linked IFC wall finish face (`{ linkedModelId?, globalId?, toward?, maxDistance?, offset?, frontAxis? }`
    * or `"nearest"` to snap `at` to the closest linked IFC wall on this level). Orients the part perpendicular to
-   * the linked wall face (`+Y` into the room) and stores a `linked_wall_face` host.
+   * the linked wall face (family front into the room, normally `+Y`) and stores a `linked_wall_face` host.
    */
   readonly onLinkedWall?: LinkedWallPlaceSpec | "nearest";
   /**
@@ -6905,6 +6973,8 @@ function resolveWallMount(
 }
 
 export interface LinkedWallPlaceSpec {
+  /** Local family direction that faces the room. Defaults to +y. */
+  readonly frontAxis?: LinkedWallHost["frontAxis"];
   /** Linked model placement id (or modelId) from `ctx.model.linkedModels()` / `ctx.model.linkedWalls()`. Omit to search all loaded linked models. */
   readonly linkedModelId?: string;
   /** Specific linked wall IFC GlobalId to host on; omit to snap to the nearest linked wall face. */
@@ -6918,13 +6988,13 @@ export interface LinkedWallPlaceSpec {
 }
 
 const LINKED_WALL_PLACE_OPTIONS = knownOptionKeys<LinkedWallPlaceSpec>({
-  linkedModelId: true, globalId: true, toward: true, maxDistance: true, offset: true,
+  linkedModelId: true, globalId: true, toward: true, maxDistance: true, offset: true, frontAxis: true,
 });
 
 function checkLinkedWallMount(onLinkedWall: LinkedWallPlaceSpec | "nearest"): void {
   if (onLinkedWall === "nearest") return;
   if (typeof onLinkedWall !== "object" || onLinkedWall === null) {
-    throw new ScriptRunError(`onLinkedWall must be "nearest" or an object ({ linkedModelId?, globalId?, toward?, maxDistance?, offset? }); got ${JSON.stringify(onLinkedWall)}.`);
+    throw new ScriptRunError(`onLinkedWall must be "nearest" or an object ({ linkedModelId?, globalId?, toward?, maxDistance?, offset?, frontAxis? }); got ${JSON.stringify(onLinkedWall)}.`);
   }
   assertKnownOptions(onLinkedWall, LINKED_WALL_PLACE_OPTIONS, "onLinkedWall");
   if (onLinkedWall.linkedModelId !== undefined && !onLinkedWall.linkedModelId.trim()) {
@@ -6966,18 +7036,23 @@ function resolveLinkedWallMount(
     const scope = spec.linkedModelId ? ` in "${spec.linkedModelId}"` : "";
     throw new ScriptRunError(`No linked wall face${scope} within ${lengthText(maxDistanceMm, onWorkingIfAny(ctx, unitSystemOf))} of the placement point. Include linked: true in reads and check the level, wall, and maxDistance.`);
   }
-  const host: Extract<PartHost, { kind: "linked_wall_face" }> = faceOffsetMm
-    ? { ...snap.host, faceOffsetMm }
-    : snap.host;
+  const host = linkedMount(snap.host, spec.frontAxis, faceOffsetMm);
   const frame = linkedWallFrame(host);
   return { host, position: frame.position, rotationDeg: frame.rotationDeg };
 }
 
-interface LinkedMountOptions { readonly linkedModelId: string; readonly globalId?: string; readonly toward?: PlanPoint; readonly maxDistance?: Measure }
-const LINKED_MOUNT_OPTIONS = knownOptionKeys<LinkedMountOptions>({ linkedModelId: true, globalId: true, toward: true, maxDistance: true });
+function linkedMount(host: LinkedWallHost, axis: LinkedWallHost["frontAxis"], faceOffsetMm: number | undefined): LinkedWallHost {
+  if (axis !== undefined && axis !== "+y" && axis !== "+x" && axis !== "-x" && axis !== "-y") {
+    throw new ScriptRunError("Choose the family’s front axis (+x, -x, +y or -y) for the side that faces the room.");
+  }
+  return withLinkedWallMount(host, { frontAxis: axis, faceOffsetMm });
+}
+
+interface LinkedMountOptions extends Omit<LinkedWallPlaceSpec, "offset" | "linkedModelId"> { readonly linkedModelId: string }
+const LINKED_MOUNT_OPTIONS = knownOptionKeys<LinkedMountOptions>({ frontAxis: true, linkedModelId: true, globalId: true, toward: true, maxDistance: true });
 
 const HOST_ON_WALL_OPTIONS = knownOptionKeys<NonNullable<Parameters<typeof equipment.hostOnWall>[3]>>({ maxDistance: true });
-const CONTROL_ZONE_OPTIONS = knownOptionKeys<Parameters<typeof equipment.controlZone>[1]>({ leg: true, controllers: true, loads: true, protocol: true, emergencyMode: true });
+const CONTROL_ZONE_OPTIONS = knownOptionKeys<Parameters<typeof equipment.controlZone>[1]>({ leg: true, controllers: true, loads: true, protocol: true, signal: true, emergencyMode: true });
 
 export const equipment = {
   /** Put placed parts in a named position of their respective types. */
@@ -7301,7 +7376,9 @@ export const equipment = {
       const snap = snapToLinkedWallFace(part.position, walls.filter(w => w.baseMm <= z && z < w.topMm),
         { maxDistanceMm, ...(preferred ? { preferRoomSidePoint: preferred } : {}) });
       if (!snap) throw new ScriptRunError(`No linked wall face in "${opts.linkedModelId}" within ${lengthText(maxDistanceMm, onWorkingIfAny(ctx, unitSystemOf))} of "${partId}" at its mounting height. Check the link instance, wall and room side.`);
-      return { partId, host: snap.host, distanceMm: snap.distanceMm };
+      const previous = part.host?.kind === "linked_wall_face" ? part.host : undefined;
+      const host = linkedMount(snap.host, opts.frontAxis ?? previous?.frontAxis, previous?.faceOffsetMm);
+      return { partId, host, distanceMm: snap.distanceMm };
     });
     return seats.map(({ partId, host, distanceMm }) => {
       ctx.edit({ type: "set_part_host", ids: [partId], host, seat: true });
@@ -7326,6 +7403,8 @@ export const equipment = {
       readonly loads: readonly (string | PlacedPart)[];
       /** Wiring protocol: `"line_voltage"` (default dashed switch leg), `"0-10v"` / `"dali"` / `"low_voltage"` (dash-dot control wiring), or `"wireless"`. */
       readonly protocol?: "line_voltage" | "0-10v" | "dali" | "low_voltage" | "wireless";
+      /** A shared signal for low-voltage devices on separate power circuits. Empty clears the assignment. */
+      readonly signal?: string;
       /** Optional emergency lighting mode (`"none"`, `"unswitched"`, or `"switched"` for UL 924 shunt/relay) applied to loads in this zone. */
       readonly emergencyMode?: "none" | "unswitched" | "switched";
     },
@@ -7336,6 +7415,14 @@ export const equipment = {
     if (spec.controllers.length === 0 && spec.loads.length === 0) {
       throw new ScriptRunError("equipment.controlZone needs at least one controller or load.");
     }
+    const canWritePackValues = hasSliceFeature(ctx, ELEMENT_TYPES_FEATURE) && hasSliceFeature(ctx, PARTS_PACK_VALUES_FEATURE);
+    const signal = spec.signal?.trim();
+    if (signal !== undefined && !canWritePackValues) {
+      throw new ScriptRunError("equipment.controlZone requires a host with part pack values to set a shared signal.");
+    }
+    if (signal && spec.protocol !== "0-10v" && spec.protocol !== "dali" && spec.protocol !== "low_voltage") {
+      throw new ScriptRunError("equipment.controlZone requires 0-10v, dali or low_voltage for a shared signal.");
+    }
     const idOf = (x: string | PlacedPart) => (typeof x === "string" ? x : x.id);
     const PACK_CONTROL_KEYS: Readonly<Record<string, string>> = {
       switch_leg: "electrical.switch_leg",
@@ -7345,7 +7432,6 @@ export const equipment = {
     // A script can catch a refusal. Validate the whole zone before staging
     // the first change so a later override cannot leave an earlier switch reassigned.
     const edits: Command[] = [];
-    const canWritePackValues = hasSliceFeature(ctx, ELEMENT_TYPES_FEATURE) && hasSliceFeature(ctx, PARTS_PACK_VALUES_FEATURE);
     const planControlValues = (partId: string, candidate: Record<string, string | number | boolean>): void => {
       const split = onWorkingIfAny(ctx, (m) => {
         const part = m.elements[partId];
@@ -7375,6 +7461,7 @@ export const equipment = {
         throw new ScriptRunError(`equipment.controlZone could not write control parameters to "${partId}".`);
       }
       if (Object.keys(split.instance).length > 0) edits.push({ type: "set_parameters", id: partId, scope: "instance", values: split.instance });
+      if (signal !== undefined) split.pack["electrical.control_signal"] = signal;
       const needsPackForSwitchLeg = split.instance.switch_leg === undefined && split.pack["electrical.switch_leg"] !== undefined;
       if (Object.keys(split.pack).length > 0 && (canWritePackValues || needsPackForSwitchLeg)) {
         edits.push({ type: "set_element_values", elementIds: [partId], values: split.pack });

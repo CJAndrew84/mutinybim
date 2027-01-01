@@ -9,11 +9,12 @@ import type { SystemKind } from "../parts";
 import { asElementId, type BimElement, type ModelState, type Vec2 } from "../types";
 import { workAxes, workingAngleOf } from "../work-frame";
 import type { Command } from "../commands";
-import { dir3, hostHalfHeight, isPlumbLeg, isVertical, portInfo } from "./geometry";
+import { dir3, hostHalfHeight, isPlumbLeg, isPlumbRiserSegment, isVertical, portInfo } from "./geometry";
+import { joinRiser } from "./riser-join";
 import { riserWidthAxis, segmentCutback, straightPiece } from "./fittings/geometry";
 import { ROUTING_TAP_FACES_FEATURE } from "../connections/connector-faces";
 import { peerReads } from "../elements/feature";
-import { MAX_PITCH_IN_PER_FT, serviceOf } from "./pipe/design";
+import { isGravity, MAX_PITCH_IN_PER_FT, serviceOf } from "./pipe/design";
 import { leastSlopeFor } from "./pipe/run-checks";
 import { branchOrientation, isPitchedOrLevel, isPumpedSegment, nominalInOf, slopeInPerFt } from "./pipe/gravity";
 import { chooseFitting } from "./follow-core";
@@ -44,6 +45,8 @@ import { ELEMENT_ID_MAX_LENGTH } from "../ids";
  * - `stretch_to_side`: an open end dragged onto another run's side continues
  *   straight into it as a tap (the trunk's height and system); an end facing
  *   down onto a run below (or up into one above) taps its top (or bottom) face.
+ *   Onto an upright run it is trimmed or extended to the stack at its own height
+ *   and keeps its id (riser-join.ts).
  *
  * - `route_into_flex`: a route whose last stretch, into a part's connector, is
  *   flex: the rigid run is drawn to its last point and left open, then flex
@@ -621,6 +624,8 @@ function stretchToSide(model: ModelState, cmd: Extract<ConnectCommand, { type: "
   // The trunk may be on another level: its heights here are measured from the dragged end's.
   const trunk = runOnLevel(model.elements, segment(model, cmd.onto, "What it was dragged onto"), piece.levelId);
   if (trunk.id === piece.id) refuse("invalid_value", "A run can't tap into itself");
+  // An upright run (a stack) takes the end wherever its own line meets it, trimmed or extended to it.
+  if (isPlumbRiserSegment(trunk) && !isVertical(info.direction) && (cmd.from.port === "start" || cmd.from.port === "end")) return joinRiser(model, piece, cmd.from.port, trunk, cmd.idPrefix, exec);
   // A sloped pipe (a drain at its fall) takes a branch on its side at its height where the branch meets it.
   const sloped = Math.abs(trunk.start.z - trunk.end.z) > 1;
   if (sloped && (trunk.domain !== "pipe" || !isPitchedOrLevel(trunk))) refuse("unsupported_geometry", `The ${runLabel(model.elements, trunk)} runs up and down; drag the end onto a level or sloped run`, [trunk.id]);
@@ -674,11 +679,17 @@ function stretchToSide(model: ModelState, cmd: Extract<ConnectCommand, { type: "
     }
   }
   let first: string | null = null;
-  for (const points of attempts) {
-    const r = exec(model, { ...base, points });
-    if (r.ok) return { ...r, summary: [`Continued into the ${runLabel(model.elements, trunk)} with a tap`] };
-    first ??= r.error.message;
-  }
+  const tryWith = (more: { readonly riseStyle?: "45" }): ExecuteResult | null => {
+    for (const points of attempts) {
+      const r = exec(model, { ...base, ...more, points });
+      if (r.ok) return { ...r, summary: [`Continued into the ${runLabel(model.elements, trunk)} with a tap`] };
+      first ??= r.error.message;
+    }
+    return null;
+  };
+  // A small height change with no room for two square elbows may still fit on a 45° slope. A drain keeps to its own fall.
+  const joined = tryWith({}) ?? (piece.domain === "pipe" && !sloped && attempts === rises && !isGravity(system.kind) ? tryWith({ riseStyle: "45" }) : null);
+  if (joined) return joined;
   refuse("unsupported_geometry", `It can't tap into the ${runLabel(model.elements, trunk)} from there: ${first ?? "no room"}`, [piece.id, trunk.id]);
 }
 

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { branchModelId, previewDesignScenario, withUpgradePolicy, type SavedVersion } from "@permitzip/bim-kernel";
+import { elementCount, elementKeys, branchModelId, previewDesignScenario, withUpgradePolicy, type SavedVersion } from "@permitzip/bim-kernel";
 import { thisServerReads } from "../upgrade-policy";
 import type { SyncClient } from "../client";
 
@@ -30,7 +30,7 @@ export async function readSavedScenarioHeads(base:Reader,readers:ReadonlyMap<str
     if(list.type!=="versions"||list.head!==pin.revision||reader.confirmedModel()!==snapshot)throw Error("Saved head changed or access was refused.");
     const version=list.versions.find(v=>v.modelId===id&&v.versionId===pin.versionId&&v.revision===pin.revision);
     if(!version)throw Error("Named version is unavailable.");
-    if(Object.keys(snapshot.elements).length>100000)throw Error("Scenario head exceeds the 100,000 record review limit.");
+    if(elementCount(snapshot.elements)>100000)throw Error("Scenario head exceeds the 100,000 record review limit.");
     return {snapshot,version};
   }
   try {
@@ -45,7 +45,7 @@ export async function readSavedScenarioHeads(base:Reader,readers:ReadonlyMap<str
       if(!branch||!reader||branch.parentBranchId||branch.baseRevision!==main.version.revision)return refused("Option not available at this frozen baseline.");
       const row=await exact(reader,id,select.version);
       options.push({group:select.group,branch,version:row.version,snapshot:row.snapshot,
-        touchedIds:[...new Set([...Object.keys(main.snapshot.elements),...Object.keys(row.snapshot.elements)])]});
+        touchedIds:[...new Set([...elementKeys(main.snapshot.elements),...elementKeys(row.snapshot.elements)])]});
     }
     const rechecked=await base.request({type:"branch_list"});
     if(rechecked.type!=="branches"||options.some(o=>!rechecked.branches.some(b=>b.modelId===o.branch.modelId&&b.baseRevision===main.version.revision)))return refused("Branch registration or access changed.");

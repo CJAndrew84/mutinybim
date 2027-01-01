@@ -12,7 +12,7 @@ import { unitSystemOf, type UnitSystem } from "../display-units";
  * Built on kernel rendering primitives so it stays dynamically aligned as new
  * element kinds, schedules, diagrams, and sheet widgets are added:
  *  1. Direct sheet & sheet-owned items (notes, specs, markups, details, tags, legends, keynotes).
- *  2. Unified `drawScheduleView` diff across ALL schedule types (v1, v2 list/form, index).
+ *  2. Unified `drawScheduleViewport` diff across ALL schedule types (v1, v2 list/form, index).
  *  3. Computed / diagram viewport diff (`buildViewScene`) for one-line, risers, air schematics, controls.
  *  4. Spatial & view-owned items (notes, details, dimensions, callouts) in every graphical view type.
  *  5. Generic recursive indirect link propagation (`part_type` -> instances, specs/RFIs/determinations -> targets, connections -> endpoints).
@@ -36,7 +36,7 @@ import type { DrawingItem } from "../documents";
 import { levelOf } from "../fields/providers/level-room";
 import { compareModels, type ElementDiffStatus, type ModelDiffSummary } from "../graph/model-diff";
 import { viewLevelNames } from "../levels";
-import { drawScheduleView } from "../schedules/view";
+import { drawScheduleViewport } from "../schedules/sections";
 import { elementsOfKind } from "../store";
 import { DEFAULT_PARTITION, type BimElement, type ModelState, type Sheet, type Vec2, type ViewElement } from "../types";
 import { viewMapping } from "../view-mapping/mapping";
@@ -280,6 +280,8 @@ function partitionPrimitives(
   after: readonly Primitive[],
 ): {
   readonly unchanged: readonly Primitive[];
+  /** The same ones as the after sheet draws them: a printed receipt reads differently there. */
+  readonly unchangedAfter: readonly Primitive[];
   readonly removed: readonly Primitive[];
   readonly added: readonly Primitive[];
   readonly box: SheetPaperRect | null;
@@ -313,11 +315,13 @@ function partitionPrimitives(
     remainingBefore.set(k, (remainingBefore.get(k) ?? 0) + 1);
   }
   const added: Primitive[] = [];
+  const unchangedAfter: Primitive[] = [];
   for (const p of after) {
     const k = primitiveKey(p);
     const n = remainingBefore.get(k) ?? 0;
     if (n > 0) {
       remainingBefore.set(k, n - 1);
+      unchangedAfter.push(p);
     } else {
       added.push(p);
       const b = primitiveBounds(p);
@@ -328,6 +332,7 @@ function partitionPrimitives(
   const merged = unionSheetPaperRects(diffBoxes);
   return {
     unchanged,
+    unchangedAfter,
     removed,
     added,
     box: merged
@@ -744,13 +749,14 @@ export function buildSheetDiffScenes(beforeModel: ModelState, afterModel: ModelS
     };
   }
 
-  const { unchanged, removed, added, box: primBox } = partitionPrimitives(
+  const { unchanged, unchangedAfter, removed, added, box: primBox } = partitionPrimitives(
     rawBeforeScene?.primitives ?? [],
     rawAfterScene?.primitives ?? [],
   );
   const tbDiff = diffTextBlocks(rawBeforeScene?.textBlocks ?? [], rawAfterScene?.textBlocks ?? []);
 
-  const halftone = unchanged.map(asHalftonePrimitive);
+  const halftoneBefore = unchanged.map(asHalftonePrimitive);
+  const halftoneAfter = unchangedAfter.map(asHalftonePrimitive);
   const { beforePrims, afterPrims, overlayPrims } = buildDiffPrimitiveLayers(removed, added);
   const mergedBox = unionSheetPaperRects([primBox, tbDiff.box].filter((b): b is SheetPaperRect => b !== null));
   const totalChanged = removed.length + added.length + tbDiff.changedCount;
@@ -759,12 +765,12 @@ export function buildSheetDiffScenes(beforeModel: ModelState, afterModel: ModelS
     changed: totalChanged > 0,
     changedPrimitiveCount: totalChanged,
     box: mergedBox,
-    overlayScene: { ...baseMeta, primitives: [...halftone, ...overlayPrims], textBlocks: tbDiff.overlayBlocks },
+    overlayScene: { ...baseMeta, primitives: [...halftoneAfter, ...overlayPrims], textBlocks: tbDiff.overlayBlocks },
     beforeHighlightScene: rawBeforeScene
-      ? { ...rawBeforeScene, primitives: [...halftone, ...beforePrims], textBlocks: tbDiff.beforeBlocksColored }
+      ? { ...rawBeforeScene, primitives: [...halftoneBefore, ...beforePrims], textBlocks: tbDiff.beforeBlocksColored }
       : null,
     afterHighlightScene: rawAfterScene
-      ? { ...rawAfterScene, primitives: [...halftone, ...afterPrims], textBlocks: tbDiff.afterBlocksColored }
+      ? { ...rawAfterScene, primitives: [...halftoneAfter, ...afterPrims], textBlocks: tbDiff.afterBlocksColored }
       : null,
     rawBeforeScene,
     rawAfterScene,
@@ -849,7 +855,7 @@ function primitiveKey(p: Primitive): string {
     case "circle":
       return `C:${p.at.x.toFixed(2)},${p.at.y.toFixed(2)},${p.r.toFixed(2)}`;
     case "text":
-      return `T:${p.at.x.toFixed(2)},${p.at.y.toFixed(2)},${p.size.toFixed(2)},${p.text}`;
+      return `T:${p.at.x.toFixed(2)},${p.at.y.toFixed(2)},${p.size.toFixed(2)},${p.comparedAs ?? p.text}`;
     case "fill":
       return `F:${p.points.length}:${p.grey.toFixed(2)}:${p.color ?? ""}:${(p.opacity ?? 1).toFixed(3)}:${p.points[0]?.x.toFixed(1) ?? 0},${p.points[0]?.y.toFixed(1) ?? 0}`;
     case "stroke":
@@ -1068,11 +1074,12 @@ function projectElementOntoViewport(
   };
 }
 
-/** Checks ANY schedule viewport (v1, v2 list/form, sheet index, 4D/5D) via `drawScheduleView`. */
+/** Checks ANY schedule viewport (v1, v2 list/form, sheet index, 4D/5D), or one section of a split one, via `drawScheduleViewport`. */
 function scheduleViewportDiff(
   beforeModel: ModelState,
   afterModel: ModelState,
   view: ViewElement,
+  viewportId: string,
   topLeft: Vec2,
 ): { readonly changed: boolean; readonly box: SheetPaperRect | null } {
   if (!view.props?.schedule && !view.props?.scheduleV2 && !view.props?.formSchedule) {
@@ -1081,8 +1088,8 @@ function scheduleViewportDiff(
   try {
     const bPrims: Primitive[] = [];
     const aPrims: Primitive[] = [];
-    drawScheduleView(bPrims, beforeModel, view.props, topLeft);
-    drawScheduleView(aPrims, afterModel, view.props, topLeft);
+    drawScheduleViewport(bPrims, beforeModel, view, viewportId, topLeft);
+    drawScheduleViewport(aPrims, afterModel, view, viewportId, topLeft);
     return diffPrimitiveLists(bPrims, aPrims);
   } catch {
     return { changed: false, box: null };
@@ -1351,7 +1358,7 @@ export function findImpactedSheets(
 
       if (view.viewType === "schedule") {
         if (beforeSheet && afterSheet) {
-          const sd = scheduleViewportDiff(beforeModel, afterModel, view, vpBox.min);
+          const sd = scheduleViewportDiff(beforeModel, afterModel, view, viewport.id, vpBox.min);
           if (sd.changed) {
             recordHit(view.id);
             for (const id of baseChangedIds) matchedDirectIds.add(id);

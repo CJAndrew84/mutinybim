@@ -3,8 +3,12 @@
 This is the public plan. It is ordered, not dated beyond rough weeks, and it
 will change as contributors join. Open an issue to propose or claim work.
 
-See [cross-discipline collaboration](docs/COLLABORATION.md) for proposed
-workflows that connect existing capabilities. Live coordination is in GitHub issues.
+See [cross-discipline collaboration](docs/COLLABORATION.md#take-one-step)
+for how to join a shared study. Follow the
+[fire pump pilot](https://github.com/permitzip/mutinybim/issues/5074) from
+calculation to reopened sheet. When only demand changes, the rated discharge
+should stay fixed. A second contributor should be able to repeat the study
+and identify which revision each result came from.
 
 ## Now
 
@@ -111,3 +115,9 @@ and the [Civil consolidation release gate](docs/CIVIL-ROADMAP.md#alignfinder-sou
   existing terrain. Evidence-only comparison no longer implies model insertion.
   Road/rail corridors, surveyed CRS, and primary viewer centreline 3D remain
   follow-up gates.
+
+- **Civil upstream integration and OSM context (1 January 2027).** The Civil
+  branches incorporate upstream through `2f99c8fa`. Geographic previews and
+  live comparisons can show a terrain-draped OSM street map, local 3D buildings,
+  explicit height assumptions and a mobile focus view. See the
+  [Civil review and coverage notes](docs/CIVIL-ROADMAP.md#upstream-integration-and-osm-building-review-1-january-2027).

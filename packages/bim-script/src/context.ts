@@ -31,10 +31,12 @@ import {
   elementsOfKind,
   executeCommand,
   isEditBatchCommand,
+  isLiveElement,
   linkedDetailImpacts,
   missingInputsOf,
   modelSetupHostPacks,
   proposersFor,
+  settledRequest,
   recordsDescribing,
   readActiveCodeAdoptions,
   runProposer,
@@ -61,6 +63,7 @@ import {
   type StorybookEntry,
   type StorybookIndex,
   type StorybookIndexOptions,
+  sameCanonicalJson,
 } from "@permitzip/bim-kernel";
 import { exportRecordEvidenceIds } from "@permitzip/bim-kernel/formats";
 import { FIRST_PARTY_PACK_IDS, PACK_READ_POINT, activePackSet, firstPartyPackName, withPackSet, type PackSet } from "@permitzip/bim-kernel/packs";
@@ -410,6 +413,16 @@ export interface RunScriptInput {
    */
   readonly reviewDelegationLookup?: ReviewDelegationLookup;
 }
+/** Where a plain opening was refused for running into another one: how to say that it should (#492). */
+function combineHint(working: ModelState, step: Command, error: { readonly code: string; readonly message: string; readonly elementIds: readonly string[] }): string {
+  const helper = step.type === "create_hosted" && step.openingType === "opening" ? "building.wallOpening"
+    : step.type === "set_opening_size" && step.elementIds.every((id) => { const el = working.elements[id]; return el?.kind === "opening" && el.openingType === "opening"; }) ? "building.resizeOpening" : null;
+  if (!helper || error.code !== "invalid_value" || !error.message.includes("would overlap")) return "";
+  const mine = step.type === "set_opening_size" ? step.elementIds : [];
+  const met = error.elementIds.find((id) => { const el = working.elements[id]; return !mine.includes(id) && el?.kind === "opening" && el.openingType === "opening"; });
+  return met ? `. If they are meant to run into each other, pass combineWith: ${JSON.stringify(met)} to ${helper}: each keeps its own record and the wall is cut once` : "";
+}
+
 function missingTradesWords(slice: ModelSlice): string {
   if (!slice.addOns) return "";
   const missing = FIRST_PARTY_PACK_IDS.filter((id) => !slice.addOns?.some((a) => a.id === id)).map((id) => firstPartyPackName(id) ?? id);
@@ -553,6 +566,15 @@ const GRAPH_RECORD_KINDS: ReadonlySet<string> = new Set(["determination", "rule"
  * working copy, so a refused step fails the run with the step and the
  * kernel's reason, and later steps see earlier ones.
  */
+/** What a script asked a proposer, read once. A list with something in it that isn't an id is refused in plain words. */
+function settledProposal(asked: ProposerRequest): ProposerRequest {
+  try {
+    return settledRequest(asked);
+  } catch (error) {
+    throw new ScriptRunError(`ctx.propose: ${error instanceof Error ? error.message : String(error)}.`);
+  }
+}
+
 export async function runScript(definition: ScriptDefinition, input: RunScriptInput): Promise<ScriptOutput> {
   const kind = definition.manifest.kind;
   const seed: RunSeed = { scriptHash: input.scriptHash, values: input.values, revision: input.slice.seedRevision ?? input.slice.revision };
@@ -1209,6 +1231,7 @@ export async function runScript(definition: ScriptDefinition, input: RunScriptIn
         withPackSet(input.packs, () => def.run(working, readInput ?? {}, {
           complete: input.slice.complete === true && !input.slice.areaOnly,
           holdsAll: (kind) => sliceHoldsAll(input.slice, kind),
+          unsaved: (id) => !sameCanonicalJson(working.elements[id], initialModel.elements[id]),
           ...(policy !== undefined ? { policy } : {}),
         })),
       );
@@ -1218,7 +1241,24 @@ export async function runScript(definition: ScriptDefinition, input: RunScriptIn
     proposers() {
       return withPackSet(input.packs, () => proposersFor(working)).map((p) => ({ id: p.id, label: p.label, hosts: p.hosts }));
     },
-    propose(proposerId, request) {
+    propose(proposerId, asked) {
+      const request = settledProposal(asked);
+      const proposer = withPackSet(input.packs, () => proposersFor(working).find((p) => p.id === proposerId));
+      // A room this run drew can still have the model's own walls, doors and outlets in it, so that is no exception.
+      const unread = (proposer?.modelKinds ?? []).filter((k) => !sliceHoldsAll(input.slice, k));
+      if (proposer && unread.length > 0) {
+        throw new ScriptReadError(input.slice.areaOnly
+          ? `${proposer.label} can't be proposed from one level or zone. Run again without that filter.`
+          : `${proposer.label} can't be proposed from part of the model. Add ${unread.map((k) => `"${k}"`).join(", ")} to reads.kinds and run the script again.`);
+      }
+      // One the script names but doesn't hold would drop out of the answer, and the rest would still pass.
+      const absent = request.roomIds.filter((id) => { const el = Object.hasOwn(working.elements, id) ? working.elements[id] : undefined; return !el || !isLiveElement(el); });
+      if (proposer && absent.length > 0) {
+        const named = `${absent.slice(0, 5).join(", ")}${absent.length > 5 ? ` and ${absent.length - 5} more` : ""}`;
+        throw new ScriptReadError(input.slice.complete || input.slice.reads.all
+          ? `${proposer.label} can't be proposed for ${named}: the model has no such element.`
+          : `${proposer.label} can't be proposed for ${named}: this script didn't read ${absent.length === 1 ? "it" : "them"}, or the model doesn't have ${absent.length === 1 ? "it" : "them"}. Add the id to reads.ids, or its kind to reads.kinds, and run the script again.`);
+      }
       const answer = withPackSet(input.packs, () => runProposer(working, proposerId, request));
       if ("refused" in answer) throw new ScriptRunError(answer.refused);
       return answer;
@@ -1304,7 +1344,7 @@ export async function runScript(definition: ScriptDefinition, input: RunScriptIn
           ? " To reuse a printed number across packages, give each package a distinct numberingScope on its sheets. Groups and sheet sets do not change numbering."
           : "";
         // Adding a trade cannot resolve an existing ID or number.
-        const hint = result.error.code === "already_exists" ? scopeHint : missingTradesWords(input.slice);
+        const hint = result.error.code === "already_exists" ? scopeHint : combineHint(working, step, result.error) || missingTradesWords(input.slice);
         throw markScriptRefusal(new ScriptRunError(`Step ${n} (${command.type}) was refused: ${notOffered(step) ?? result.error.message}${hint}`), result.error, site);
       }
       if (step.type === "undo") {

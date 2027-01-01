@@ -105,3 +105,4 @@ export { geographicCorridors } from "./geographic-corridors";
 export * from "./geographic-context";
 
 export * from "./geographic-policy";
+export * from "./geographic-buildings";

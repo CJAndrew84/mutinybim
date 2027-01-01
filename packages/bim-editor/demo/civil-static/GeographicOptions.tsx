@@ -4,7 +4,9 @@ import { Button } from "@permitzip/bim-ui";
 import { alignFinderBenchmarks, geographicStudy, geographicWorkerInput, geographicEvidence, contextCategories, geographicPalette, geographicPriority, geographicCellMask, geographicCellCounts, geographicRouteAnalysis, applyGeographicPolicy, validateGeographicControls, defaultContextPolicy, rasterizeGeographicContext, type ContextOverlay, type ContextPolicy, type AlignFinderBenchmark, type GeographicStudy, type GeographicRoute } from "@permitzip/bim-pack-civil/ui";
 import { GeographicStreetMap } from "../../src/editor/civil/GeographicStreetMap";
 import { mappedSource } from "./geographic-mapped-source";
-import { AmbientLight, BufferGeometry, DirectionalLight, DoubleSide, Float32BufferAttribute, Mesh, MeshStandardMaterial, OrthographicCamera, Scene, Vector3, WebGLRenderer } from "three";
+import { SoftwareContext } from "../../src/editor/civil/SoftwareContext";
+import { EnvironmentControls, useGeographicEnvironment, type GeographicEnvironmentState } from "../../src/editor/civil/GeographicEnvironment";
+import { Texture, SRGBColorSpace, MeshBasicMaterial, AmbientLight, BufferGeometry, DirectionalLight, DoubleSide, Float32BufferAttribute, Mesh, MeshStandardMaterial, OrthographicCamera, Scene, Vector3, WebGLRenderer } from "three";
 
 const colours=["#f1bb4b","#40c8e9","#e87cc4","#a6e67e"];
 const colour=(i:number)=>colours[i%colours.length]??"#ffffff";
@@ -13,9 +15,9 @@ type View={yaw:number;pitch:number;zoom:number;vertical:number};
 
 /** CPU-rendered orthographic 3D terrain using the same real elevation grid.
  * Designed for devices without WebGL; bounded mesh and route sample counts. */
-function TerrainFallback({study,routes,view}:{study:GeographicStudy;routes:readonly {route:GeographicRoute;index:number}[];view:View}) {
+function TerrainFallback({study,routes,view,env}:{env:GeographicEnvironmentState;study:GeographicStudy;routes:readonly {route:GeographicRoute;index:number}[];view:View}) {
   const projected=useMemo(()=>{
-    const g=study.g,extent=Math.max(g.w,g.h)*g.step,cx=g.minX+(g.w-1)*g.step/2,cy=g.minY+(g.h-1)*g.step/2,z0=Math.min(...study.data.elevations);
+    const f=env.focus,g=study.g,extent=f?f.radius*3.2:Math.max(g.w,g.h)*g.step,cx=f?.x??g.minX+(g.w-1)*g.step/2,cy=f?.y??g.minY+(g.h-1)*g.step/2,z0=f?.elevation??Math.min(...study.data.elevations);
     const yaw=view.yaw*Math.PI/180,pitch=view.pitch*Math.PI/180,co=Math.cos(yaw),si=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch),scale=740*view.zoom/extent;
     const project=(x:number,y:number,z:number)=>{
       const dx=x-cx,dy=y-cy,dz=(z-z0)*view.vertical;
@@ -31,16 +33,18 @@ function TerrainFallback({study,routes,view}:{study:GeographicStudy;routes:reado
     }
     polygons.sort((a,b)=>a.depth-b.depth);
     const lines=routes.map(({route,index})=>{const stride=Math.max(1,Math.ceil(route.stations.length/2500));return {index,points:route.stations.filter((_,i)=>i%stride===0||i===route.stations.length-1).map(q=>{const p=project(q.p[0],q.p[1],q.design);return p.x.toFixed(1)+","+p.y.toFixed(1);}).join(" ")};});
-    return {polygons,lines};
-  },[study,routes,view]);
+    return {polygons,lines,project:(x:number,elevation:number,south:number)=>project(x,-south,elevation)};
+  },[study,routes,view,env.focus]);
   return <svg role="img" aria-label="Native CPU 3D terrain and geographic option comparison" className="h-[min(45dvh,420px)] min-h-52 w-full bg-[#19262d]" viewBox="0 0 1000 600" preserveAspectRatio="xMidYMid meet">
     {projected.polygons.map(p=><polygon key={p.id} points={p.points} fill={p.fill} stroke="#293c36" strokeWidth=".6"/>)}
+    <SoftwareContext tiles={env.tiles} buildings={env.mesh} project={projected.project} opacity={env.opacity}/>
     {projected.lines.map(line=><polyline key={line.index} points={line.points} fill="none" stroke={colour(line.index)} strokeWidth="3.5" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke"/>)}
   </svg>;
 }
 function TerrainView({study,routes,view}:{study:GeographicStudy;routes:readonly {route:GeographicRoute;index:number}[];view:View}) {
-  const el=useRef<HTMLDivElement>(null),renderer=useRef<{camera:OrthographicCamera;paint:()=>void;size:number}|null>(null);
+  const el=useRef<HTMLDivElement>(null),renderer=useRef<{camera:OrthographicCamera;paint:()=>void;size:number;scene:Scene;centerX:number;centerY:number;z0:number}|null>(null);
   const [failed,setFailed]=useState(false);
+  const env=useGeographicEnvironment(study,true,failed,true);
   useEffect(()=>{
     const host=el.current;if(!host)return;
     if(failed)return;
@@ -56,7 +60,7 @@ function TerrainView({study,routes,view}:{study:GeographicStudy;routes:readonly 
       const geo=new BufferGeometry();geo.setAttribute("position",new Float32BufferAttribute(points,3));geo.setIndex(indices);geo.computeVertexNormals();
       if(vertexColours)geo.setAttribute("color",new Float32BufferAttribute(vertexColours,3));
       const material=new MeshStandardMaterial({color:tint,vertexColors:!!vertexColours,side:DoubleSide,roughness:.95});
-      geometries.push(geo);materials.push(material);const mesh=new Mesh(geo,material);if(!vertexColours){material.depthTest=false;mesh.renderOrder=1;}scene.add(mesh);
+      geometries.push(geo);materials.push(material);const mesh=new Mesh(geo,material);if(!vertexColours){material.depthTest=false;material.transparent=true;mesh.renderOrder=95;}scene.add(mesh);
     };
     const stride=Math.max(1,Math.ceil(Math.max(g.w,g.h)/125)),xs=Array.from({length:Math.ceil((g.w-1)/stride)+1},(_,i)=>Math.min(i*stride,g.w-1)),ys=Array.from({length:Math.ceil((g.h-1)/stride)+1},(_,i)=>Math.min(i*stride,g.h-1));
     const verts:number[]=[],indices:number[]=[],landColours:number[]=[];
@@ -77,11 +81,46 @@ function TerrainView({study,routes,view}:{study:GeographicStudy;routes:readonly 
     }
     const camera=new OrthographicCamera(-1,1,1,-1,.001,20);camera.up.set(0,0,1);
     const paint=()=>{const w=Math.max(1,host.clientWidth),h=Math.max(1,host.clientHeight),aspect=w/h;output.setSize(w,h,false);camera.left=-.7*Math.max(1,aspect);camera.right=-camera.left;camera.top=.7*Math.max(1,1/aspect);camera.bottom=-camera.top;camera.updateProjectionMatrix();output.render(scene,camera);};
-    renderer.current={camera,paint,size:scale};camera.position.set(1,-1,1);camera.lookAt(0,0,0);const observer=new ResizeObserver(paint);observer.observe(host);paint();
+    renderer.current={camera,paint,size:scale,scene,centerX,centerY,z0};camera.position.set(1,-1,1);camera.lookAt(0,0,0);const observer=new ResizeObserver(paint);observer.observe(host);paint();
     return()=>{observer.disconnect();renderer.current=null;geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());output.dispose();output.forceContextLoss();output.domElement.remove();};
   },[study,routes,view.vertical,failed]);
-  useEffect(()=>{const r=renderer.current;if(!r)return;const yaw=view.yaw*Math.PI/180,pitch=view.pitch*Math.PI/180;r.camera.position.copy(new Vector3(Math.cos(yaw)*Math.cos(pitch),Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch)).multiplyScalar(2));r.camera.lookAt(0,0,0);r.camera.zoom=view.zoom;r.paint();},[view,study,routes]);
-  return <figure className="rounded border border-(--mutiny-border) overflow-hidden"><div ref={el} className={failed?"hidden":"h-[min(45dvh,420px)] min-h-52 w-full"} role="img" aria-label="Native 3D terrain and geographic option comparison"/>{failed&&<><TerrainFallback study={study} routes={routes} view={view}/><p role="status" className="p-2 text-xs">Using CPU 3D terrain projection (no WebGL). Orbit, elevation and zoom remain available.</p></>}</figure>;
+  useEffect(()=>{
+    const r=renderer.current;if(!r||failed)return;
+    const items:Mesh<BufferGeometry,MeshBasicMaterial>[]=[];
+    function addLayer(positions:Float32Array,material:MeshBasicMaterial,order:number,colors?:Float32Array,uv?:Float32Array){
+      if(!r||!positions.length)return;
+      const v=new Float32Array(positions.length);
+      for(let i=0;i<v.length;i+=3){
+        v[i]=(positions[i]!-r.centerX)/r.size;
+        v[i+1]=(-positions[i+2]!-r.centerY)/r.size;
+        v[i+2]=(positions[i+1]!-r.z0)/r.size*view.vertical;
+      }
+      const g=new BufferGeometry();
+      g.setAttribute("position",new Float32BufferAttribute(v,3));
+      if(colors)g.setAttribute("color",new Float32BufferAttribute(colors,3));
+      if(uv)g.setAttribute("uv",new Float32BufferAttribute(uv,2));
+      const m=new Mesh(g,material);material.forceSinglePass=true;m.renderOrder=order;r.scene.add(m);items.push(m);
+    }
+    for(const tile of env.tiles){
+      const map=new Texture(tile.image);map.colorSpace=SRGBColorSpace;map.needsUpdate=true;
+      addLayer(tile.positions,new MeshBasicMaterial({map,opacity:env.opacity,transparent:true,side:DoubleSide,toneMapped:false,depthTest:false,depthWrite:false}),91,undefined,tile.uv);
+    }
+    if(env.mesh.positions.length)addLayer(env.mesh.positions,new MeshBasicMaterial({vertexColors:true,side:DoubleSide,transparent:true,toneMapped:false}),92,env.mesh.colors);
+    r.paint();
+    return()=>{for(const m of items){r.scene.remove(m);m.geometry.dispose();m.material.map?.dispose();m.material.dispose();}};
+  },[env.mesh,env.tiles,env.opacity,study,routes,view.vertical,failed]);
+  useEffect(()=>{
+    const r=renderer.current;if(!r)return;
+    const yaw=view.yaw*Math.PI/180,pitch=view.pitch*Math.PI/180,f=env.focus;
+    const target=f?new Vector3((f.x-r.centerX)/r.size,(f.y-r.centerY)/r.size,(f.elevation-r.z0)/r.size*view.vertical):new Vector3();
+    r.camera.position.copy(new Vector3(Math.cos(yaw)*Math.cos(pitch),Math.sin(yaw)*Math.cos(pitch),Math.sin(pitch)).multiplyScalar(2)).add(target);
+    r.camera.lookAt(target);r.camera.zoom=view.zoom*(f?r.size/(f.radius*2.3):1);r.paint();
+  },[view,study,routes,env.focus,failed]);
+  return <figure className="rounded border border-(--mutiny-border) overflow-hidden">
+    <div className="p-2"><EnvironmentControls env={env}/></div>
+    <div ref={el} className={failed?"hidden":"h-[min(45dvh,420px)] min-h-52 w-full"} role="img" aria-label="Native 3D terrain and geographic option comparison"/>
+    {failed&&<><TerrainFallback study={study} routes={routes} view={view} env={env}/><p role="status" className="p-2 text-xs">Using CPU 3D terrain projection (no WebGL). Orbit, elevation and zoom remain available.</p></>}
+  </figure>;
 }
 function Plan({study,routes,filter}:{study:GeographicStudy;routes:readonly {route:GeographicRoute;index:number}[];filter:number}) {
   const g=study.g;

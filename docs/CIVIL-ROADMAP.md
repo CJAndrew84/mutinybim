@@ -913,3 +913,39 @@ that order without embedding the standalone app.
 - The raster background is visual evidence only; the weighted vector / WorldCover constraint grid continues to drive the search. No building completeness, surveyed accuracy, utility coverage, or offline rights are implied.
 - The concept review overlay is confined to the 3D document, and is removed when the Civil workflow is active. The live comparison branch is read-only; choose an individual option for design amendments.
 - Remaining: device/browser activation verification and licensed production-grade basemap provision; independent survey/constraint coverage and engineering validation.
+
+### Upstream integration and OSM building review, 1 January 2027
+
+The integration target is permitzip/mutinybim at `2f99c8fa`. The merge retains Civil
+documents and draft state alongside upstream PDF drag-and-drop, scan references,
+branch reconciliation and branch selection. The upstream release remains independently
+available on the fork's main branch.
+
+In Design options, select either geographic example, generate alternatives and open
+**3D comparison** or transfer the selected options into the Civil workspace.
+**3D buildings** shows a local extract around the start by default. **Focus buildings**
+frames the extract. **OSM terrain** requests visible raster tiles on demand and
+drapes them over the example's elevation grid. **Fit corridor** restores the study.
+On phones, minimise the comparison controls to expose the model.
+
+- In the native comparison, pan **Street map (OSM)** to another area and choose
+  **Load 3D buildings at centre**. Alternatively, **Building sources** can load
+  the area around a point on the straight study axis, restore the starting
+  sample, or import tagged WGS84 GeoJSON. A live request sends a 750 m
+  query to OSM Overpass. Service limits, incomplete ways, or a connection
+  failure can prevent loading. A failed request retains the preceding sample.
+- The [attributed OSM samples](../packages/bim-editor/demo/civil-static/geographic-data/BUILDINGS.md)
+  contain 159 Chesterfield and 147 Birmingham footprints. The model uses
+  26 tagged heights, estimates 17 from levels at 3 m per level and assumes
+  6 m for the remaining 263. Terrain comes from the existing DEM. Heights,
+  footprints and ground levels need survey verification. Live queries return
+  closed building ways. Tagged GeoJSON supports polygon holes and multipolygons.
+- Context is read-only and independent of proposed corridor meshes, IFC,
+  quantities, clash checks and option edits. Building visibility does not
+  change routing weights. For development constraints, use the existing
+  environment source or import the GIS polygons before generation.
+- The 3D layer limits a request to 1,500 footprints and 36,000 vertices.
+  The bounded software fallback uses up to 24,000 triangles. Attribution,
+  source, height assumptions and truncation are visible in the controls.
+  Streaming complete strategic corridors, engineered building clearances and
+  physical handset performance remain open.

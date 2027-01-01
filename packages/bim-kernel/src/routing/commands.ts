@@ -1,8 +1,9 @@
 import { canonicalJson } from "../canonical";
 import { z } from "zod";
+import { connectorOffBodyReason } from "../part-model/connector-placement";
 import { DEFAULT_UNIT_SYSTEM, fineLengthText, lengthText, unitSystemOf, type UnitSystem } from "../display-units";
 import { finish, guard, refuse, registerEditHook, type AuthoredWrite, type ExecuteResult, type IntentPredicate } from "../command-core";
-import { KernelError, TrackedReader, requireKind } from "../model";
+import { KernelError, TrackedReader, requireKind, requireLivePartType } from "../model";
 import { systemKindSchema, type SystemKind } from "../parts";
 import { DISCIPLINES_REGISTRY_FEATURE } from "../disciplines/types";
 import { GLOBAL_PARTITION, PARTITION_DISCIPLINES_FEATURE, storedDiscipline } from "../partition";
@@ -25,6 +26,8 @@ import {
   hostHalfWidth,
   hostedPoints,
   isPlumbLeg,
+  isPlumbRiserSegment,
+  isRiserDirection,
   isVertical,
   leanDeg,
   leansTooLittle,
@@ -34,6 +37,7 @@ import {
   p3,
   partConnector,
   portInfo,
+  riserHalfWidth,
   round3,
   scale3,
   segmentAxis,
@@ -53,7 +57,7 @@ import { pipeSlopeRule } from "./pipe/run-checks";
 import { pipeBranchForAngle } from "./pipe/families";
 import { branchOrientation, isPitchedOrLevel, isPumpedEndpoint, isPumpedSegment, slopeMeets, turnOrientation } from "./pipe/gravity";
 import { resolveSegmentFlowSign } from "./flow-direction";
-import { shortestStraightMm } from "./pipe/geometry";
+import { bodyReachMm, shortestStraightMm } from "./pipe/geometry";
 import { AIR_RUN_DOMAIN, FITTING_SLOTS, ROUTING_ANY_SLOPE_FEATURE, ROUTING_PIPE_HEADINGS_FEATURE, ROUTING_PROFILE_FEATURE, RUN_DOMAINS, runSizeSchema, type FittingSlot, type MepSystem, type PortRef, type RunDomain, type RunFitting, type RunPoint, type RunPort, type RunSegment, type RunSize } from "./types";
 import { runInsulationSchema, insulationIssue, type RunInsulation } from "./run-insulation";
 import { branchStation, straightVerticalJoin } from "./route-alignment";
@@ -311,7 +315,7 @@ class RouteBuilder {
         }
         const part = requireKind(target, "part");
         const name = partLabelOf(this.working, part);
-        const type = requireKind(this.reader.get(part.typeId), "part_type");
+        const type = requireLivePartType(this.reader.get(part.typeId), `routing from ${name}`);
         const w = this.inFrame(partConnector(part, type, ep.connectorId), part.levelId, level);
         if (!w) refuse("element_not_found", `${name} has no connector ${ep.connectorId}`, [part.id]);
         const conn = w.connector;
@@ -323,6 +327,8 @@ class RouteBuilder {
         }
         const fit = connectorRunFit(conn, size);
         if (typeof fit === "object") refuse("profile_incompatible", fit.refused, [part.id]);
+        const offBody = connectorOffBodyReason(type.definition, part.values, ep.connectorId, unitSystemOf(this.model));
+        if (offBody) refuse("unsupported_geometry", `${cname} ${offBody}`, [part.id]);
         const own = fit === "direct" ? null : connectorSize(conn, size);
         return { kind: "part", ref: { elementId: part.id, port: ep.connectorId }, position: w.position, outward: w.direction, size: own, label: cname, ...(part.partition ? { zone: part.partition.zone } : {}) };
       }
@@ -350,7 +356,7 @@ class RouteBuilder {
         const planAxis = Math.hypot(axis.x, axis.y);
         // Branches leave level runs, sloped drains, and vertical stacks/risers (round or flat-sided, square to a flat face).
         if (planAxis < 1e-6) {
-          if (Math.hypot(onTrunk.x - host.start.x, onTrunk.y - host.start.y) > this.tol) refuse("unsupported_geometry", `A branch off ${name} starts on its centreline (${Math.round(host.start.x)}, ${Math.round(host.start.y)})`, [host.id]);
+          if (Math.hypot(onTrunk.x - host.start.x, onTrunk.y - host.start.y) > this.tol) refuse("unsupported_geometry", `A branch off ${name} starts on its centreline (${Math.round(host.start.x)}, ${Math.round(host.start.y)}). Give that point, or one on the riser's face that the branch leaves straight out from the centre; the fitting there is allowed for`, [host.id]);
           if (!next) refuse("invalid_value", `A branch off ${name} needs a point beyond the riser`, [host.id]);
           const out = { x: next.x - onTrunk.x, y: next.y - onTrunk.y };
           const outLen = Math.hypot(out.x, out.y);
@@ -393,7 +399,11 @@ class RouteBuilder {
         const zAt = host.start.z + s * axis.z;
         // A sloped drain's branch is re-pitched from the trunk; within a foot of its height is close enough to start from.
         if (Math.abs(zAt - heightAt(this.cmd, which)) > (pitched ? MM_PER_FT : this.tol)) {
-          refuse("unsupported_geometry", `A branch leaves ${name} sideways at its height (${lengthText(zAt, unitSystemOf(this.model))}); route the branch at that height`, [host.id]);
+          const up = heightAt(this.cmd, which) > zAt;
+          const service = this.model.elements[host.systemId];
+          const drain = host.domain === "pipe" && service?.kind === "mep_system" && isGravity(service.systemKind) && !isPumpedSegment(host);
+          const face = up || !drain ? `, or join its ${up ? "top" : "bottom"} (face: "${up ? "top" : "bottom"}")` : "";
+          refuse("unsupported_geometry", `A branch leaves ${name} sideways at its height (${lengthText(zAt, unitSystemOf(this.model))}); route the branch at that height and change height at another point${face}`, [host.id]);
         }
         if (!next) refuse("invalid_value", "A branch needs a point on the trunk and at least one point beyond it");
         const left = { x: -axis.y, y: axis.x };
@@ -577,8 +587,10 @@ function routeNodes(b: RouteBuilder, start: Anchor | null, end: Anchor | null, s
       const fixedEnd = a === end && lastRise !== undefined;
       const inherited = heightGiven && !fixedEnd ? heightIfLeftOut(b.model, cmd) : undefined;
       const offer = inherited !== undefined && Math.abs(inherited - P.z) <= tol;
+      // Too steep to be the drain's own fall, so the route has to say where it drops.
+      const sloped = fixedGrade && a === end && start?.ref && !lastRise && cmd.riseStyle && cmd.riseStyle !== "vertical" ? `. To drop there on a ${turnAnglesWords([Number(cmd.riseStyle)])} slope, give a point between the two ends its new height (elevationMm)` : "";
       const action = fixedEnd ? "set the last height change to that height" : "route at that height";
-      refuse("unsupported_geometry", `${a.label} is at ${len(P.z)}; ${action} to meet it${offer ? ", or leave the height out and the route takes the connector's height" : ""}`);
+      refuse("unsupported_geometry", `${a.label} is at ${len(P.z)}; ${action} to meet it${offer ? ", or leave the height out and the route takes the connector's height" : ""}${sloped}`);
     }
     return [P];
   };
@@ -798,7 +810,38 @@ function mergeStraightThrough(nodes: readonly RunPoint[], inPlan = false): RunPo
   return pts;
 }
 
-function routeRun(model: ModelState, given: Extract<RoutingCommand, { type: "route_run" }>): ExecuteResult {
+type RouteRunCommand = Extract<RoutingCommand, { type: "route_run" }>;
+
+/**
+ * A branch off an upright run is measured from the run's centreline. One drawn from its face is the same branch when its
+ * first leg leaves straight out from that centre, so its point goes to the centre. Any other point is left for the refusal.
+ */
+function onRiserCentre(model: ModelState, cmd: RouteRunCommand): RouteRunCommand {
+  const tol = model.settings.connectorToleranceMm;
+  let points = cmd.points;
+  for (const [ep, i, next] of [[cmd.from, 0, 1], [cmd.to, points.length - 1, points.length - 2]] as const) {
+    if (ep?.kind !== "run_branch" || ep.face) continue;
+    const host = model.elements[asElementId(ep.segmentId)];
+    const at = points[i];
+    const beyond = points[next];
+    if (host?.kind !== "run_segment" || !at || !beyond || !isPlumbRiserSegment(host)) continue;
+    const off = { x: at.x - host.start.x, y: at.y - host.start.y };
+    const out = { x: beyond.x - at.x, y: beyond.y - at.y };
+    const distance = Math.hypot(off.x, off.y);
+    const length = Math.hypot(out.x, out.y);
+    if (distance <= tol || length <= tol) continue;
+    const reach = hasSides(host.size)
+      ? riserHalfWidth(host.size, p3(out.x / length, out.y / length, 0), segmentWidthAxis(model.elements, host))
+      : bodyReachMm(host.size);
+    if (distance > reach + tol) continue;
+    if (Math.abs(off.x * out.y - off.y * out.x) / length > tol || off.x * out.x + off.y * out.y < 0) continue;
+    points = points.map((p, j) => (j === i ? { ...p, x: host.start.x, y: host.start.y } : p));
+  }
+  return points === cmd.points ? cmd : { ...cmd, points };
+}
+
+function routeRun(model: ModelState, drawn: RouteRunCommand): ExecuteResult {
+  const given = onRiserCentre(model, drawn);
   const cmd = withRouteHeight(model, given);
   requireRunHeights(model, cmd.levelId, [cmd.elevationMm, ...cmd.points.map((p) => p.elevationMm)]);
   if (!sizeFitsDomain(cmd.size, cmd.domain)) refuse("invalid_value", `${sizeLabel(cmd.size)} isn't a ${domainWord(cmd.domain)} size`);
@@ -942,7 +985,9 @@ function routeRun(model: ModelState, given: Extract<RoutingCommand, { type: "rou
     // actual plan legs so each fall rounds to the coordinate grid just once.
     const planOnly = fixedGrade && nodes.length > 2;
     if (planOnly) nodes = mergeStraightThrough(nodes, true);
-    const pitched = pitchNodes(nodes, { planOnly, flowWithPoints, inPerFt: slope, fixed, other, tol: model.settings.connectorToleranceMm, minStraightMm: minStraight, shortestMm: shortestStraightMm(model.settings, cmd.size), units: unitSystemOf(model) });
+    // A drop this run adds by itself, to meet a fixed end lower than its grade arrives, slopes as the run asks.
+    const dropDeg = cmd.riseStyle === undefined || cmd.riseStyle === "vertical" || cmd.riseStyle === "vertices" ? undefined : Number(cmd.riseStyle);
+    const pitched = pitchNodes(nodes, { planOnly, flowWithPoints, inPerFt: slope, fixed, other, tol: model.settings.connectorToleranceMm, minStraightMm: minStraight, shortestMm: shortestStraightMm(model.settings, cmd.size), ...(dropDeg !== undefined ? { dropDeg } : {}), units: unitSystemOf(model) });
     if ("refusal" in pitched) refuse("unsupported_geometry", pitched.refusal);
     pitched.nodes.forEach((point, i) => {
       const original = nodes[i];
@@ -1077,10 +1122,10 @@ function routeRun(model: ModelState, given: Extract<RoutingCommand, { type: "rou
   const sided = cmd.domain === "duct" && (cmd.size.shape === "rect" || cmd.size.shape === "oval");
   const onSideAfter = new Map<number, number>();
   if (sided) {
-    const startWidth = start?.ref && isVertical(firstLeg) ? portWidthAxis(b.working, start.ref) : null;
+    const startWidth = start?.ref && isRiserDirection(firstLeg) ? portWidthAxis(b.working, start.ref) : null;
     const frames = planDuctFrames(legs, cmd.size, startWidth);
     if (!frames.ok) refuse("unsupported_geometry", frames.reason);
-    const joining = end?.ref && isVertical(lastLeg) && hasSides(cmd.size) ? portWidthAxis(b.working, end.ref) : null;
+    const joining = end?.ref && isRiserDirection(lastLeg) && hasSides(cmd.size) ? portWidthAxis(b.working, end.ref) : null;
     if (joining && Math.abs(dot3(joining, frames.widthAtEnd)) < 0.999) {
       refuse("unsupported_geometry", `${end?.label ?? "That riser"} is turned the other way; this ${sizeLabel(cmd.size)} riser would meet it twisted. Rise from a leg running the same way, or join it with square or round duct`);
     }

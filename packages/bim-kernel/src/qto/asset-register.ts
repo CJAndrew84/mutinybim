@@ -10,7 +10,7 @@ import {
   type AssetCommissioningSummary,
 } from "../commissioning/results";
 import { isPlannedDate } from "../construction/stage-dates";
-import { PART_CATEGORIES, type ParamDef, type PartCategory, type PartTypeDefinition } from "../parts";
+import { PART_CATEGORIES, livePartType, type ParamDef, type PartCategory, type PartTypeDefinition } from "../parts";
 import { elementsOfKind } from "../store";
 import type { BimElement, ParamValue } from "../types";
 import { billOfMaterials, type BillOfMaterialsRow, type ProductSelectionState } from "./bill-of-materials";
@@ -339,15 +339,17 @@ export function assetRegister(elements: Readonly<Record<string, BimElement>>, op
   const procConfig = normalizeProcurementOptions(options.includeProcurement);
 
   // When procurement enrichment is requested, compute BOM and timeline once and index by typeId (O(N)).
+  // The register lists existing assets too, so both read everything placed.
   let bomByType: Map<string, BillOfMaterialsRow> | null = null;
   let timelineByType: Map<string, LongLeadTimelineRow> | null = null;
   let bomProblems: readonly { readonly typeId: string; readonly message: string }[] = [];
   if (procConfig !== null) {
-    const bom = billOfMaterials(elements, procConfig.thresholdWeeks !== null ? { longLeadOverWeeks: procConfig.thresholdWeeks } : {});
+    const bom = billOfMaterials(elements, { includeExisting: true, ...(procConfig.thresholdWeeks !== null ? { longLeadOverWeeks: procConfig.thresholdWeeks } : {}) });
     bomByType = new Map(bom.rows.map((r) => [r.typeId, r]));
     bomProblems = bom.problems;
     const timeline = longLeadTimeline(elements, {
       longLeadOverWeeks: 0,
+      includeExisting: true,
       ...(procConfig.statusDate !== undefined ? { statusDate: procConfig.statusDate } : {}),
     });
     timelineByType = new Map(timeline.rows.filter((r) => r.kind === "part").map((r) => [r.typeId, r]));
@@ -371,10 +373,10 @@ export function assetRegister(elements: Readonly<Record<string, BimElement>>, op
   }
   const includedTypeIds = new Set<string>();
   for (const part of elementsOfKind(elements, "part")) {
-    const type = elements[part.typeId];
-    if (type?.kind !== "part_type") {
-      // Never dropped quietly: a part the register can't read is reported, filter or not (its type is unknown).
-      problems.push({ elementId: part.id, message: `${part.mark || part.id}: its part type ${part.typeId} isn't in the model, so it can't be read` });
+    const type = livePartType(elements, part);
+    if (!type) {
+      // Never dropped quietly: a part the register can't read is reported, filter or not (its type is unknown or deleted).
+      problems.push({ elementId: part.id, message: `${part.mark || part.id}: its part type ${part.typeId} isn't in the model or was deleted, so it can't be read` });
       continue;
     }
     const def = type.definition;

@@ -10,6 +10,9 @@ import { LineGeometry } from "three/examples/jsm/lines/LineGeometry.js";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { nativeAlignmentPaths } from "./native-alignment-paths";
 import { ScalarField, type ScalarFieldFrame } from "./scalar-field";
+import { ScanDisplay, type ScanOverlay } from "./scan-overlay";
+import { drawTemperatureContext } from "./temperature-context";
+import { TemperatureCloud, type TemperatureSeries } from "./temperature-cloud";
 import { VectorField, type VectorSymbol } from "./vector-field";
 import { holdStill, isLineSegments, isMesh } from "./scene-objects";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
@@ -1004,6 +1007,8 @@ export class ModelViewer3D {
   private cropOn = true;
   private cropCaps: CropCaps | null = null;
   private assetCapsDirty = false;
+  private cloud: TemperatureCloud | null = null;
+  private scan: ScanDisplay | null = null;
   private field: VectorField | null = null;
   private scalarField: ScalarField | null = null;
   private readonly overlayScene = new THREE.Scene();
@@ -1600,16 +1605,41 @@ export class ModelViewer3D {
     }
     this.walkUse?.warm(this.renderer, realisticFrame);
     this.peopleInFrame(true, adapt && ((this.softwareGpu && this.renderQuality === "draft") || this.walkDetail?.stalled));
-    this.renderScene(cam, realisticFrame && this.activeBackend
+    const cloud = this.mode === "3d" && !this.gameWalkOn ? this.cloud : null;
+    const scan = this.mode === "3d" && !this.walkOn && !this.gameWalkOn && !this.together && !this.captures ? this.scan : null;
+    // A private overlay must not enter a progressive backend's cached frames.
+    const backend = !cloud && realisticFrame && this.activeBackend && (!scan || this.activeBackendId === "viewer.realistic")
       ? this.backendFrame(cam, width, hPx, frameDirty, detail)
-      : null);
+      : null;
+    const draw = () => this.renderScene(cam, backend);
+    const drawModel = scan ? () => scan.draw(this.scene, this.palette.pickHighlight, draw) : draw;
+    if (cloud) {
+      drawTemperatureContext(this.materials.values(), this.toneMaterials.values(), this.referenceRoot,
+        this.palette.edge, () => cloud.openings.draw({
+          scene: this.scene, edge: this.palette.edge,
+          solids: id => {
+            if (this.lastAuthored?.view.elements[id]?.kind !== "opening" || this.leavesOut(id)) return;
+            const solids = this.solidsById.get(id);
+            return solids?.some(s => this.hiddenGroups.has(s.group)) ? undefined : solids;
+          },
+          material: s => this.material(s.group, s.tint, s),
+          hide: id => {
+            // Hidden only while this picture is drawn: that alone must not ask for the next one.
+            const asked = this.redrawAsked;
+            const restore = this.hidePartForPreview(asElementId(id));
+            this.redrawAsked = asked;
+            return restore;
+          },
+        }, drawModel));
+    } else drawModel();
     this.peopleInFrame(false);
     this.origin.visible = originShown;
     this.walkLightInFrame(false, cam);
     // Draw the analysis through the building, with its own depth for overlapping samples.
-    if ((this.field || this.scalarField) && this.mode !== "plan" && !this.gameWalkOn) {
+    if ((cloud || this.field || this.scalarField) && this.mode !== "plan" && !this.gameWalkOn) {
       this.renderer.autoClear = false;
       this.renderer.clearDepth();
+      if (cloud) this.renderer.render(cloud.scene, cam);
       if (this.field) this.renderer.render(this.field.scene, cam);
       if (this.scalarField) this.renderer.render(this.scalarField.scene, cam);
       this.renderer.autoClear = true;
@@ -2534,11 +2564,15 @@ export class ModelViewer3D {
 
   /** Read-only geographic review, built from actual branch mesh bodies and
    * sourced terrain classification. Kept outside the model/IFC/picking path. */
-  setGeographicReview(review: {context?: {positions:Float32Array;colors:Float32Array}; options:readonly {
+  setGeographicReview(review: {
+    buildings?: {positions:Float32Array;colors:Float32Array};
+    tiles?: readonly {positions:Float32Array;uv:Float32Array;image:HTMLImageElement}[];
+    mapOpacity?: number;
+    context?: {positions:Float32Array;colors:Float32Array}; options:readonly {
     color:string; solids:readonly Solid[]; paths:readonly (readonly Vec3Tuple[])[];
   }[]} | null): void {
     for(const child of [...this.geographicReviewRoot.children]){
-      if(child instanceof THREE.Mesh || child instanceof Line2){child.geometry.dispose();const m=child.material;for(const material of Array.isArray(m)?m:[m])material.dispose();}
+      if(child instanceof THREE.Mesh || child instanceof Line2){child.geometry.dispose();const m=child.material;for(const material of Array.isArray(m)?m:[m]){if(material instanceof THREE.MeshBasicMaterial)material.map?.dispose();material.dispose();}}
       this.geographicReviewRoot.remove(child);
     }
     this.nativeAlignmentRoot.visible=!review;
@@ -2547,18 +2581,43 @@ export class ModelViewer3D {
         const g=new THREE.BufferGeometry();
         g.setAttribute("position",new THREE.BufferAttribute(review.context.positions,3));
         g.setAttribute("color",new THREE.BufferAttribute(review.context.colors,3));
-        const mesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false}));
+        const mesh=new THREE.Mesh(g,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));
         mesh.renderOrder=90;this.geographicReviewRoot.add(mesh);
+      }
+      for(const tile of review.tiles ?? []){
+        const geometry = new THREE.BufferGeometry()
+        geometry.setAttribute('position', new THREE.BufferAttribute(tile.positions, 3))
+        geometry.setAttribute('uv', new THREE.BufferAttribute(tile.uv, 2))
+        const map = new THREE.Texture(tile.image)
+        map.colorSpace = THREE.SRGBColorSpace
+        map.needsUpdate = true
+        const material = new THREE.MeshBasicMaterial({map, side: THREE.DoubleSide, transparent: true,
+          opacity: review.mapOpacity ?? 1, depthTest: false, depthWrite: false, toneMapped: false})
+        material.forceSinglePass = true
+        const surface = new THREE.Mesh(geometry, material)
+        surface.renderOrder = 91
+        this.geographicReviewRoot.add(surface)
+      }
+      if (review.buildings?.positions.length) {
+        const geometry = new THREE.BufferGeometry()
+        geometry.setAttribute('position', new THREE.BufferAttribute(review.buildings.positions, 3))
+        geometry.setAttribute('color', new THREE.BufferAttribute(review.buildings.colors, 3))
+        const material = new THREE.MeshBasicMaterial({side: THREE.DoubleSide, vertexColors: true,
+          transparent: true, depthWrite: true, depthTest: true, toneMapped: false})
+        material.forceSinglePass = true
+        const buildings = new THREE.Mesh(geometry, material)
+        buildings.renderOrder = 92
+        this.geographicReviewRoot.add(buildings)
       }
       for(const option of review.options){
         for(const solid of option.solids){
-          const g=solidGeometry(solid),m=new THREE.MeshBasicMaterial({color:option.color,side:THREE.DoubleSide,depthTest:false,depthWrite:false,toneMapped:false});
+          const g=solidGeometry(solid),m=new THREE.MeshBasicMaterial({color:option.color,side:THREE.DoubleSide,transparent:true,depthTest:false,depthWrite:false,toneMapped:false});
           const mesh=new THREE.Mesh(g,m);placeSolid(mesh,solid);mesh.renderOrder=95;this.geographicReviewRoot.add(mesh);
         }
         for(const points of option.paths){
           if(points.length<2)continue;
           const g=new LineGeometry().setPositions(points.flatMap(p=>[...p]));
-          const line=new Line2(g,new LineMaterial({color:option.color,linewidth:2.5,depthTest:false,depthWrite:false,toneMapped:false}));
+          const line=new Line2(g,new LineMaterial({color:option.color,linewidth:2.5,transparent:true,depthTest:false,depthWrite:false,toneMapped:false}));
           line.renderOrder=100;this.geographicReviewRoot.add(line);
         }
       }
@@ -5818,6 +5877,7 @@ export class ModelViewer3D {
     }, game, report);
     this.gameRun = run;
     this.gameId = id;
+    this.fitBody();
     const redraw = <T extends unknown[]>(act: (...given: T) => void) => (...given: T) => {
       if (this.gameRun !== run) return;
       act(...given);
@@ -5837,6 +5897,7 @@ export class ModelViewer3D {
         run.dispose();
         this.gameRun = null;
         this.gameId = undefined;
+        this.fitBody();
       }),
     };
   }
@@ -5858,7 +5919,7 @@ export class ModelViewer3D {
         if (this.gameRun) this.gameRun.by(from, receive);
         else receive();
       },
-      this.avatars.wardrobe, () => this.avatars.worn(),
+      this.avatars.wardrobe, () => this.avatars.said(),
       () => [...this.walkPlay.driveStates(), ...(this.walkUse?.states() ?? [])],
       (states, from) => {
         this.walkUse?.join(states);
@@ -5884,7 +5945,6 @@ export class ModelViewer3D {
         said: () => this.walkInside.said(),
         heard: (from, person, inside) => this.walkInside.hear(from, person && { name: person.name, color: walkerAccent(person.id) }, inside),
       });
-    walk.group.softwareGpu = this.softwareGpu;
     this.together = walk;
     return () => { if (this.together === walk) this.endSharedWalk(); };
   }
@@ -5946,7 +6006,7 @@ export class ModelViewer3D {
     return { at: sceneToPoint(pose), ...(hit ? { toward: sceneToPoint(hit.point) } : {}), ...(elementId ? { elementId } : {}) };
   }
 
-  /** Who a person can be while walking: the model's own part types, the built-in ones and the people the host offers. */
+  /** Who a person can be while walking: the model's own part types, the built-in ones, the people the host offers and the low-poly workers. */
   avatarChoices(): AvatarChoice[] {
     return this.avatars.choices();
   }
@@ -5956,12 +6016,12 @@ export class ModelViewer3D {
     return this.options.walkPeople?.filesOf(definition) ?? view.modelId;
   }
 
-  /** What this person is drawn as now, whether or not they chose it. Null: the plain person. */
+  /** What this person is drawn as now, whether or not they chose it. Null while that isn't known. */
   avatarNow(): string | null {
     return this.avatars.worn() ?? null;
   }
 
-  /** Whether this computer shows the plain person for what they are drawn as elsewhere. */
+  /** Whether this computer shows a low-poly worker for what they are drawn as elsewhere. */
   avatarPlainHere(): boolean {
     const worn = this.avatars.worn();
     return worn !== undefined && this.avatars.wardrobe.plainHere(worn);
@@ -5972,7 +6032,7 @@ export class ModelViewer3D {
     return this.options.walkPeople?.onChange(listener) ?? (() => undefined);
   }
 
-  /** Wear a part type (null: whoever the walk gives them, `PLAIN_PERSON`: the plain person) on this walk and the next. Others see it from the next moment; `preview` also stands it in front of the wearer for a few seconds, under this name. */
+  /** Wear a part type or a low-poly worker (null: whoever the walk gives them) on this walk and the next. Others see it from the next moment; `preview` also stands it in front of the wearer for a few seconds, under this name. */
   wearAvatar(typeId: string | null, preview?: string): void {
     this.avatars.wear(typeId);
     this.dressWalker();
@@ -6033,6 +6093,7 @@ export class ModelViewer3D {
     this.avatars.stop();
     this.gameRun?.dispose();
     this.gameRun = null;
+    this.fitBody();
     this.marks.clear();
     this.lightingController?.setWalking(false);
     this.walkLighting?.stop();
@@ -6080,6 +6141,13 @@ export class ModelViewer3D {
 
   private walkBody(): WalkProfile | undefined {
     return this.worn ? this.worn.view.props?.walkProfile : this.walkProfile;
+  }
+
+  /** Walk in the body the view gives, at a game's pace while one is on. */
+  private fitBody(): void {
+    this.gameWalk.setBody(gameWalkConfig(this.walkBody() ?? {}, this.gameRun !== null));
+    this.gameWalk.setSpeedScale(this.walk.speedScale);
+    this.dressWalker();
   }
 
   /** The view sets the height people see from, so an avatar doesn't. */
@@ -6149,11 +6217,8 @@ export class ModelViewer3D {
       light: light ? atmosphereStateFromView(light) : null,
     } : null;
     if (this.disposed) return;
-    const profile = this.walkBody();
-    this.avatars.viewWears(profile?.wear);
-    this.gameWalk.setBody(profile && gameWalkConfig(profile));
-    this.gameWalk.setSpeedScale(this.walk.speedScale);
-    this.dressWalker();
+    this.avatars.viewWears(this.walkBody()?.wear);
+    this.fitBody();
     this.syncCropBox();
     this.lightLikeView();
     if (this.lastAuthored) this.setAuthored(this.lastAuthored.accepted, this.lastAuthored.view);
@@ -7670,6 +7735,11 @@ export class ModelViewer3D {
     this.controls.setPointerBlocked(this.pointerClaims.size > 0);
   }
 
+  /** Show a local scan in the interactive 3D view only. Null releases the sample. */
+  setScanOverlay(overlay: ScanOverlay | null): void {
+    if (!this.disposed) this.scan = ScanDisplay.update(this.scan, overlay);
+  }
+
   /** A temporary direction field in the live camera. Never part of a sheet or export. */
   setVectorField(samples: readonly VectorSymbol[] | null): void {
     if (this.disposed) return;
@@ -7681,8 +7751,25 @@ export class ModelViewer3D {
     this.pace.wake();
   }
 
+  /** Same analysis slot and camera as the arrow display. */
+  setTemperatureCloud(series: TemperatureSeries | null, seconds = 0, strength = 1): boolean {
+    if (this.disposed) return false;
+    if (this.cloud?.series !== series) {
+      this.cloud?.dispose();
+      this.cloud = null;
+      if (series) this.cloud = new TemperatureCloud(series);
+    }
+    const shown = this.cloud?.seek(seconds,strength) ?? false;
+    if (!shown && this.cloud) {
+      this.cloud.dispose();
+      this.cloud = null;
+    }
+    this.requestRedraw();
+    return shown;
+  }
+
   async frameVectorField(): Promise<void> {
-    const box = this.field?.bounds();
+    const box = this.cloud?.bounds.clone() ?? this.field?.bounds();
     if (box && !box.isEmpty() && this.mode !== "plan" && !this.gameWalkOn) await this.frame(box);
   }
 
@@ -7756,6 +7843,10 @@ export class ModelViewer3D {
     disposeObject(this.scalarHeatmapRoot);
     this.field?.dispose();
     this.field = null;
+    this.cloud?.dispose();
+    this.cloud = null;
+    this.scan?.dispose();
+    this.scan = null;
     this.scalarField?.dispose();
     this.scalarField = null;
     this.lightingController?.dispose();
@@ -7941,7 +8032,7 @@ export const READS: ReadonlySet<string> = new Set([
   "hasRealisticFrame", "renderInteractive", "walkPhotoPose", "walkPhotoMarker",
   // The shared walk decides during step whether a received pose changes the picture.
   "updateWalker", "hearWalker", "tintSolidsOf", "tintedElements", "leavesOut",
-  "requestRedraw", "tick", "walkBuffer", "restoreWalkBuffer", "walkLightInFrame", "peopleInFrame", "waitsForShaders", "backendFrame", "stepBuilt", "outlineDraws", "makeDraws", "finishDrawing", "walkAhead", "coverFloors", "aimLights", "lookNear", "fileHost", "fileReady", "fileParts", "dressTufts", "shadowsFollow", "followWithShadows", "renderScene", "nextFrameDelta", "stepWalk", "toneNewReferenceMaterials", "size", "camera", "camera3d", "stats",
+  "requestRedraw", "tick", "walkBuffer", "restoreWalkBuffer", "walkLightInFrame", "peopleInFrame", "waitsForShaders", "backendFrame", "stepBuilt", "outlineDraws", "makeDraws", "finishDrawing", "walkAhead", "coverFloors", "aimLights", "lookNear", "fileHost", "fileReady", "fileParts", "dressTufts", "shadowsFollow", "followWithShadows", "renderScene", "nextFrameDelta", "stepWalk", "stepLook", "toneNewReferenceMaterials", "size", "camera", "camera3d", "stats",
   "hasReference", "referenceShown", "referenceToneOf", "categoryItems", "referenceProperties", "hiddenElementCount", "hasTravelGhost",
   "authoredScreenBoxes", "elementScreenBox", "getVisualStyle", "getRenderStyle", "progressiveStudio", "renderProgress", "exportGlb",
   "batchedNear", "modelNear", "drawnNow", "looksOf", "canDraw", "wholeDrawing", "layerMaterial", "buildPicture", "aimInside", "hitElementId", "inModel", "markOf", "usablesNow", "rideOn", "batchOf", "planSymbolCount", "cadUnderlaySegmentCount", "getMode", "getProjection", "getFovDeg", "getOrthoHeightMm",
