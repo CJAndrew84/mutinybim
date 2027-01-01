@@ -62,7 +62,7 @@ function heightOf(values: z.infer<typeof tags>): Pick<GeographicBuilding, 'heigh
 function sample(g: GeographicGrid, x: number, y: number) {
   const u = (x - g.minX) / g.step, v = (y - g.minY) / g.step
   const i = Math.min(g.w - 2, Math.floor(u)), j = Math.min(g.h - 2, Math.floor(v))
-  const row = (k: number) => g.z[k]! * (1 - (u - i)) + g.z[k + 1]! * (u - i)
+  const row = (k: number) => (g.z[k] ?? NaN) * (1 - (u - i)) + (g.z[k + 1] ?? NaN) * (u - i)
   return row(j * g.w + i) * (1 - (v - j)) + row((j + 1) * g.w + i) * (v - j)
 }
 
@@ -76,7 +76,9 @@ function footprint(study: GeographicStudy, coordinates: readonly (readonly (read
     const ring: XY[] = []
     let area = 0
     for (const ll of source) {
-      const pt = p.xy([ll[1]!, ll[0]!]), [x, y] = pt
+      const [longitude, latitude] = ll
+      if (longitude === undefined || latitude === undefined) return null
+      const pt = p.xy([latitude, longitude]), [x, y] = pt
       if (x < g.minX || y < g.minY || x > g.minX + (g.w - 1) * g.step || y > g.minY + (g.h - 1) * g.step) return null
       const prev = ring.at(-1)
       if (prev && same(prev, pt)) continue
@@ -88,7 +90,8 @@ function footprint(study: GeographicStudy, coordinates: readonly (readonly (read
       } else if (x < xmin || x > xmax || y < ymin || y > ymax) return null
       ring.push(pt)
     }
-    if (ring.length < 4 || !same(ring[0]!, ring[ring.length - 1]!) || Math.abs(area) < .02) return null
+    const first = ring[0], last = ring.at(-1)
+    if (ring.length < 4 || !first || !last || !same(first, last) || Math.abs(area) < .02) return null
     rings.push(ring)
   }
   const ground = sample(g, (xmin + xmax) / 2, (ymin + ymax) / 2)

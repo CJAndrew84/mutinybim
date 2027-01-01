@@ -14,9 +14,11 @@ export function GeographicStreetMap({ study, routes, filter, overlay, heat = tru
   study: GeographicStudy; routes: readonly Route[]; filter: number; overlay?: readonly number[]; heat?: boolean
 }) {
   const g = study.g
-  const nw = study.p.ll([g.minX - g.step / 2, g.minY + (g.h - .5) * g.step])
-  const se = study.p.ll([g.minX + (g.w - .5) * g.step, g.minY - g.step / 2])
-  const fit = useMemo(() => fitMap(nw, se), [nw[0], nw[1], se[0], se[1]])
+  const { nw, se, fit } = useMemo(() => {
+    const nw = study.p.ll([g.minX - g.step / 2, g.minY + (g.h - .5) * g.step])
+    const se = study.p.ll([g.minX + (g.w - .5) * g.step, g.minY - g.step / 2])
+    return { nw, se, fit: fitMap(nw, se) }
+  }, [study.p, g])
   const [view, setView] = useState(fit), [opacity, setOpacity] = useState(.32), [error, setError] = useState(false)
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null)
   const start = useRef<{ x: number; y: number; scale: number; id: number } | null>(null)
@@ -35,13 +37,13 @@ export function GeographicStreetMap({ study, routes, filter, overlay, heat = tru
         const i = y * g.w + x, mask = (g.mask[i] ?? 0) | (1 << (g.land[i] ?? 0)) | (overlay?.[i] ?? 0)
         const code = filter === -1 ? geographicPriority.find(k => mask & (1 << k)) : filter >= 0 && (mask & (1 << filter)) ? filter : undefined
         if (g.blocked[i]) c.fillStyle = '#b92d42'
-        else if (code !== undefined) c.fillStyle = geographicPalette[code]!
+        else if (code !== undefined) c.fillStyle = geographicPalette[code] ?? 'transparent'
         else continue
         c.fillRect(x, top, 1, Math.max(1, bottom - top))
       }
     }
     return canvas.toDataURL()
-  }, [study, filter, overlay, heat])
+  }, [study, g, nw, se, filter, overlay, heat])
   const point = (p: MapPoint) => { const xy = worldPixel(...study.p.ll([p[0], p[1]]), view.z); return (xy[0] - left).toFixed(2) + ',' + (xy[1] - top).toFixed(2) }
   const pan = (x: number, y: number) => { setError(false); setView(v => ({ ...v, x: v.x + x, y: v.y + y })) }
   return <div className="flex min-h-0 flex-col gap-1 rounded border bg-background text-foreground p-1 text-xs" data-testid="geographic-street-map">

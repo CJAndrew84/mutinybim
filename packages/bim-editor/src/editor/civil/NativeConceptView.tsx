@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { createContext,useContext,useEffect,useMemo,useRef,useState } from "react";
-import { modelSolids, nativeAlignmentPaths, conceptColor, type Vec3Tuple, type ModelViewer3D } from "@permitzip/bim-viewer-3d";
+import { modelSolids, nativeAlignmentPaths, conceptColor, type Vec3Tuple, type ModelViewer3D, type Solid } from "@permitzip/bim-viewer-3d";
 import { osmImportTypes, contextCategories, geographicPalette, geographicPriority, type GeographicStudy } from "@permitzip/bim-pack-civil/ui";
 import type { ModelSelector, ModelStore } from "../model-store";
 import { useModelSelector } from "../use-model-selector";
@@ -31,13 +31,30 @@ export function geographicReviewTriangles(study:GeographicStudy,overlay:readonly
     }
     const dominant=counts.indexOf(Math.max(...counts));
     const category=filter===-1?(priority.find(code=>mapped&(1<<code))??dominant):filter;
-    const color=filter===-2?(blocked?"#b92d42":"#485b51"):filter===-1||((base|mapped)&(1<<category))?palette[category]??palette[0]!:"#485b51";
+    const color=filter===-2?(blocked?"#b92d42":"#485b51"):filter===-1||((base|mapped)&(1<<category))?palette[category]??palette[0]:"#485b51";
     const a=vertex(x,y),b=vertex(x2,y),c=vertex(x2,y2),d=vertex(x,y2);
     out.push({a,b,c,color},{a,b:c,c:d,color});
   }
   return out;
 }
 const hexRgb=(hex:string)=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255);
+
+/** Both software layers use the same indexed, centre-relative mesh. A missing
+ * coordinate or incomplete face cannot be projected as a triangle. */
+function forEachFace(solid:Solid, draw:(a:Vec3Tuple,b:Vec3Tuple,c:Vec3Tuple)=>void) {
+  if(!solid.mesh)return;
+  const {positions,indices}=solid.mesh;
+  const vertex=(index:number|undefined):Vec3Tuple|undefined=>{
+    if(index===undefined)return;
+    const x=positions[index*3],y=positions[index*3+1],z=positions[index*3+2];
+    if(x===undefined||y===undefined||z===undefined)return;
+    return [solid.center[0]+x,solid.center[1]+y,solid.center[2]+z];
+  };
+  for(let i=0;i+2<indices.length;i+=3){
+    const a=vertex(indices[i]),b=vertex(indices[i+1]),c=vertex(indices[i+2]);
+    if(a&&b&&c)draw(a,b,c);
+  }
+}
 
 /** The same native corridor bodies feed the GPU and software projections.
  * No copies in the comparison branch, nor fabricated collision/export bodies. */
@@ -98,15 +115,15 @@ export function NativeConceptView({store,fallback,viewer}:{store:ModelStore;fall
     const fmt=(v:{x:number;y:number})=>v.x.toFixed(1)+","+v.y.toFixed(1);
     const tri=(a:Vec3Tuple,b:Vec3Tuple,c:Vec3Tuple,shade:string)=>{const p=[a,b,c].map(project);return {points:p.map(fmt).join(" "),depth:p.reduce((n,q)=>n+q.depth,0)/3,shade};};
     for(const t of triangles)polygon.push(tri(t.a,t.b,t.c,t.color));
-    for(const s of terrain){
-      const m=s.mesh!;const vertex=(i:number):Vec3Tuple=>[s.center[0]+m.positions[i*3]!,s.center[1]+m.positions[i*3+1]!,s.center[2]+m.positions[i*3+2]!];
-      for(let i=0;i<m.indices.length;i+=3)polygon.push(tri(vertex(m.indices[i]!),vertex(m.indices[i+1]!),vertex(m.indices[i+2]!),"#597456"));
-    }
+    for(const s of terrain)forEachFace(s,(a,b,c)=>polygon.push(tri(a,b,c,"#597456")));
     polygon.sort((a,b)=>b.depth-a.depth);
-    const corridors=shown.map(o=>{let path="";for(const s of o.solids){const m=s.mesh;if(!m)continue;
-      const vertex=(i:number)=>fmt(project([s.center[0]+m.positions[i*3]!,s.center[1]+m.positions[i*3+1]!,s.center[2]+m.positions[i*3+2]!]));
-      for(let i=0;i<m.indices.length;i+=3)path+="M"+vertex(m.indices[i]!)+"L"+vertex(m.indices[i+1]!)+"L"+vertex(m.indices[i+2]!)+"Z";
-    }return {...o,path};});
+    const corridors=shown.map(o=>{
+      let path="";
+      for(const s of o.solids)forEachFace(s,(a,b,c)=>{
+        path+="M"+fmt(project(a))+"L"+fmt(project(b))+"L"+fmt(project(c))+"Z";
+      });
+      return {...o,path};
+    });
     return {polygon,corridors,project:(x:number,h:number,z:number)=>project([x,h,z]),lines:shown.flatMap(o=>o.paths.map(p=>({...p,projected:p.points.map(v=>fmt(project(v))).join(" ")})))};
   },[fallback,model,shown,terrain,triangles,yaw,pitch,zoom,focus]);
   if(!model)return null;
@@ -119,11 +136,14 @@ export function NativeConceptView({store,fallback,viewer}:{store:ModelStore;fall
   const exposure=filter>=0&&study&&counts[filter]?shown.map(o=>{
     let metres=0;
     for(const path of o.paths)for(let i=1;i<path.points.length;i++){
-      const a=path.points[i-1]!,b=path.points[i]!,distance=Math.hypot(b[0]-a[0],b[2]-a[2]),n=Math.max(1,Math.ceil(distance/(study.g.step/2)));
+      const a=path.points[i-1],b=path.points[i];
+      if(!a||!b)continue;
+      const distance=Math.hypot(b[0]-a[0],b[2]-a[2]),n=Math.max(1,Math.ceil(distance/(study.g.step/2)));
       for(let j=0;j<n;j++){const t=(j+.5)/n,idx=study.g.index([a[0]+(b[0]-a[0])*t,-a[2]-(b[2]-a[2])*t]);if(idx>=0&&(((study.g.mask[idx]??0)|(1<<(study.g.land[idx]??0))|(data?.overlay?.mask[idx]??0))&(1<<filter)))metres+=distance/n;}
     }
     return {name:o.name,km:metres/1000};
   }):[];
+  const screen=study?.screen;
   const panel=<div className="rounded border bg-background/95 text-foreground p-2 text-xs shadow-sm max-h-[44dvh] overflow-y-auto overscroll-contain max-w-[min(75vw,420px)]" data-testid="geographic-context-panel">
     {!street&&<Button size="sm" className="float-right h-7 px-2" variant="outline" aria-label="Minimise comparison controls" title="Minimise comparison controls" onClick={()=>setMinimised(true)}>−</Button>}
     <div className="flex flex-wrap gap-x-3 gap-y-1 items-center"><strong>{comparison?"Live comparison":options.length?"Native option":"Existing context"} · {options.length} alternatives</strong>{options.map(o=><label key={o.name} className="flex items-center gap-1"><input type="checkbox" checked={!hidden.includes(o.name)} onChange={e=>setHidden(old=>e.target.checked?old.filter(v=>v!==o.name):[...old,o.name])}/><span style={{background:o.color}} className="inline-block size-3 rounded-full"/>{o.name} <span className="text-muted-foreground">r{o.revision}</span></label>)}</div>
@@ -137,7 +157,10 @@ export function NativeConceptView({store,fallback,viewer}:{store:ModelStore;fall
       <p className="mt-2">{study?.data.landSource??"Land-cover snapshot loading"} · {study?.data.landSampling}. Mapped cells are screening proxies, not surveyed boundaries.</p>
       {data?.overlay&&<p className="mt-1">Mapped source: {data.overlay.source} · © OpenStreetMap contributors / Overture where applicable.</p>}
       {data&&<div className="mt-2 flex flex-wrap gap-1"><Button size="sm" variant="outline" disabled={data.busy||!study} onClick={data.loadRegional}>Load regional OSM</Button><Button size="sm" variant="outline" disabled={data.busy||!study} onClick={data.loadMapped}>Load Overture</Button><Button size="sm" variant="outline" disabled={data.busy||!study} onClick={()=>file.current?.click()}>Import OSM / GIS</Button>{data.overlay&&<Button size="sm" variant="ghost" onClick={data.clearMapped}>Clear mapped layers</Button>}<input ref={file} type="file" className="hidden" multiple accept={osmImportTypes} onChange={e=>{const f=Array.from(e.target.files??[]);if(f.length)data.importMapped(f);e.target.value="";}}/></div>}
-      {study?.screen&&<div className="mt-2"><strong>Generation rules · {study.screen.blockedCells} excluded cells</strong><div className="grid grid-cols-2 gap-1 max-h-28 overflow-auto">{contextCategories.map((c,i)=><span key={c}>{c}: {study.screen!.policy[i]!.exclude?"Excluded":study.screen!.policy[i]!.weight+"×"}</span>)}</div><p>Original generation constraints; additional loaded data is review-only until a new study is generated.</p></div>}
+      {screen&&<div className="mt-2"><strong>Generation rules · {screen.blockedCells} excluded cells</strong><div className="grid grid-cols-2 gap-1 max-h-28 overflow-auto">{contextCategories.map((c,i)=>{
+        const rule=screen.policy[i];
+        return <span key={c}>{c}: {!rule?"Unavailable":rule.exclude?"Excluded":rule.weight+"×"}</span>;
+      })}</div><p>Original generation constraints; additional loaded data is review-only until a new study is generated.</p></div>}
       <p role="status" className="mt-1">{data?.status}</p><p className="mt-1">Residential, industrial, commercial, roads and rail need vector mapping. Check mapped utilities against service records. Missing coverage is unknown. Strategic downloads may exceed mobile limits.</p>
     </details>
     <div className="mt-1 text-muted-foreground">{fallback?"Software 3D · ":""}{options.reduce((n,o)=>n+o.solids.length,0)} native corridor mesh bodies · {comparison?"live branch heads · read-only":"edit within individual branch"} · concept formations / visibility through terrain</div>

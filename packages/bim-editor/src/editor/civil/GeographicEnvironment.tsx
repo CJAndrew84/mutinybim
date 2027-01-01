@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Button } from '@permitzip/bim-ui'
 import { importedBuildings, railSection, regionalBuildings } from './osm-extract'
 import { alongPath, mergeBuildings, visibleBuildings, osmImportTypes, type ContextPath, fetchGeographicBuildings, geographicBuildings, type GeographicStudy, type GeographicBuildingResult } from '@permitzip/bim-pack-civil/ui'
@@ -14,12 +14,13 @@ function extent(data: GeographicBuildingResult): LocalFocus | undefined {
   if (!data.buildings.length) return
   let left = Infinity, right = -Infinity, north = -Infinity, south = Infinity, min = Infinity, max = -Infinity
   for (const b of data.buildings) {
-    for (const [x, y] of b.rings[0]!) {
+    for (const [x, y] of b.rings[0] ?? []) {
       left = Math.min(x, left); right = Math.max(x, right)
       north = Math.max(y, north); south = Math.min(y, south)
     }
     min = Math.min(min, b.ground); max = Math.max(max, b.ground + b.height)
   }
+  if (!Number.isFinite(left)) return
   return { x: (left + right) / 2, y: (north + south) / 2, elevation: (min + max) / 2,
     radius: Math.max(90, (right - left) / 2, (north - south) / 2, (max - min) / 2) }
 }
@@ -72,9 +73,12 @@ export function useGeographicEnvironment(study: GeographicStudy | undefined, act
       return geographicBuildings(study, await res.json())
     })
   }
+  // A camera or slider change must not reload the study and discard appended imports.
+  const resetSample = useEffectEvent(sample)
   useEffect(() => {
     setData(empty); setSource(''); setOsm(false); setFocus(undefined); setPoint(0); setMessage('');setPathName('')
-    sample()
+    setBusy(false); setRetryPoint(undefined)
+    resetSample()
     return () => abort.current?.abort()
   }, [id,study?.buildingSource])
   const mesh = useMemo(() => buildingMesh(show ? visibleBuildings(data.buildings,focus) : [], software ? 24000 : 90000,

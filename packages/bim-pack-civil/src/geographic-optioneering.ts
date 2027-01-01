@@ -15,7 +15,7 @@ export function geographicStudy(study:AlignFinderBenchmark,raw:unknown,avoidBuil
   if(data.id!==study.id||data.w!==g.w||data.h!==g.h||Math.abs(data.step-g.step)>.0001||Math.abs(data.minX-g.minX)>.0001||Math.abs(data.minY-g.minY)>.0001||[data.elevations,data.land,data.masks,data.weights].some(v=>v.length!==g.n))throw Error("Geographic snapshot grid does not match the selected benchmark.");
   g.z.set(data.elevations);g.land.set(data.land);g.mask.set(data.masks);
   g.screenFactors=Float32Array.from(data.weights);g.strategic=strategic;g.tieTerrain=study.tieIns;
-  for(let i=0;i<g.n;i++) if(avoidBuilt&&(g.mask[i]!&8))g.blocked[i]=1;
+  for(let i=0;i<g.n;i++) if(avoidBuilt&&((g.mask[i]??0)&8))g.blocked[i]=1;
   const cfg:SearchConfig={preset:study.preset,radius:strategic?4000:180,grade:strategic?.025:.07,factors:[1.2,1,2.1,8,4,6,2.5],via,width:strategic?15:12,base:0,earthRate:0,terminalTieIns:study.tieIns,finishVerticalMode:"auto",preferFinishDescent:true,engineering:strategic?{speed:360,lateral:.7,compensation:10,jerk:.35,transition:150,crestK:250,sagK:250,minVertical:150,verticalTolerance:4}:{speed:60,lateral:1.2,compensation:5,jerk:.6,transition:25,crestK:20,sagK:20,minVertical:30,verticalTolerance:1,maxConceptCut:12,maxConceptFill:12},performance:{verticalMs:4000,beam:16,recoveryPasses:7}};
   return {data,g,p,a,b,cfg,strategic,study,avoidBuilt,buildingSource:undefined as import('./geographic-osm').OsmCollection|undefined,screen:undefined as ContextScreen|undefined};
 }

@@ -43,24 +43,40 @@ export type GeographicCrossingFeature={kind:"road"|"rail"|"water";cls:string;nam
  * screening proxy, not land take or a utility easement. */
 export function rasterizeGeographicContext(study:GeographicStudy,raw:unknown,sourceName:string){
   const file=collection.parse(raw),g=study.g,mask=new Uint16Array(g.n),crossings:GeographicCrossingFeature[]=[];
-  const xy=(p:readonly number[]):XY=>study.p.xy([p[1]!,p[0]!]);
+  const xy=([lon,lat]:z.infer<typeof point>):XY=>study.p.xy([lat,lon]);
   const paint=(a:XY,b:XY,fn:(i:number,p:XY)=>void,pad=0)=>{
     const x0=Math.max(0,Math.ceil((Math.min(a[0],b[0])-pad-g.minX)/g.step)),x1=Math.min(g.w-1,Math.floor((Math.max(a[0],b[0])+pad-g.minX)/g.step));
     const y0=Math.max(0,Math.ceil((Math.min(a[1],b[1])-pad-g.minY)/g.step)),y1=Math.min(g.h-1,Math.floor((Math.max(a[1],b[1])+pad-g.minY)/g.step));
     for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++)fn(y*g.w+x,[g.minX+x*g.step,g.minY+y*g.step]);
   };
   const radius=g.step/Math.SQRT2;
-  const inside=(p:XY,r:readonly XY[])=>{let hit=false;for(let i=0,j=r.length-1;i<r.length;j=i++){const a=r[i]!,b=r[j]!;if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;}return hit;};
+  const inside=(p:XY,r:readonly XY[])=>{
+    let hit=false,b=r.at(-1);
+    for(const a of r){
+      if(!b)return false;
+      if((a[1]>p[1])!==(b[1]>p[1])&&p[0]<(b[0]-a[0])*(p[1]-a[1])/(b[1]-a[1])+a[0])hit=!hit;
+      b=a;
+    }
+    return hit;
+  };
   for(const f of file.features){
     const code=geographicContextCategory(f.properties);if(code===null)continue;
-    const mark=(i:number)=>{mask[i]=mask[i]!|(1<<code);};
+    const mark=(i:number)=>{mask[i]=(mask[i]??0)|(1<<code);};
     const segment=(a:XY,b:XY)=>paint(a,b,(i,p)=>{const dx=b[0]-a[0],dy=b[1]-a[1],d=dx*dx+dy*dy,t=d?Math.max(0,Math.min(1,((p[0]-a[0])*dx+(p[1]-a[1])*dy)/d)):0;if(Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy)<=radius)mark(i);},radius);
-    const trace=(r:readonly XY[])=>{for(let i=1;i<r.length;i++)segment(r[i-1]!,r[i]!);};
-    const polygon=(r:readonly (readonly number[])[])=>{const ring=r.map(xy);trace(ring);return ring;};
+    const trace=(r:readonly XY[])=>{
+      let previous:XY|undefined;
+      for(const current of r){
+        if(previous)segment(previous,current);
+        previous=current;
+      }
+    };
+    const polygon=(r:z.infer<typeof ring>)=>{const outline=r.map(xy);trace(outline);return outline;};
     const area=(p:z.infer<typeof poly>)=>{
-      const rings=p.map(polygon),outer=rings[0]!;let xmin=Infinity,ymin=Infinity,xmax=-Infinity,ymax=-Infinity;
+      const [outer,...holes]=p.map(polygon);
+      if(!outer)return;
+      let xmin=Infinity,ymin=Infinity,xmax=-Infinity,ymax=-Infinity;
       for(const v of outer){xmin=Math.min(xmin,v[0]);xmax=Math.max(xmax,v[0]);ymin=Math.min(ymin,v[1]);ymax=Math.max(ymax,v[1]);}
-      paint([xmin,ymin],[xmax,ymax],(i,v)=>{if(inside(v,outer)&&!rings.slice(1).some(r=>inside(v,r)))mark(i);});
+      paint([xmin,ymin],[xmax,ymax],(i,v)=>{if(inside(v,outer)&&!holes.some(r=>inside(v,r)))mark(i);});
     };
     const geom=f.geometry;
     if(!study.strategic&&[4,10,11].includes(code)){
