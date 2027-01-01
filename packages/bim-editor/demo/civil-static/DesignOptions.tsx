@@ -47,9 +47,9 @@ type DesignOptionsProps = {
 
 /** Keep a failure inside the optional workspace tool from unmounting the model editor. */
 class DesignOptionsBoundary extends Component<{ children: ReactNode }, { message: string | null }> {
-  state: { message: string | null } = { message: null }
+  override state: { message: string | null } = { message: null }
   static getDerivedStateFromError(error: unknown) { return { message: msg(error) } }
-  render() {
+  override render() {
     if (this.state.message !== null) return <div className="flex shrink-0 items-center gap-1">
       <span role="alert" className="sr-only">Design Options failed: {this.state.message}. Your model remains open.</span>
       <Button size="sm" variant="outline" onClick={() => this.setState({ message: null })} title={this.state.message}>Retry design options</Button>

@@ -19,5 +19,6 @@ export async function workspaceBuildings(slot:string,write?:OsmCollection|null) 
       tx.onerror=()=>reject(tx.error)
     })
     if(write===undefined&&raw)return osmFeatureCollection(raw)
+    return undefined
   }finally{db.close()}
 }
